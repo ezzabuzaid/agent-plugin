@@ -14,6 +14,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.795"
+    "@zukhruf/fs": "^0.8.797"
   }
 }

@@ -94,11 +94,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  const { promise: settled2, resolve, reject } = Promise.withResolvers();
+  const { promise: settled2, resolve: resolve2, reject } = Promise.withResolvers();
   const listening = addAbortListener(signal, () => reject(signal.reason));
   promise.then((value) => {
     listening[Symbol.dispose]();
-    resolve(value);
+    resolve2(value);
   }, (error) => {
     listening[Symbol.dispose]();
     reject(error);
@@ -400,7 +400,7 @@ var RefCount = class {
 };
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
-import { constants } from "node:os";
+import { constants as constants2 } from "node:os";
 
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
@@ -529,6 +529,36 @@ var NetworkDirectoryError = class extends Error {
   }
 };
 
+// ../../../../node_modules/@zukhruf/process/dist/file.js
+import { delimiter, extname, posix, resolve } from "node:path";
+var DEFAULT_PATHEXT = [".com", ".exe", ".bat", ".cmd"].join(delimiter);
+
+// ../../../../node_modules/@zukhruf/process/dist/keeper.js
+import { constants } from "node:os";
+var NOT_IGNORED = /* @__PURE__ */ new Set(["SIGKILL", "SIGSTOP", "SIGCONT", "SIGCHLD"]);
+var REAL_TIME = process.platform === "linux" ? Array.from({ length: 64 - 34 + 1 }, (_, index) => 34 + index) : [];
+var IGNORED = [
+  ...Object.entries(constants.signals).filter(([name]) => !NOT_IGNORED.has(name)).map(([, number]) => number),
+  ...REAL_TIME
+];
+var KEEPER = `
+case $(
+  unset -f kill echo read '['
+  kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; echo no; exit; }
+  (
+    trap '' ${IGNORED.join(" ")}
+    exec /bin/sh -c '
+      exec >/dev/null
+      while read -r _; do :; done <&3
+      kill -0 "$1" 2>/dev/null || exit 0
+      kill -TERM -"$1"; [ -n "$3" ] && "$3" "$2"; kill -KILL -"$1"
+    ' keeper-watcher "$$" "$1" "$2"
+  ) </dev/null 2>/dev/null 4>&- &
+) in no) exit 126 ;; esac
+exec 3<&-
+shift 2
+`;
+
 // ../../../../node_modules/@zukhruf/process/dist/errors.js
 var errors2 = new ErrorScope("@zukhruf/process");
 
@@ -580,7 +610,10 @@ var ProgramNotExecutableError = class extends StartError {
   static {
     errors2.brandOperational(this, "ProgramNotExecutableError");
   }
-  /** The absolute path that this user may not run. */
+  /**
+   * The absolute path that this user may not run, that is a script too, or
+   * whose first line has a form that the package does not read.
+   */
   path;
   /** `why` says what is wrong with the path, and what a person does about it. */
   constructor(process2, path, why, options) {
@@ -642,7 +675,7 @@ var ExitError = class extends Error {
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
 var refusals = ["EACCES", "EPERM"];
 function isDeadlock(error) {
-  return Error.isError(error) && "errno" in error && error.errno === -constants.errno.EDEADLK;
+  return Error.isError(error) && "errno" in error && error.errno === -constants2.errno.EDEADLK;
 }
 function folderRefusal(error) {
   if (isMissingFileError(error))
@@ -655,7 +688,7 @@ function folderRefusal(error) {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js
 import { lstat, opendir, readdir, stat } from "node:fs/promises";
-import { basename, dirname, extname, join, matchesGlob } from "node:path";
+import { basename, dirname, extname as extname2, join, matchesGlob } from "node:path";
 var modelExtensions = /* @__PURE__ */ new Set([
   ".gguf",
   ".ggml",
@@ -686,12 +719,12 @@ var coremlFolders = /* @__PURE__ */ new Set([
   ".mlpackage"
 ]);
 function hasModelExtension(name) {
-  const last = extname(name);
-  const lastTwo = extname(name.slice(0, name.length - last.length)) + last;
+  const last = extname2(name);
+  const lastTwo = extname2(name.slice(0, name.length - last.length)) + last;
   return modelExtensions.has(last.toLowerCase()) || modelExtensions.has(lastTwo.toLowerCase());
 }
 function candidateName(name) {
-  const extension = extname(name).toLowerCase();
+  const extension = extname2(name).toLowerCase();
   return extension === "" || hasModelExtension(name) || ambiguousExtensions.has(extension);
 }
 async function entryKind(entry, path) {
@@ -728,7 +761,7 @@ async function readFolder(folder, progressed) {
       throw error;
     }
     if (kind === "folder") {
-      if (coremlFolders.has(extname(entry.name).toLowerCase()))
+      if (coremlFolders.has(extname2(entry.name).toLowerCase()))
         candidates.push(path);
       else if (entry.name !== ".git")
         folders.push(path);

@@ -9,13 +9,13 @@
   "dependencies": {
     "@agent-plugin/shell-traps": "*",
     "@deepagents/trajectory": "7.116.0",
-    "@zukhruf/keyring": "^0.8.795",
-    "@zukhruf/shell": "^0.8.795",
+    "@zukhruf/keyring": "^0.8.797",
+    "@zukhruf/shell": "^0.8.797",
     "sh-syntax": "0.8.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.795",
-    "@zukhruf/parameterized-test": "^0.8.795"
+    "@zukhruf/fs": "^0.8.797",
+    "@zukhruf/parameterized-test": "^0.8.797"
   }
 }

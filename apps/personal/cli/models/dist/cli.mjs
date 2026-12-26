@@ -13241,11 +13241,11 @@ var hasColors, format, reset, bold, dim, italic, underline, underlineDouble, und
 var init_base = __esm({
   "../../../../node_modules/yoctocolors/base.js"() {
     hasColors = tty?.WriteStream?.prototype?.hasColors?.() ?? false;
-    format = (open7, close) => {
+    format = (open8, close) => {
       if (!hasColors) {
         return (input2) => input2;
       }
-      const openCode = `\x1B[${open7}m`;
+      const openCode = `\x1B[${open8}m`;
       const closeCode = `\x1B[${close}m`;
       return (input2) => {
         const string5 = input2 + "";
@@ -15013,6 +15013,7 @@ Please rename it to one of: ${correctEncodings}.`);
 
 // ../../../../node_modules/which-command/index.js
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import path4 from "node:path";
 import process6 from "node:process";
 function resolveOptions(command2, options) {
@@ -15061,6 +15062,26 @@ function* candidatePaths(command2, { cwd, searchPath, pathExt }) {
     }
   }
 }
+async function isExecutable(filePath) {
+  let stats;
+  try {
+    stats = await fsPromises.stat(filePath);
+  } catch (error62) {
+    return isWindows && error62.code === "EACCES";
+  }
+  if (!stats.isFile()) {
+    return false;
+  }
+  if (isWindows) {
+    return true;
+  }
+  try {
+    await fsPromises.access(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function isExecutableSync(filePath) {
   let stats;
   try {
@@ -15080,6 +15101,15 @@ function isExecutableSync(filePath) {
   } catch {
     return false;
   }
+}
+async function whichCommand(command2, options = {}) {
+  const resolved = resolveOptions(command2, options);
+  for (const candidate of candidatePaths(command2, resolved)) {
+    if (await isExecutable(candidate)) {
+      return candidate;
+    }
+  }
+  return void 0;
 }
 function whichCommandSync(command2, options = {}) {
   const resolved = resolveOptions(command2, options);
@@ -21284,13 +21314,33 @@ var init_error_code = __esm({
 
 // ../../../../node_modules/@zukhruf/process/dist/file.js
 import { constants as constants5 } from "node:fs";
-import { access, stat as stat4 } from "node:fs/promises";
-import { delimiter, resolve } from "node:path";
+import { access, open as open4, stat as stat4 } from "node:fs/promises";
+import { delimiter, extname, posix, resolve } from "node:path";
 function refused(cause) {
   if (!Error.isError(cause))
     throw cause;
   Reflect.deleteProperty(cause, "spawnargs");
   return { kind: "refused", cause };
+}
+function refusedValue(message) {
+  return {
+    kind: "refused",
+    cause: Object.assign(new TypeError(message), {
+      code: "ERR_INVALID_ARG_VALUE"
+    })
+  };
+}
+function refusedText({ file: file2, args }, env, characters, what) {
+  const texts = [
+    { place: "file", text: file2 },
+    ...args.map((text2, index) => ({ place: `args[${index}]`, text: text2 })),
+    ...Object.entries(env).map(([name, value]) => ({
+      place: `env[${JSON.stringify(name)}]`,
+      text: name + value
+    }))
+  ];
+  const held2 = texts.find(({ text: text2 }) => characters.some((character) => text2.includes(character)));
+  return held2 && refusedValue(`${held2.place} holds ${what}`);
 }
 async function findFile(file2, env, cwd) {
   try {
@@ -21322,11 +21372,7 @@ async function findFile(file2, env, cwd) {
       return notExecutable;
     if (unresolved !== void 0)
       return unresolved;
-    return {
-      kind: "missing",
-      why: folders.length === 0 ? `its environment has no PATH to find ${file2} on. Give it a PATH, or the path of the file.` : `${file2} is not on the PATH. Install it, or add its folder to the PATH.`,
-      cause: systemError("ENOENT", `${file2} is not on the PATH of the environment`)
-    };
+    return notOnPath(file2, folders);
   } catch (cause) {
     return refused(cause);
   }
@@ -21380,45 +21426,320 @@ async function look(path10) {
     throw cause;
   }
 }
+async function shebang(path10) {
+  try {
+    await using file2 = await open4(path10);
+    const { buffer, bytesRead } = await file2.read({
+      buffer: Buffer.alloc(SHEBANG_BYTES),
+      position: 0
+    });
+    const text2 = buffer.toString("utf8", 0, bytesRead);
+    const line = /^#!(.*)/.exec(text2)?.[1]?.trim();
+    return line === "" ? void 0 : line;
+  } catch (error62) {
+    if (!UNREADABLE.has(errorCode(error62)))
+      throw error62;
+    return void 0;
+  }
+}
+function commandOf(line) {
+  if (line.includes("\0"))
+    return { kind: "unread", why: "holds a null byte" };
+  const envCall = /^(?:\S*\/)?env(?:\s+|$)(-S\s+)?/.exec(line);
+  const words2 = line.slice(envCall?.[0].length ?? 0).match(/^"[^"]+"|\S+/g) ?? [];
+  const [first = "", ...rest2] = words2;
+  if (envCall?.[1] !== void 0 && ENV_SYNTAX.test(first))
+    return { kind: "unread", why: HOLDS_ENV_SYNTAX };
+  if (envCall !== null && /^-|=/.test(first))
+    return {
+      kind: "unread",
+      why: "gives env an option or a variable, which a start on Windows does not read"
+    };
+  const name = first.startsWith("/") ? posix.basename(first) : first.replace(/^"(.*)"$/, "$1");
+  if (/^\.{0,2}$/.test(name))
+    return { kind: "unread", why: "names no program" };
+  const mayHoldSpaces = envCall === null && !/^["/]/.test(first);
+  return {
+    kind: "command",
+    words: [name, ...rest2],
+    longest: mayHoldSpaces ? words2.length : 1
+  };
+}
+function unread(path10, why) {
+  return {
+    kind: "not-executable",
+    path: path10,
+    why: `the first line of ${path10} ${why}. Name the program alone there, such as #!/usr/bin/env node, or start that program with the script as an argument.`,
+    cause: systemError("ENOEXEC", `the first line of ${path10} is not followed`)
+  };
+}
+function notOnPath(file2, folders) {
+  return {
+    kind: "missing",
+    why: folders.length === 0 ? `its environment has no PATH to find ${file2} on. Give it a PATH, or the path of the file.` : `${file2} is not on the PATH. Install it, or add its folder to the PATH.`,
+    cause: systemError("ENOENT", `${file2} is not on the PATH of the environment`)
+  };
+}
 function systemError(code, message) {
   return Object.assign(new Error(message), { code });
 }
-var UNRESOLVED;
+var UNRESOLVED, DEFAULT_PATHEXT, WindowsSearch, SHEBANG_BYTES, UNREADABLE, ENV_SYNTAX, HOLDS_ENV_SYNTAX;
 var init_file = __esm({
   "../../../../node_modules/@zukhruf/process/dist/file.js"() {
+    init_which_command();
     init_error_code();
     UNRESOLVED = /* @__PURE__ */ new Set(["ELOOP", "ENAMETOOLONG"]);
+    DEFAULT_PATHEXT = [".com", ".exe", ".bat", ".cmd"].join(delimiter);
+    WindowsSearch = class {
+      #env;
+      #cwd;
+      constructor(env, cwd) {
+        this.#env = env;
+        this.#cwd = cwd;
+      }
+      /**
+       * What starts for `file`. The interpreter of a script is found here and not by
+       * execa, which falls back to the `PATH` and `PATHEXT` of this program (ADR
+       * 0003), and gives a name that it cannot find to `cmd.exe`. An interpreter that
+       * is a script too is refused, because execa would search for the next one.
+       */
+      async start(file2) {
+        const program = await this.#find(file2);
+        if (program.kind === "missing")
+          return program;
+        const { path: path10 } = program;
+        try {
+          const line = await shebang(path10);
+          if (line === void 0)
+            return program;
+          const command2 = commandOf(line);
+          if (command2.kind === "unread")
+            return unread(path10, command2.why);
+          const script2 = await this.#script(path10, command2);
+          if (script2.kind === "missing")
+            return script2;
+          const { interpreter, flags } = script2;
+          if (flags.some((flag) => ENV_SYNTAX.test(flag)))
+            return unread(path10, HOLDS_ENV_SYNTAX);
+          if (await shebang(interpreter) !== void 0)
+            return {
+              kind: "not-executable",
+              path: interpreter,
+              why: `the first line of ${path10} names ${interpreter} to run it, which is a script too. Name a program there.`,
+              cause: systemError("ENOEXEC", `${interpreter} is a script`)
+            };
+          return script2;
+        } catch (cause) {
+          return refused(cause);
+        }
+      }
+      /**
+       * The script at `path` with the program that `command` names. The longest name
+       * is tried first, because its first word can be another program. A missing one
+       * is named by its first word alone: a later word can be an argument, whose
+       * value no message holds.
+       */
+      async #script(path10, { words: words2, longest }) {
+        for (let count2 = longest; ; count2 -= 1) {
+          const name = words2.slice(0, count2).join(" ");
+          const found = await this.#find(name);
+          if (found.kind === "program")
+            return {
+              kind: "script",
+              path: path10,
+              interpreter: found.path,
+              flags: words2.slice(count2)
+            };
+          if (count2 > 1)
+            continue;
+          const why = longest === 1 ? `names ${name} to run it, and ${found.why}` : `names a program whose path begins with ${name} to run it, and there is no such program. Install it, or correct the path.`;
+          return { ...found, why: `the first line of ${path10} ${why}` };
+        }
+      }
+      /** The path that `file` names, with an extension of the `PATHEXT`. */
+      async #find(file2) {
+        const cwd = this.#cwd;
+        const extension = extname(file2);
+        const named3 = this.#variable("PATHEXT") ?? "";
+        const known2 = named3 === "" ? DEFAULT_PATHEXT : named3;
+        const pathExt = extension === "" ? known2 : [extension, known2].join(delimiter);
+        if (/[/\\:]/.test(file2)) {
+          const base = resolve(cwd, file2);
+          const path10 = await whichCommand(base, { cwd, pathExt });
+          if (path10 !== void 0)
+            return { kind: "program", path: path10 };
+          return {
+            kind: "missing",
+            why: `there is no program ${base}. Install it, or correct the path.`,
+            cause: systemError("ENOENT", `${base} is not there`)
+          };
+        }
+        const folders = (this.#variable("PATH") ?? "").split(delimiter).map((folder) => folder.replace(/^"(.*)"$/, "$1")).filter((folder) => folder !== "");
+        for (const folder of folders) {
+          const base = resolve(cwd, folder, file2);
+          const path10 = await whichCommand(base, { cwd, pathExt });
+          if (path10 !== void 0)
+            return { kind: "program", path: path10 };
+        }
+        return notOnPath(file2, folders);
+      }
+      /**
+       * A variable of the environment, where `name`, in upper case, matches any
+       * letter case: the first one in order, which Node.js gives the program.
+       */
+      #variable(name) {
+        const given = Object.keys(this.#env).sort().find((key) => key.toUpperCase() === name);
+        return given === void 0 ? void 0 : this.#env[given];
+      }
+    };
+    SHEBANG_BYTES = 256;
+    UNREADABLE = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EBUSY"]);
+    ENV_SYNTAX = /["'\\$#]/;
+    HOLDS_ENV_SYNTAX = "holds a quote, a backslash, a $ or a # in an argument, which a start on Windows does not read";
   }
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/keeper.js
-function environmentFixes(env) {
-  return [
-    ...SHELL_VARIABLES.filter((name) => env[name] === void 0).flatMap((name) => ["-u", name]),
-    ...SHELL_VARIABLES.flatMap((name) => {
-      const value = env[name];
-      return value === void 0 ? [] : [`${name}=${value}`];
-    })
-  ];
-}
-var KEEPER, SHELL_VARIABLES;
+import { constants as constants6 } from "node:os";
+var NOT_IGNORED, REAL_TIME, IGNORED, KEEPER, HELD, READ_BY_DYLD, ADDED, Keeper;
 var init_keeper = __esm({
   "../../../../node_modules/@zukhruf/process/dist/keeper.js"() {
+    NOT_IGNORED = /* @__PURE__ */ new Set(["SIGKILL", "SIGSTOP", "SIGCONT", "SIGCHLD"]);
+    REAL_TIME = process.platform === "linux" ? Array.from({ length: 64 - 34 + 1 }, (_, index) => 34 + index) : [];
+    IGNORED = [
+      ...Object.entries(constants6.signals).filter(([name]) => !NOT_IGNORED.has(name)).map(([, number4]) => number4),
+      ...REAL_TIME
+    ];
     KEEPER = `
-kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; exit 126; }
-grace=$1; pause=$2; shift 2
-( (
-  trap '' TERM
-  exec /bin/sh -c '
-    while read -r _; do :; done <&3
-    kill -0 "$1" 2>/dev/null || exit 0
-    kill -TERM -"$1"; [ -n "$3" ] && "$3" "$2"; kill -KILL -"$1"
-  ' keeper-watcher "$$" "$grace" "$pause"
-) </dev/null >/dev/null 2>&1 4>&- & )
+case $(
+  unset -f kill echo read '['
+  kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; echo no; exit; }
+  (
+    trap '' ${IGNORED.join(" ")}
+    exec /bin/sh -c '
+      exec >/dev/null
+      while read -r _; do :; done <&3
+      kill -0 "$1" 2>/dev/null || exit 0
+      kill -TERM -"$1"; [ -n "$3" ] && "$3" "$2"; kill -KILL -"$1"
+    ' keeper-watcher "$$" "$1" "$2"
+  ) </dev/null 2>/dev/null 4>&- &
+) in no) exit 126 ;; esac
 exec 3<&-
-exec "$@"
+shift 2
 `;
-    SHELL_VARIABLES = ["PWD", "SHLVL", "OLDPWD", "_"];
+    HELD = /* @__PURE__ */ new Set([
+      // "Shell Variables" of bash(1) and the parameters of zshparam(1), those that
+      // dash, bash 5.3, zsh or busybox ash changed, dropped, printed about or obeyed.
+      // The words of their binaries and libraries hold no other. ENV, BASH_ENV, PS4
+      // and CDPATH do nothing to a shell that runs as `sh -c`.
+      "ARGV0",
+      "BASH",
+      "BASHOPTS",
+      "BASHPID",
+      "BASH_ARGV0",
+      "BASH_COMMAND",
+      "BASH_COMPAT",
+      "BASH_EXECUTION_STRING",
+      "BASH_MONOSECONDS",
+      "BASH_SUBSHELL",
+      "BASH_VERSINFO",
+      "BASH_VERSION",
+      "BASH_XTRACEFD",
+      "COMP_WORDBREAKS",
+      "CPUTYPE",
+      "EPOCHREALTIME",
+      "EPOCHSECONDS",
+      "HISTCMD",
+      "IFS",
+      "LC_ALL",
+      "LINENO",
+      "MACHTYPE",
+      "OLDPWD",
+      "OPTERR",
+      "OPTIND",
+      "OSTYPE",
+      "POSIXLY_CORRECT",
+      "PPID",
+      "PS1",
+      "PS2",
+      "PWD",
+      "RANDOM",
+      "SHELLOPTS",
+      "SHLVL",
+      "SRANDOM",
+      "TMOUT",
+      "TTY",
+      "VENDOR",
+      "ZSH_ARGZERO",
+      "ZSH_EXECUTION_STRING",
+      "ZSH_NAME",
+      "ZSH_PATCHLEVEL",
+      "ZSH_VERSION",
+      "_",
+      "signals",
+      // The shells find no command of the keeper on it. But envfs, which can give NixOS
+      // its `/usr/bin/env`, finds the file on the PATH of the process that opens it.
+      "PATH",
+      // ld.so(8), without LD_POINTER_GUARD, which no glibc that runs Node.js reads.
+      // The linker of musl reads two of them, LD_LIBRARY_PATH and LD_PRELOAD.
+      "LD_ASSUME_KERNEL",
+      "LD_AUDIT",
+      "LD_BIND_NOT",
+      "LD_BIND_NOW",
+      "LD_DEBUG",
+      "LD_DEBUG_OUTPUT",
+      "LD_DYNAMIC_WEAK",
+      "LD_HWCAP_MASK",
+      "LD_LIBRARY_PATH",
+      "LD_ORIGIN_PATH",
+      "LD_PREFER_MAP_32BIT_EXEC",
+      "LD_PRELOAD",
+      "LD_PROFILE",
+      "LD_PROFILE_OUTPUT",
+      "LD_SHOW_AUXV",
+      "LD_TRACE_LOADED_OBJECTS",
+      "LD_TRACE_PRELINKING",
+      "LD_USE_LOAD_BIAS",
+      "LD_VERBOSE",
+      "LD_WARN",
+      // The linker of glibc reads its tunables from these too: mallopt(3).
+      "GLIBC_TUNABLES",
+      "MALLOC_ARENA_MAX",
+      "MALLOC_ARENA_TEST",
+      "MALLOC_CHECK_",
+      "MALLOC_MMAP_MAX_",
+      "MALLOC_MMAP_THRESHOLD_",
+      "MALLOC_PERTURB_",
+      "MALLOC_TOP_PAD_",
+      "MALLOC_TRIM_THRESHOLD_"
+    ]);
+    READ_BY_DYLD = /^DYLD_\w*$/;
+    ADDED = ["PWD", "SHLVL", "OLDPWD", "_", "LOGNAME"];
+    Keeper = class {
+      /** The argument of `/bin/sh -c`. */
+      script;
+      /** The environment that the shell starts with. */
+      env;
+      constructor(env) {
+        const { held: held2 = [], plain = [] } = Object.groupBy(Object.entries(env), ([name]) => HELD.has(name) || READ_BY_DYLD.test(name) ? "held" : "plain");
+        let next = 0;
+        const carried = held2.map(([name, value]) => {
+          while (Object.hasOwn(env, `KEEPER_${next}`))
+            next += 1;
+          const carrier = `KEEPER_${next}`;
+          next += 1;
+          return [carrier, `${name}=${value}`];
+        });
+        this.env = Object.fromEntries([...plain, ...carried]);
+        const operands = [
+          ...ADDED.filter((name) => env[name] === void 0).map((name) => `-u ${name}`),
+          ...carried.map(([carrier]) => `-u ${carrier}`),
+          ...carried.map(([carrier]) => `"$${carrier}"`)
+        ];
+        this.script = `${KEEPER}exec /usr/bin/env ${operands.join(" ")} "$@"
+`;
+      }
+    };
   }
 });
 
@@ -21618,7 +21939,10 @@ var init_start_error = __esm({
       static {
         errors2.brandOperational(this, "ProgramNotExecutableError");
       }
-      /** The absolute path that this user may not run. */
+      /**
+       * The absolute path that this user may not run, that is a script too, or
+       * whose first line has a form that the package does not read.
+       */
       path;
       /** `why` says what is wrong with the path, and what a person does about it. */
       constructor(process14, path10, why, options) {
@@ -21863,80 +22187,135 @@ var init_started_process = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/stop.js
-async function stopGroup(pgid, programExited, { grace, clock }) {
-  signalGroup(pgid, "SIGTERM");
-  signalGroup(pgid, "SIGCONT");
-  const killed = new Latch();
-  const timer = clock.setTimeout(() => {
-    signalGroup(pgid, "SIGKILL");
-    killed.open();
-  }, grace);
-  const settled2 = new AbortController();
-  try {
-    const killedFirst = await Promise.race([
-      programExited.then(() => false),
-      killed.wait().then(() => true)
-    ]);
-    if (killedFirst)
-      return;
-    const emptied = poll(async () => groupIsEmpty(pgid) ? true : void 0, {
-      interval: 10,
-      clock,
-      signal: settled2.signal
-    }).catch((error62) => {
-      if (!settled2.signal.aborted)
-        throw error62;
-    });
-    await Promise.race([killed.wait(), emptied]);
-  } finally {
-    settled2.abort();
-    clock.clearTimeout(timer);
-  }
-}
-function signalGroup(pgid, signal) {
-  try {
-    process.kill(-pgid, signal);
-    return true;
-  } catch (error62) {
-    const code = errorCode(error62);
-    if (code !== "ESRCH" && code !== "EPERM")
-      throw error62;
-    return false;
-  }
-}
-function groupIsEmpty(pgid) {
-  try {
-    process.kill(-pgid, 0);
-    return false;
-  } catch (error62) {
-    const code = errorCode(error62);
-    if (code === "EPERM")
-      return false;
-    if (code === "ESRCH")
-      return true;
-    throw error62;
-  }
-}
+var ProcessGroup, ProcessTree;
 var init_stop = __esm({
   "../../../../node_modules/@zukhruf/process/dist/stop.js"() {
     init_dist();
     init_error_code();
+    ProcessGroup = class {
+      pid;
+      #program;
+      constructor(program) {
+        this.pid = program.pid;
+        this.#program = program;
+      }
+      /**
+       * SIGTERM and then SIGCONT to the group, and SIGKILL to the group when it
+       * still runs after the grace. Resolves when the program has exited and no
+       * member of the group is left, or, after the SIGKILL, when the program has
+       * exited.
+       *
+       * After the program exits, a member that SIGTERM ended, or the watcher of the
+       * keeper, can still be in the group for a moment, until it exits and its new
+       * parent reaps it, so the group is polled until it is empty. After the SIGKILL
+       * no member can run on, so nothing is polled then: a member that its parent
+       * has not reaped yet can still be in the group as a zombie.
+       *
+       * The grace is on `clock`. The poll is in real time: the system empties the
+       * group, whatever clock a test gives. The wait for the exit has no limit after
+       * the SIGKILL, because no program can refuse it.
+       */
+      async stop() {
+        const { exit, grace, clock } = this.#program;
+        this.signal("SIGTERM");
+        this.signal("SIGCONT");
+        const killed = new Latch();
+        const timer = clock.setTimeout(() => {
+          this.signal("SIGKILL");
+          killed.open();
+        }, grace);
+        const settled2 = new AbortController();
+        try {
+          await exit.wait();
+          const emptied = poll(async () => this.#isEmpty() ? true : void 0, {
+            interval: 10,
+            clock: globalThis,
+            signal: settled2.signal
+          }).catch((error62) => {
+            if (!settled2.signal.aborted)
+              throw error62;
+          });
+          await Promise.race([killed.wait(), emptied]);
+        } finally {
+          settled2.abort();
+          clock.clearTimeout(timer);
+        }
+      }
+      /**
+       * macOS answers EPERM, not ESRCH, for a group whose members are all zombies
+       * that wait for their parent to reap them: the program between the end of its
+       * stdout and its reaping (probed 2026-11-27). Nothing in such a group runs, so
+       * neither answer leaves anything to signal, and the signal gives false.
+       */
+      signal(name) {
+        try {
+          process.kill(-this.pid, name);
+          return true;
+        } catch (error62) {
+          const code = errorCode(error62);
+          if (code !== "ESRCH" && code !== "EPERM")
+            throw error62;
+          return false;
+        }
+      }
+      #isEmpty() {
+        try {
+          process.kill(-this.pid, 0);
+          return false;
+        } catch (error62) {
+          const code = errorCode(error62);
+          if (code === "EPERM")
+            return false;
+          if (code === "ESRCH")
+            return true;
+          throw error62;
+        }
+      }
+    };
+    ProcessTree = class {
+      pid;
+      #program;
+      #killer;
+      constructor(program, killer) {
+        this.pid = program.pid;
+        this.#program = program;
+        this.#killer = killer;
+      }
+      /**
+       * Kills the tree at once. A taskkill that hangs or fails leaves the program
+       * running, so the program alone is killed when the grace has passed.
+       * Resolves at the exit of the program, also after that kill. The taskkill ends
+       * what the program started, and nothing waits for that end.
+       */
+      async stop() {
+        const { exit, grace, clock } = this.#program;
+        this.#killer.kill("SIGTERM");
+        const timer = clock.setTimeout(() => {
+          this.#killer.nodeChildProcess.kill("SIGKILL");
+        }, grace);
+        try {
+          await exit.wait();
+        } finally {
+          clock.clearTimeout(timer);
+        }
+      }
+      signal(name) {
+        return name === "SIGWINCH" ? this.#killer.nodeChildProcess.kill(name) : this.#killer.kill(name);
+      }
+    };
   }
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
-import { constants as constants6 } from "node:fs";
+import { constants as constants7 } from "node:fs";
 import { access as access2 } from "node:fs/promises";
 import { Socket } from "node:net";
 import { isAbsolute as isAbsolute2, resolve as resolve2 } from "node:path";
 import { Readable as Readable6, Writable as Writable5 } from "node:stream";
-async function runUnderKeeper(target, { input: input2, signal, ipc }) {
+async function runTarget(target, { input: input2, signal, ipc }) {
   signal?.throwIfAborted();
-  if (process.platform === "win32")
-    return runOnWindows(target, { input: input2, signal, ipc });
-  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
-    stdio: [input2 === void 0 ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
+  const { subprocess, members: members2 } = await spawnTarget(target, signal, [input2 === void 0 ? "ignore" : "pipe", "pipe", "pipe"], {
     ...input2 === void 0 ? {} : { input: input2 },
     ipc,
     all: true,
@@ -21944,7 +22323,7 @@ async function runUnderKeeper(target, { input: input2, signal, ipc }) {
     maxBuffer: Infinity
   });
   const endChannel = channelEnder(subprocess.nodeChildProcess);
-  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, exit.wait(), signal);
+  const stopped = signal === void 0 ? void 0 : stopOnAbort3(members2, signal);
   void stopped?.promise.then(() => {
     subprocess.stdout.destroy();
     subprocess.stderr.destroy();
@@ -21956,35 +22335,22 @@ async function runUnderKeeper(target, { input: input2, signal, ipc }) {
     throw signal.reason;
   }
   stopped?.[Symbol.dispose]();
-  if (neverStarted(result))
-    throw await startError(target, cwd, refused(result.cause));
   return completedFrom(result);
 }
-async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
+async function startTarget(target, { stdin, stdout, stderr, signal, ready, channel }) {
   signal?.throwIfAborted();
-  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
-    stdio: [
-      stdin,
-      stdout === "stream" ? "pipe" : stdout,
-      stderr === "stream" ? "pipe" : stderr,
-      "pipe"
-    ],
-    ipc: channel !== void 0,
-    buffer: false
-  });
+  const { subprocess, exit, members: members2 } = await spawnTarget(target, signal, [
+    stdin,
+    stdout === "stream" ? "pipe" : stdout,
+    stderr === "stream" ? "pipe" : stderr
+  ], { ipc: channel !== void 0, buffer: false });
   const endChannel = channelEnder(subprocess.nodeChildProcess);
-  const pid = subprocess.pid;
-  if (pid === void 0)
-    throw await startError(target, cwd, refused((await subprocess).cause));
-  const groupGone = new Latch();
+  const membersStopped = new Latch();
   const stop = async () => {
-    await stopGroup(pid, exit.wait(), {
-      grace: target.grace,
-      clock: target.clock
-    });
-    groupGone.open();
+    await members2.stop();
+    membersStopped.open();
   };
-  void groupGone.wait().then(async () => {
+  void membersStopped.wait().then(async () => {
     const limit = target.clock.setTimeout(() => {
       for (const output3 of [subprocess.stdout, subprocess.stderr])
         if (output3 instanceof Socket)
@@ -21999,7 +22365,7 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     if (!(source4 instanceof Readable6))
       return null;
     const stream = new KeptOutput(source4);
-    void groupGone.wait().then(() => {
+    void membersStopped.wait().then(() => {
       stream.readOn(target.name, name);
     });
     return stream;
@@ -22023,13 +22389,13 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     throw error62;
   }
   const started = new StartedProcess({
-    pid,
+    pid: members2.pid,
     stdin: subprocess.stdin instanceof Writable5 ? subprocess.stdin : null,
     output: output2,
     ...streams,
     // Node's own kill: false once Node reaped the program, and no SIGKILL
     // timer, which execa's kill adds after a SIGTERM.
-    signal: (name, to) => to === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name),
+    signal: (name, to) => to === "group" ? members2.signal(name) : subprocess.nodeChildProcess.kill(name),
     handles: () => loopHandles(subprocess.nodeChildProcess)
   }, { exit, ended: subprocess.then(() => exit.wait()) }, { name: target.name, stop });
   if (signal !== void 0) {
@@ -22055,70 +22421,147 @@ function loopHandles(child) {
   const pipes = child.stdio.filter((stream) => stream instanceof Socket).filter((socket) => !socket.destroyed);
   return child.connected && child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
 }
-async function graceSleep(env, cwd) {
+async function* keeperTools(name, env, cwd) {
   for (const [from, folder] of [
     // '.' and not process.cwd(), which throws once that folder is deleted.
     [process.env, "."],
     [env, cwd]
-  ]) {
-    const found = await findFile("sleep", from, folder);
-    if (found.kind === "found")
-      return found.path;
-  }
-  return "";
+  ])
+    for (const PATH of (from["PATH"] ?? "").split(":")) {
+      const found = await findFile(name, { PATH }, folder);
+      if (found.kind === "found")
+        yield found.path;
+    }
+  return void 0;
 }
-async function spawnUnderKeeper(target, signal, options) {
+async function programOperands(path10, env, cwd) {
+  if (!path10.includes("="))
+    return [path10];
+  for await (const nice of keeperTools("nice", env, cwd))
+    if (!nice.includes("="))
+      return [nice, "-n", "0", path10];
+  return refusedValue('the path of the file holds "=", and only the program nice can start it, which is not on the PATH');
+}
+function refusedName(env) {
+  const name = Object.keys(env).find((key) => key === "" || key.includes("="));
+  if (name === void 0)
+    return void 0;
+  if (name === "")
+    return refusedValue('env[""] has no name');
+  const start = JSON.stringify(`${name.slice(0, name.indexOf("="))}=\u2026`);
+  return refusedValue(`env[${start}] has a name that holds "=", which ends the name of a variable`);
+}
+async function spawnTarget(target, signal, stdio, options) {
   const env = definedEnvironment(target.env);
   const cwd = startFolder(target);
-  const nullByte = nullByteIn(target, env);
-  if (nullByte !== void 0)
-    throw await startError(target, cwd, nullByte);
-  const found = await findFile(target.file, env, cwd);
-  if (found.kind !== "found")
-    throw await startError(target, cwd, found);
-  const sleep = await graceSleep(env, cwd);
-  signal?.throwIfAborted();
-  const subprocess = execa("/bin/sh", [
-    "-c",
-    KEEPER,
-    "keeper",
-    String(target.grace / 1e3),
-    sleep,
-    "/usr/bin/env",
-    ...environmentFixes(env),
-    found.path,
-    ...target.args
-  ], {
+  const refusal = refusedName(env) ?? refusedText(target, env, ["\0"], "a null byte, which no program can receive");
+  if (refusal !== void 0)
+    throw await startError(target, cwd, refusal);
+  const exit = new Latch();
+  const start = { target, env, cwd, signal, exit };
+  const shared = {
     ...options,
-    env,
     extendEnv: false,
     cwd,
-    detached: true,
     cleanup: false,
     reject: false
-  });
-  const exit = new Latch();
+  };
+  const spawned = process.platform === "win32" ? await spawnOnWindows(start, stdio, shared) : await spawnUnderKeeper(start, stdio, shared);
+  if (spawned.kind !== "spawned")
+    throw await startError(target, cwd, spawned);
+  const { subprocess, members: members2 } = spawned;
   subprocess.nodeChildProcess.once("exit", (exitCode, name) => {
-    subprocess.stdio[3]?.destroy();
     exit.open(endFrom({ exitCode: exitCode ?? void 0, signal: name ?? void 0 }));
   });
-  return { subprocess, exit, cwd };
+  return { subprocess, exit, members: members2 };
+}
+async function spawnUnderKeeper({ target, env, cwd, signal, exit }, stdio, options) {
+  const { args, grace, clock } = target;
+  const found = await findFile(target.file, env, cwd);
+  if (found.kind !== "found")
+    return found;
+  const program = await programOperands(found.path, env, cwd);
+  if ("kind" in program)
+    return program;
+  const { value: sleep } = await keeperTools("sleep", env, cwd).next();
+  signal?.throwIfAborted();
+  const keeper = new Keeper(env);
+  const subprocess = execa("/bin/sh", [
+    "-c",
+    keeper.script,
+    "keeper",
+    String(grace / 1e3),
+    sleep ?? "",
+    ...program,
+    ...args
+  ], {
+    ...options,
+    env: keeper.env,
+    stdio: [...stdio, "pipe"],
+    detached: true
+  });
+  const { pid } = subprocess;
+  if (pid === void 0)
+    return refused((await subprocess).cause);
+  void exit.wait().then(() => subprocess.stdio[3]?.destroy());
+  const members2 = new ProcessGroup({ pid, exit, grace, clock });
+  return { kind: "spawned", subprocess, members: members2 };
+}
+async function spawnOnWindows({ target, env, cwd, signal, exit }, stdio, options) {
+  const { args, grace, clock } = target;
+  const found = await new WindowsSearch(env, cwd).start(target.file);
+  if (found.kind !== "program" && found.kind !== "script")
+    return found;
+  signal?.throwIfAborted();
+  const [file2, leading] = found.kind === "script" ? [found.interpreter, [...found.flags, found.path]] : [found.path, []];
+  const spawn3 = () => execa(file2, [...leading, ...args], {
+    ...options,
+    env: windowsEnvironment(env),
+    stdio,
+    killDescendants: true,
+    // It waits on a timer of Node.js, not on the clock of the command.
+    forceKillAfterDelay: false
+  });
+  let subprocess;
+  try {
+    subprocess = spawn3();
+  } catch (error62) {
+    const lineBreak = refusedText({ file: found.path, args }, {}, ["\n", "\r"], "a line break, which cmd.exe reads as the end of the command");
+    if (lineBreak === void 0)
+      throw error62;
+    return lineBreak;
+  }
+  const { pid } = subprocess;
+  if (pid === void 0)
+    return refused((await subprocess).cause);
+  const members2 = new ProcessTree({ pid, exit, grace, clock }, subprocess);
+  return { kind: "spawned", subprocess, members: members2 };
+}
+function windowsEnvironment(env) {
+  const named3 = new Set(Object.keys(env).map((name) => name.toUpperCase()));
+  const added = Object.entries({
+    NoDefaultCurrentDirectoryInExePath: "1",
+    PATH: ""
+  }).filter(([name]) => !named3.has(name.toUpperCase()));
+  return { ...env, ...Object.fromEntries(added) };
 }
 function channelEnder(child) {
-  let open7 = child.connected;
+  let open8 = child.connected;
   child.once("disconnect", () => {
-    open7 = false;
+    open8 = false;
   });
-  return () => {
+  const end = () => {
     if (child.connected)
       child.disconnect();
     process.nextTick(() => {
-      if (open7)
+      if (open8)
         child.emit("internalMessage", {});
-      if (open7)
+      if (open8)
         abandonChannel(child);
     });
   };
+  child.once("close", end);
+  return end;
 }
 function abandonChannel(child) {
   child.channel?.unref();
@@ -22149,63 +22592,10 @@ function startFolder({ name, cwd = "." }) {
 function definedEnvironment(env) {
   return Object.fromEntries(Object.entries(env).filter((entry) => entry[1] !== void 0));
 }
-async function runOnWindows(target, { input: input2, signal, ipc }) {
-  const env = definedEnvironment(target.env);
-  const cwd = startFolder(target);
-  const nullByte = nullByteIn(target, env);
-  if (nullByte !== void 0)
-    throw await startError(target, cwd, nullByte);
-  const result = await execa(target.file, target.args, {
-    env,
-    extendEnv: false,
-    cwd,
-    stdio: [input2 === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
-    ...input2 === void 0 ? {} : { input: input2 },
-    ...signal === void 0 ? {} : { cancelSignal: signal },
-    ipc,
-    forceKillAfterDelay: target.grace,
-    killDescendants: true,
-    reject: false,
-    all: true,
-    stripFinalNewline: false,
-    maxBuffer: Infinity
-  });
-  if (signal?.aborted)
-    throw signal.reason;
-  if (neverStarted(result)) {
-    const refusal = refused(result.cause);
-    throw await startError(target, cwd, errorCode(refusal.cause) === "ENOENT" ? {
-      kind: "missing",
-      why: `there is no program ${target.file}. Install it, or correct its path.`,
-      cause: refusal.cause
-    } : refusal);
-  }
-  return completedFrom(result);
-}
-function neverStarted(result) {
-  return result.failed && result.exitCode === void 0 && result.signal === void 0;
-}
-function nullByteIn({ file: file2, args }, env) {
-  const texts = [
-    { place: "file", text: file2 },
-    ...args.map((text2, index) => ({ place: `args[${index}]`, text: text2 })),
-    ...Object.entries(env).map(([name, value]) => ({
-      place: `env[${JSON.stringify(name)}]`,
-      text: name + value
-    }))
-  ];
-  const held2 = texts.find(({ text: text2 }) => text2.includes("\0"));
-  if (held2 === void 0)
-    return void 0;
-  return {
-    kind: "refused",
-    cause: Object.assign(new TypeError(`${held2.place} holds a null byte, which no program can receive`), { code: "ERR_INVALID_ARG_VALUE" })
-  };
-}
 async function startError(target, cwd, failure2) {
   const { name, file: file2 } = target;
   try {
-    await access2(`${cwd}/`, constants6.X_OK);
+    await access2(`${cwd}/`, constants7.X_OK);
   } catch (cause2) {
     return new WorkingDirectoryError(name, cwd, `it cannot enter its folder ${cwd}`, { cause: cause2 });
   }
@@ -22221,13 +22611,10 @@ async function startError(target, cwd, failure2) {
       return new SpawnRefusedError(name, failure2.cause);
   }
 }
-function stopOnAbort3(target, pgid, programExited, signal) {
+function stopOnAbort3(members2, signal) {
   const stop = Promise.withResolvers();
   const listening = addAbortListener5(signal, () => {
-    stopGroup(pgid, programExited, {
-      grace: target.grace,
-      clock: target.clock
-    }).then(stop.resolve, stop.reject);
+    members2.stop().then(stop.resolve, stop.reject);
   });
   return {
     promise: stop.promise,
@@ -22289,12 +22676,12 @@ var init_command2 = __esm({
       }
       /** Runs the command to its end, and gives its end and its output. */
       run({ input: input2, signal } = {}) {
-        return runUnderKeeper(this.#target, { input: input2, signal, ipc: false });
+        return runTarget(this.#target, { input: input2, signal, ipc: false });
       }
       // The signatures above tie the type to the options, which no runtime value proves.
       async start(options = {}) {
         const { ready } = options;
-        const { started, found } = await startUnderKeeper(this.#target, {
+        const { started, found } = await startTarget(this.#target, {
           stdin: options.stdin ?? "pipe",
           stdout: options.stdout ?? "pipe",
           stderr: options.stderr ?? "pipe",
@@ -22396,11 +22783,11 @@ var init_service = __esm({
         return `Turn on ${client.name} in System Settings \u203A Privacy & Security \u203A ${this.pane}.`;
       }
       async openSettings() {
-        const open7 = new Command("/usr/bin/open", [this.url.href], {
+        const open8 = new Command("/usr/bin/open", [this.url.href], {
           env: {},
           clock: globalThis
         });
-        const run = await open7.run();
+        const run = await open8.run();
         if (run.exitCode !== 0)
           throw new ExitError("open", run);
       }
@@ -22492,10 +22879,10 @@ var init_contacts = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/tcc/dist/services/full-disk-access.js
-import { open as open4 } from "node:fs/promises";
+import { open as open5 } from "node:fs/promises";
 async function outcome(path10) {
   try {
-    const handle = await open4(path10, "r");
+    const handle = await open5(path10, "r");
     await handle.close();
     return "readable";
   } catch (error62) {
@@ -22624,9 +23011,9 @@ var init_dist7 = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
-import { constants as constants7 } from "node:os";
+import { constants as constants8 } from "node:os";
 function isDeadlock2(error62) {
-  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants7.errno.EDEADLK;
+  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants8.errno.EDEADLK;
 }
 function folderRefusal(error62) {
   if (isMissingFileError(error62))
@@ -22658,14 +23045,14 @@ var init_folder_problem = __esm({
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js
 import { lstat, opendir, readdir as readdir2, stat as stat5 } from "node:fs/promises";
-import { basename as basename3, dirname, extname, join as join2, matchesGlob } from "node:path";
+import { basename as basename3, dirname, extname as extname2, join as join2, matchesGlob } from "node:path";
 function hasModelExtension(name) {
-  const last = extname(name);
-  const lastTwo = extname(name.slice(0, name.length - last.length)) + last;
+  const last = extname2(name);
+  const lastTwo = extname2(name.slice(0, name.length - last.length)) + last;
   return modelExtensions.has(last.toLowerCase()) || modelExtensions.has(lastTwo.toLowerCase());
 }
 function candidateName(name) {
-  const extension = extname(name).toLowerCase();
+  const extension = extname2(name).toLowerCase();
   return extension === "" || hasModelExtension(name) || ambiguousExtensions.has(extension);
 }
 async function entryKind(entry, path10) {
@@ -22702,7 +23089,7 @@ async function readFolder(folder, progressed) {
       throw error62;
     }
     if (kind === "folder") {
-      if (coremlFolders.has(extname(entry.name).toLowerCase()))
+      if (coremlFolders.has(extname2(entry.name).toLowerCase()))
         candidates.push(path10);
       else if (entry.name !== ".git")
         folders.push(path10);
@@ -22909,7 +23296,7 @@ function singleFiles(paths) {
       continue;
     const name = basename3(path10);
     groups.push({
-      id: name.slice(0, name.length - extname(name).length),
+      id: name.slice(0, name.length - extname2(name).length),
       parts: parts([path10, ...data])
     });
   }
@@ -27803,7 +28190,7 @@ function isBackEdge(ctx, value) {
   const backEdges = ctx[STATE]?.backEdges;
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
-var $ZodCyclicError, STATE, NO_ISSUES, recursive, NONE, ASSUMED, PROVEN, handoff, open5, memo;
+var $ZodCyclicError, STATE, NO_ISSUES, recursive, NONE, ASSUMED, PROVEN, handoff, open6, memo;
 var init_memoizer = __esm({
   "../../../../node_modules/zod/v4/core/memoizer.js"() {
     init_util();
@@ -27819,7 +28206,7 @@ var init_memoizer = __esm({
     NONE = 0;
     ASSUMED = 1;
     PROVEN = 2;
-    open5 = [];
+    open6 = [];
     memo = {
       alloc(_inst, payload, empty) {
         const bucket = handoff;
@@ -27828,7 +28215,7 @@ var init_memoizer = __esm({
         handoff = void 0;
         const entry = { value: empty, issues: null };
         bucket.set(payload.value, entry);
-        open5.push(entry);
+        open6.push(entry);
         return empty;
       },
       guard(inst) {
@@ -27899,10 +28286,10 @@ var init_memoizer = __esm({
               return payload;
             }
             handoff = bucket;
-            const depth = open5.length;
+            const depth = open6.length;
             const result = base(payload, ctx);
             handoff = void 0;
-            const entry = open5.length > depth ? open5.pop() : void 0;
+            const entry = open6.length > depth ? open6.pop() : void 0;
             if (result instanceof Promise) {
               return result.then((r) => {
                 if (entry)
@@ -43552,7 +43939,7 @@ var init_walk_events = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/disk-walk.js
-import { extname as extname2, join as join5 } from "node:path";
+import { extname as extname3, join as join5 } from "node:path";
 var walker, blockedAfterMs, checkEveryMs, DiskWalk;
 var init_disk_walk = __esm({
   "../../../../node_modules/@zukhruf/model-discovery/dist/disk-walk.js"() {
@@ -43560,7 +43947,7 @@ var init_disk_walk = __esm({
     init_folder_problem();
     init_folder_tree();
     init_walk_events();
-    walker = join5(import.meta.dirname, `walker${extname2(import.meta.filename)}`);
+    walker = join5(import.meta.dirname, `walker${extname3(import.meta.filename)}`);
     blockedAfterMs = 15e3;
     checkEveryMs = 1e3;
     DiskWalk = class {
@@ -43582,7 +43969,7 @@ var init_disk_walk = __esm({
           clock
         });
         await using child = await command2.start({ stdin: "ignore" });
-        const open7 = /* @__PURE__ */ new Map();
+        const open8 = /* @__PURE__ */ new Map();
         const candidates = [];
         const configured = /* @__PURE__ */ new Set();
         const onlyFolders = /* @__PURE__ */ new Set();
@@ -43599,9 +43986,9 @@ var init_disk_walk = __esm({
         let blocked = [];
         const check2 = () => {
           const now = clock.performance.now();
-          const stalled = open7.size > 0 && open7.values().every((progressedAt) => now - progressedAt >= blockedAfterMs);
+          const stalled = open8.size > 0 && open8.values().every((progressedAt) => now - progressedAt >= blockedAfterMs);
           if (stalled) {
-            blocked = Array.from(open7, ([path10, progressedAt]) => ({
+            blocked = Array.from(open8, ([path10, progressedAt]) => ({
               kind: "folder-blocked",
               discoverer: this.name,
               path: path10,
@@ -43626,11 +44013,11 @@ var init_disk_walk = __esm({
             switch (event.type) {
               case "start":
               case "progress": {
-                open7.set(event.path, clock.performance.now());
+                open8.set(event.path, clock.performance.now());
                 break;
               }
               case "done": {
-                open7.delete(event.path);
+                open8.delete(event.path);
                 break;
               }
               case "listed": {
@@ -57619,7 +58006,7 @@ var require_SFTP = __commonJS({
     "use strict";
     var EventEmitter2 = __require("events");
     var fs2 = __require("fs");
-    var { constants: constants9 } = fs2;
+    var { constants: constants10 } = fs2;
     var {
       Readable: ReadableStream2,
       Writable: WritableStream
@@ -59474,25 +59861,25 @@ var require_SFTP = __commonJS({
         this.extended = initial && initial.extended;
       }
       isDirectory() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFDIR;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFDIR;
       }
       isFile() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFREG;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFREG;
       }
       isBlockDevice() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFBLK;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFBLK;
       }
       isCharacterDevice() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFCHR;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFCHR;
       }
       isSymbolicLink() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFLNK;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFLNK;
       }
       isFIFO() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFIFO;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFIFO;
       }
       isSocket() {
-        return (this.mode & constants9.S_IFMT) === constants9.S_IFSOCK;
+        return (this.mode & constants10.S_IFMT) === constants10.S_IFSOCK;
       }
     };
     function attrsToBytes(attrs) {
@@ -65360,8 +65747,8 @@ var init_server_alive_check = __esm({
 // ../../../../node_modules/@zukhruf/ssh/dist/session.js
 import { PassThrough as PassThrough3 } from "node:stream";
 import { finished as finished7 } from "node:stream/promises";
-function createSession(open7) {
-  return bridge2.construct(open7);
+function createSession(open8) {
+  return bridge2.construct(open8);
 }
 function isSignalName(value) {
   return signalNames.some((name) => name === value);
@@ -65407,7 +65794,7 @@ var init_session = __esm({
     };
     Session = class _Session {
       static {
-        bridge2.construct = (open7) => new _Session(open7);
+        bridge2.construct = (open8) => new _Session(open8);
       }
       /** Its end sends SSH_MSG_CHANNEL_EOF. */
       stdin;
@@ -65422,8 +65809,8 @@ var init_session = __esm({
       #ptys = [];
       #exit = new Future();
       #phase = unstarted;
-      constructor(open7) {
-        this.#open = open7;
+      constructor(open8) {
+        this.#open = open8;
         this.stdin = this.#stdin;
         this.stdout = this.#stdout;
         this.stderr = this.#stderr;
@@ -65575,8 +65962,8 @@ var init_session = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/ssh2-agent-forwarding.js
-function agentForwardingOptions(open7) {
-  return { agent: new ForwardedAgent(open7) };
+function agentForwardingOptions(open8) {
+  return { agent: new ForwardedAgent(open8) };
 }
 function requestAgentForwardingOnEachSession(connection) {
   connection._agentFwdEnabled = true;
@@ -65609,9 +65996,9 @@ var init_ssh2_agent_forwarding = __esm({
     import_ssh22 = __toESM(require_lib2(), 1);
     ForwardedAgent = class extends import_ssh22.default.BaseAgent {
       #open;
-      constructor(open7) {
+      constructor(open8) {
         super();
-        this.#open = open7;
+        this.#open = open8;
       }
       getIdentities(callback) {
         callback(new Error("ssh: the forwarded agent lists no keys"));
@@ -66102,14 +66489,14 @@ var init_client2 = __esm({
           owned: void 0
         }));
       }
-      static async #start(address, config2, signal, open7) {
+      static async #start(address, config2, signal, open8) {
         signal?.throwIfAborted();
         const { host, port: port2 } = splitHostPort(address);
         const serverHostKey = offeredHostKeyAlgorithms(config2.hostKeyAlgorithms);
         const limit = config2.connectTimeout === void 0 ? void 0 : timeout(config2.connectTimeout, { clock: config2.clock });
         const signals2 = [signal, limit?.signal].filter((each) => each !== void 0);
         const abort = signals2.length === 0 ? void 0 : AbortSignal.any(signals2);
-        const opened = open7();
+        const opened = open8();
         const transport = opened.stream;
         const connection = new import_ssh23.default.Client();
         const started = Promise.withResolvers();
@@ -66681,7 +67068,7 @@ function uint322(value) {
 function sshString(value) {
   return Buffer.concat([uint322(value.length), value]);
 }
-var load2, channelModule, Channel2, utilities, sendPacket, constants8, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, messageHandlers, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
+var load2, channelModule, Channel2, utilities, sendPacket, constants9, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, messageHandlers, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
 var init_ssh2_server_channel = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/ssh2-server-channel.js"() {
     load2 = createRequire(import.meta.url);
@@ -66695,15 +67082,15 @@ var init_ssh2_server_channel = __esm({
       throw new Error("ssh: ssh2/lib/protocol/utils.js exports no sendPacket");
     }
     ({ sendPacket } = utilities);
-    constants8 = load2("ssh2/lib/protocol/constants.js");
-    if (typeof constants8 !== "object" || constants8 === null || !("TERMINAL_MODE" in constants8) || typeof constants8.TERMINAL_MODE !== "object" || constants8.TERMINAL_MODE === null) {
+    constants9 = load2("ssh2/lib/protocol/constants.js");
+    if (typeof constants9 !== "object" || constants9 === null || !("TERMINAL_MODE" in constants9) || typeof constants9.TERMINAL_MODE !== "object" || constants9.TERMINAL_MODE === null) {
       throw new Error("ssh: ssh2/lib/protocol/constants.js has no TERMINAL_MODE");
     }
     channelRequest = 98;
     ttyOpEnd = 0;
     firstUndefinedOpcode = 160;
     modeNames = new Map([
-      ...Object.entries(constants8.TERMINAL_MODE).flatMap(([name, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name]] : []),
+      ...Object.entries(constants9.TERMINAL_MODE).flatMap(([name, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name]] : []),
       [42, "IUTF8"]
     ]);
     messageHandlers = load2("ssh2/lib/protocol/handlers.js");
@@ -67569,12 +67956,12 @@ function serveConnection(client, socket) {
   });
   socket.write(encode3(FrameType.hello));
   const closed = new Error("ssh: the control client closed the connection");
-  void readFirstFrame(socket, closed).then((frame) => open6(client, socket, frame), (error62) => {
+  void readFirstFrame(socket, closed).then((frame) => open7(client, socket, frame), (error62) => {
     if (error62 !== closed)
       throw error62;
   });
 }
-async function open6(client, socket, frame) {
+async function open7(client, socket, frame) {
   const request = requestOf(frame);
   if (request === void 0) {
     refuse(socket, new Error("ssh: the control client sent no valid request"));
@@ -68675,10 +69062,10 @@ async function handshakeOn(transport, address, config2, signal) {
     throw error62;
   }
 }
-async function handshakeHost(host, session, context, open7) {
+async function handshakeHost(host, session, context, open8) {
   const policy = await HostKeyPolicy.read(host);
   await using identities = new Identities(host);
-  const client = await open7({
+  const client = await open8({
     user: host.user,
     auth: [identities.method],
     hostKey: policy.check,
