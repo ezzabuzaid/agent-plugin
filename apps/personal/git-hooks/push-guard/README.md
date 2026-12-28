@@ -17,7 +17,7 @@ git config --global --add push-guard.workRemote <part of a work remote's URL, su
 
 ## 2. An agent pushes whole branches
 
-Ezz, 2026-11-30: _"I don't want the agent to specify commits to push. I want them to push everything regardless if the commits belong to another session."_ A rule in words did not hold: in the 30 days before, agents pushed a chosen commit (`git push origin <sha>:main`) 216 times in 31 sessions, while a memory already said to push all of main.
+Ezz, 2026-11-30: _"I don't want the agent to specify commits to push. I want them to push everything regardless if the commits belong to another session."_ In the 30 days before, agents pushed a chosen commit (`git push origin <sha>:main`) 216 times in 31 sessions; in the 28 days after (2026-12-01 to 12-28), the transcripts show 4 attempts. The count before does not show that a rule in words failed: most of those pushes fall on 2026-11-27 to 11-30, when the written rule was to wait for each commit owner's yes.
 
 For a push to a branch (`refs/heads/<branch>`), it allows:
 
