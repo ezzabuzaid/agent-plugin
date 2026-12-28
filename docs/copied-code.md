@@ -10,6 +10,8 @@ Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `pac
 
 The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
 
+Since 2026-12-28 the fallback of `similar` is a copy too: agent-backlog `packages/search/src/backlog-search.ts`, here `packages/google-tasks-cache/src/search/task-search.ts`. The same parts: the read of `failures.get('meaning')`, the catch of `APICallError` and `RetryError` around the fused search, and the second search by words with the warning "The embedding model did not answer". Both catches go when zukhruf #11527 is released.
+
 ## S1: the Linux read rule of a secret (closed)
 
 The copies are gone (agent-plugin #7544, 2026-12-07): `apps/coding/hooks/shell-guard/agent-shell.sh`, `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
