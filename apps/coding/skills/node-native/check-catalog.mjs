@@ -71,6 +71,16 @@ const featureRows = (entries) =>
     })),
   );
 
+const spellingRows = (entries) =>
+  entries.flatMap(({ id, entry }) =>
+    Object.entries(entry.spellings ?? {}).map(([key, row]) => ({
+      id,
+      spelling: memberOf(key),
+      row,
+      where: `${id} spellings ${key}`,
+    })),
+  );
+
 // Each check takes the catalog and returns its problems.
 const checks = {
   'the catalog has entries': ({ entries }) =>
@@ -156,6 +166,34 @@ const checks = {
     featureRows(entries)
       .filter(({ api }) => !(api in surface.apis))
       .map(({ api, where }) => `${where}: ${api} is not in surface.json`),
+
+  'every spelling says what to write now, in words or null when nothing takes its place, and the same in each of its rows':
+    ({ entries }) => [
+      ...spellingRows(entries)
+        .filter(
+          ({ row }) =>
+            row.now !== null &&
+            !(typeof row.now === 'string' && row.now.trim()),
+        )
+        .map(({ where }) => `${where}: now is not a text or null`),
+      ...[
+        ...Map.groupBy(
+          spellingRows(entries),
+          ({ id, spelling }) => `${id} spellings ${spelling}`,
+        ),
+      ]
+        .filter(([, rows]) => new Set(rows.map(({ row }) => row.now)).size > 1)
+        .map(([where]) => `${where}: its rows say different things in now`),
+    ],
+
+  'every spelling is in one entry': ({ entries }) =>
+    [...Map.groupBy(spellingRows(entries), ({ spelling }) => spelling)]
+      .map(([spelling, rows]) => ({
+        spelling,
+        ids: [...new Set(rows.map(({ id }) => id))],
+      }))
+      .filter(({ ids }) => ids.length > 1)
+      .map(({ spelling, ids }) => `${spelling}: ${ids.join(', ')}`),
 
   'every replaced member, idiom, command and spelling carries both sides of its probe, every gap says what is missing, every improvement what Node does better, and no row is both':
     ({ entries }) =>

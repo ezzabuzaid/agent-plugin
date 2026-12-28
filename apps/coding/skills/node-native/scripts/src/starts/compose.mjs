@@ -1,6 +1,6 @@
 // The services of a compose file.
 import { argvText } from './commands.mjs';
-import { Tree, isRecord } from './tree.mjs';
+import { Tree, isRecord, refuser } from './tree.mjs';
 
 const form = 'compose';
 // `$$` is a dollar sign; `$NAME` and `${NAME…}` are values of the environment Compose runs in.
@@ -20,20 +20,11 @@ const isScalarValue = (value) =>
   ['string', 'number', 'boolean'].includes(typeof value);
 
 export async function composeRows(context, file, text) {
-  const { reader, unread } = context;
+  const { reader } = context;
   const { data, tree } = Tree.yaml(text);
   const rows = [];
-  const refuse = (path, reason, name) =>
-    rows.push(
-      unread({
-        file,
-        form,
-        ...(name !== undefined && { name }),
-        line: tree.line(path),
-        ...(path.length > 0 && { command: tree.source(path) }),
-        reason,
-      }),
-    );
+  const refusal = refuser(context, { file, form, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (!isRecord(data)) {
     refuse([], 'the file is not a map');
     return rows;

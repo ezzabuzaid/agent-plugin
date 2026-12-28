@@ -30,10 +30,12 @@ export default {
   },
   spellings: {
     '--experimental-config-file': {
+      now: '--config-file',
       native: () => applied('--config-file=app.json'),
       old: () => applied('--experimental-config-file=app.json'),
     },
     '--experimental-default-config-file': {
+      now: '--config-file',
       native: () => applied('--config-file'),
       old: () => applied('--experimental-default-config-file'),
     },

@@ -71,8 +71,10 @@ current Node LTS already does for it: dependencies with a native replacement (ch
 `util.styleText`), hand-written code that re-implements a native API (a `deferred()` helper →
 `Promise.withResolvers`), and calls to APIs that Node deprecated. The current LTS is the only
 yardstick; the repo's declared Node version is ignored. Every claim comes from a probe that
-ran: each module in [`catalog/`](./skills/node-native/catalog) runs a package and Node on the
-same input and compares the results, row by row. The scan is read-only; `remove-code` applies
+ran: each module in [`catalog/`](./skills/node-native/catalog) holds rows, and each row runs two
+sides on the same input and compares the results: a package and Node, hand-written code and
+Node, a program of a start command and a Node flag, an older spelling of a start and the
+current one, or Node with an opt-in feature and without it. The scan is read-only; `remove-code` applies
 its findings.
 
 [`node-native-refresh`](../../.claude/skills/node-native-refresh/SKILL.md), a skill of this

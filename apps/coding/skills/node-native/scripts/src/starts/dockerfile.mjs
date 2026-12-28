@@ -25,13 +25,11 @@ class Positions {
   }
 }
 
+// Negative when the position `a` is before `b`, zero when they are the same.
+const compare = (a, b) => a.line - b.line || a.character - b.character;
+
 const isWithin = (inner, outer) =>
-  (inner.start.line > outer.start.line ||
-    (inner.start.line === outer.start.line &&
-      inner.start.character >= outer.start.character)) &&
-  (inner.end.line < outer.end.line ||
-    (inner.end.line === outer.end.line &&
-      inner.end.character <= outer.end.character));
+  compare(inner.start, outer.start) >= 0 && compare(inner.end, outer.end) <= 0;
 
 // The text that Docker gives the shell, each byte in its place: Docker drops the comment lines
 // and the empty lines of a continued instruction, and takes blanks after the escape character.

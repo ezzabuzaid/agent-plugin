@@ -25,6 +25,22 @@ export class UnreadableText extends Error {
 export const isRecord = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * Makes the function that refuses a value of one file: it gives the `unread` row of that value, with
+ * its line and, below the root, the value as written.
+ */
+export const refuser =
+  ({ unread }, { file, form, tree }) =>
+  (path, reason, name) =>
+    unread({
+      file,
+      form,
+      ...(name !== undefined && { name }),
+      line: tree.line(path),
+      ...(path.length > 0 && { command: tree.source(path) }),
+      reason,
+    });
+
 export class Tree {
   #document;
   #lines = new LineCounter();

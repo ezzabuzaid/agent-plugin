@@ -66,10 +66,12 @@ export class WorkspaceBins {
     return bins;
   }
 
-  // The package that brings a program, which a command names bare or by its path in a
-  // node_modules/.bin; undefined for any other program.
-  findPackage(program) {
+  // The package that brings a program, and the name of the program in its `bin`. A command names
+  // the program bare or by its path in a node_modules/.bin; undefined for any other program.
+  find(program) {
     const isLinked = /(?:^|\/)node_modules\/\.bin$/.test(dirname(program));
-    return this.#packages.get(isLinked ? basename(program) : program);
+    const bin = isLinked ? basename(program) : program;
+    const name = this.#packages.get(bin);
+    return name === undefined ? undefined : { name, bin };
   }
 }

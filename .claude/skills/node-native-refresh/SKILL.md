@@ -96,6 +96,7 @@ export default {
   },
   spellings: {                                // an older way to write a Node start
     '--experimental-strip-types': {           // the flag or variable as typed, or '<spelling>: <case>'
+      now: null,                              // what to write now; null: delete it
       native: () => output(['app.ts']),
       old: () => output(['--experimental-strip-types', 'app.ts']),
     },
@@ -115,6 +116,17 @@ export default {
       idiom: 'jsonClone',                     // what `code` is: idiom | dependency | api
       failed: '9 of 9 hits on good code: the code wants the JSON form of the value',
       code: 'const copy = JSON.parse(JSON.stringify(value));',
+    },
+    tsxInstalled: {                           // a rule that reads another file than JavaScript
+      eslint: '10.16.0',
+      plugin: '@zukhruf/eslint@0.8.858/nx',
+      export: 'manifest',                     // the export that is the plugin; default: 'default'
+      rule: 'manifest/no-typescript-runner',
+      dependency: 'tsx',
+      on: 'manifest/recommended',
+      file: 'package.json',                   // the name `code` is linted as; default: 'probe.mjs'
+      parser: 'jsonc-eslint-parser@3.3.2',    // the ESLint parser of that file, installed with the row
+      code: '{ "devDependencies": { "tsx": "4.23.15" } }',
     },
   },
 };
@@ -180,7 +192,18 @@ Rules:
   `bin('<program>')` of another one in the package's `bin`.
 - **A `spellings` row compares `native()` with `old()`.** Equal says the old
   spelling is noise; `improves` says Node refuses or deprecates it. The key need
-  not be in the surface: Node removed some of them.
+  not be in the surface: Node removed some of them. A key may carry a value:
+  `--unhandled-rejections=throw` is that flag with the value `throw`, not with
+  `strict`.
+- **A `spellings` row says what to write `now`:** the current spelling
+  (`'--test-isolation'`), a short instruction
+  (`'"type": "module" in package.json'`), or `null` when the old spelling is
+  deleted with nothing in its place. Each row of one spelling says the same.
+- **A spelling has one home.** It lives in the entry of its current flag when
+  that flag has an entry, else in `old-start-flags`. An old call in the code that
+  a start loads (`module.register()` in a preload file) is an idiom, not a
+  spelling: the start does not show it. `catalog:check` refuses a row with no
+  `now` and a spelling in two entries.
 - **A `features` row claims that `on()` and `off()` differ,** and its `effect`
   says what the feature changes. It has no `gap` and no `improves`: nothing in
   userland does what it does. The key names a `cli:` id of the surface
@@ -209,6 +232,13 @@ Rules:
 - **Lint rows** pin the ESLint version `@zukhruf/eslint` resolves (10.16.0 on
   2026-12-28; read it from `~/Desktop/experiments/zukhruf`) and a plugin version
   that runs on it. The probe proves the pair works.
+- **A lint row about another file than JavaScript** names the `file` its `code`
+  is linted as (`package.json`) and the `parser` of that file
+  (`<package>@<version>`, installed with the row; take the version
+  `@zukhruf/eslint` resolves). Without a parser, `code` that is not JavaScript is
+  a `probe-error` that says so. `export` names the plugin when it is not the
+  default export of its module (`manifest` of `@zukhruf/eslint/nx`); a config in
+  `catalog/support/lint-configs.mjs` takes the same field.
 - **A lint row says one thing about its rule:** `on` (the config that turns the
   rule on), `failed` (why the rule failed on real code), `off` (why the rule is
   off, though it did not fail) or `unmeasured` (why nothing judges it). Take it

@@ -5,8 +5,10 @@ description: >
   hand: dependencies with a native replacement (chalk → util.styleText, glob →
   fs.glob, dotenv → --env-file), hand-written code that re-implements a native
   API (a deferred() helper → Promise.withResolvers, a JSON clone →
-  structuredClone), and calls to APIs Node itself deprecated or marked legacy
-  (url.parse, legacy assert.equal). Every claim is backed by a probe that ran.
+  structuredClone), calls to APIs Node itself deprecated or marked legacy
+  (url.parse, legacy assert.equal), and start commands that Node can run by
+  itself or that spell a flag the old way (cross-env, nodemon → --watch,
+  --experimental-strip-types). Every claim is backed by a probe that ran.
   Use when asked what can be replaced with native Node, to audit dependencies
   against Node built-ins, to find Node-deprecated API use, or when pointed at a
   repo with "what does Node do for us now". Read-only: it reports; applying a
@@ -27,14 +29,15 @@ description: >
   stable one. When it needs a CLI flag, the finding names the flag (probe rows
   carry `flags`).
 - **Everything Node ships counts:** `node:*` modules, globals, CLI flags and
-  environment variables, and the JavaScript language features of its V8.
+  environment variables, and the JavaScript language features of its V8. A
+  start command counts like code: each place where the repo starts a program.
 - **No probe, no claim.** A mapping or a gap is stated only when a probe ran and
   agreed. Anything believed but not probed goes under **Unproven**.
 - **Read-only.** Nothing is written into the target repo. Scratch files go in
   the session scratchpad.
 - **This skill finds candidates. ESLint enforces them.** A run finds code that
   Node can replace. Only a rule that a repo has on protects that code on each
-  lint run. The report names the findings that can become a rule (step 7).
+  lint run. The report names the findings that can become a rule (step 8).
 
 All scripts live in `scripts/dist/` next to this file; run them as
 `node <this skill's directory>/scripts/dist/<name>.mjs`. Each script's header
@@ -73,8 +76,12 @@ deprecated and legacy calls, idiom seed hits, and:
 - `starts`: the commands in the workspace's own files (scripts, Nx targets,
   workflows, Dockerfiles, compose files, shell scripts) that start `node`, with
   its flags, variables and entry, or a program that a dependency brings
-  (`package`). An `unread` start gives its `reason`: read that line yourself.
-  The `starts` beside `workspaces` are in no workspace.
+  (`package`). A `node` start has the older `spellings` that the catalog knows,
+  and `uses`, the opt-in features that it turns on. An `unread` start gives its
+  `reason`: read that line yourself. The `starts` beside `workspaces` are in no
+  workspace.
+- `features`, beside `workspaces`: every opt-in feature of a start that the
+  catalog knows, with its `effect`, or one for each of its `cases`.
 - `shadowed`: declared dependencies named like a Node built-in (`buffer`,
   `punycode`). Node loads the built-in at each of the `sites`; only
   `pathSites` (`buffer/`) reach the package.
@@ -87,14 +94,13 @@ workspace with both DOM and node signals is mixed: judge only its Node-run
 files.
 
 Above 40 sites or 5 workspaces with findings, judge one workspace per read-only
-subagent, quoting steps 4–6 of this file and the Contract to each verbatim.
+subagent, quoting steps 4–7 of this file and the Contract to each verbatim.
 
 ### 4. Judge each dependency site
 
 For each site of a covered dependency, read the site (its `specifier` shows a
 subpath import such as `lodash/groupBy`; one with `start: true` is a start
-command that runs the package or loads it with a flag, read like an import
-site) and decide:
+command, judged in step 6 by the same rules) and decide:
 
 - **Replace**: every used name is `mapped`, no gap applies to the site, and
   the probes cover the rest. Deleting the dependency is the point: name the
@@ -169,7 +175,33 @@ reason, like a lint message.
 Read each `deprecated` hit, confirm the call is the deprecated API, and report
 Node's own `guidance` as the replacement.
 
-### 6. Sweep for hand-written equivalents
+### 6. Judge each start
+
+**A start site of a dependency** (`start: true`) is judged like an import site:
+Replace, Partial or Keep, as in step 4. The name it uses is its program, or the
+module that a flag loads. Read the `command`: its options say which `gaps`
+apply (`dotenv -o` overrides a variable, `--env-file` never does). Replace names
+the new command, and the `package.json` entry that goes away when no other site
+needs the package.
+
+**A `spellings` hit** goes under **Old spellings** with its `now`, or as "delete
+it" when `now` is null. A `gap` keeps the old spelling only when the start
+relies on what it names; report it then under **Keep**.
+
+**A flag with a null `id`** that no `spellings` row of the start names goes under
+**Unproven** as "unknown flag". Never drop it: Node can refuse to start with it.
+
+**An `unread` start** goes on the "Not read" line with its `reason`, unless you
+read that line yourself and judged it.
+
+**The features are informative.** Take the starts that run the product: a
+Dockerfile `ENTRYPOINT` and `CMD`, a compose `command`, the script or target that
+serves or starts the app. Name the ones you took. For each of `features`, list
+the product starts that do not have it in `uses`. This is never a finding to
+fix: like an informative audit of Lighthouse, it is shown apart, with no pass or
+fail, and the report's reader decides.
+
+### 7. Sweep for hand-written equivalents
 
 Seeds are places to look, never coverage. Read the seed hits, then the repo's
 helper and utility modules. For each function that re-implements a native API,
@@ -183,7 +215,7 @@ path. `holds` → **Replace**;
 anything else → **Unproven** with what you saw. State which directories you
 read; a directory you did not read is not "clean".
 
-### 7. Find the rule candidates
+### 8. Find the rule candidates
 
 A finding can become a lint check. The catalog knows which rule exists for
 it, and what ADR 0008 of `@zukhruf/eslint` says about that rule. A script reads
@@ -193,7 +225,8 @@ Write the findings to `<scratchpad>/findings.json`: one item for each site of
 each Replace, Partial and Deprecated in Node line.
 
 - `{ "file", "line", "entry", "idiom" }` for code that a catalog idiom proves.
-- `{ "file", "line", "entry", "dependency" }` for an import site of a package.
+- `{ "file", "line", "entry", "dependency" }` for a site of a package that the
+  entry `replaces`. A package that is only under `commands` gets no item.
 - `{ "file", "line", "api" }` for a deprecated call. Use inventory's `api`. A
   deprecated call is an `api` item, also when an idiom seed found it.
 
@@ -222,7 +255,7 @@ catalog or the surface does not have. Correct the item, and run it again.
 A finding that only a site probe proves has no catalog idiom. Do not put it
 in the file. List it in the section as "not in the catalog".
 
-### 8. Report
+### 9. Report
 
 ```
 # node-native: <repo> on Node <lts>
@@ -240,11 +273,18 @@ in the file. List it in the section as "not in the catalog".
 ## Deprecated in Node
 - <file:line> <api> → <Node's guidance>
 
+## Old spellings
+- <file:line> <spelling> → <now | delete it>. Evidence: <entry>/<spelling> holds.
+
 ## Keep
 - <file:line> <package> — <reason: rule, confirmed gap>
 
 ## Unproven
 - <file:line> <claim> — <what is missing to prove it>
+
+## Informative
+Product starts taken: <file:line>, …
+- <feature> (<entry>): <effect>. Not used by: <file:line>, …
 
 ## Rule candidates
 - Measure: <entry>/<subject> (<count> sites) — <plugin> <rule>, unmeasured.
@@ -256,7 +296,7 @@ Not candidates:
 - Package: <entry>/<package> (<count> sites) — a package swap; this skill judges it per site, not a lint rule (ADR 0008).
 
 Skipped (browser): <workspaces>. Read for hand-written code: <directories>.
-Not read: <directories and workspaces, and why (a subagent that could not start)>.
+Not read: <directories and workspaces, and why (a subagent that could not start)>; <file:line of each unread start, and its reason>.
 ```
 
 Each line names `file:line`. A section with nothing in it says "none".
@@ -265,9 +305,8 @@ Each catalog `lint` row has one field that says what is true of its rule. Most
 rules that the catalog names are not on anywhere, so read the field and report
 what it says. The source of these facts is ADR 0008 of `@zukhruf/eslint`.
 
-- `on`: the config that the field names turns the rule on. This is
-  `modern-node/recommended`, or `zukhruf/base` for `zukhruf/no-collect-loop`.
-  Only this row can give protection. A repo gets the protection only when it
+- `on`: the config that the field names turns the rule on, such as
+  `modern-node/recommended`. Only this row can give protection. A repo gets the protection only when it
   extends the config. To read this, run
   `cd <repo> && npx eslint --print-config <file>`. If the rule is on, write
   "Mechanical". If it is not on, write "Not extended".

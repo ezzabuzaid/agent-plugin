@@ -2,7 +2,7 @@
 import { dirname, join, resolve } from 'node:path';
 
 import { shellText } from './commands.mjs';
-import { Tree, isRecord } from './tree.mjs';
+import { Tree, isRecord, refuser } from './tree.mjs';
 
 const PROJECT_ROOT = '{projectRoot}';
 const WORKSPACE_ROOT = '{workspaceRoot}';
@@ -22,33 +22,17 @@ const SETTINGS = [
 
 // npm runs a script in /bin/sh, in the folder of its package.json.
 async function scriptRows(context, file, data, tree) {
-  const { reader, unread, repo } = context;
+  const { reader, repo } = context;
   const form = 'package-script';
+  const refusal = refuser(context, { file, form, tree });
   if (data.scripts === undefined) return [];
   if (!isRecord(data.scripts))
-    return [
-      unread({
-        file,
-        form,
-        line: tree.line(['scripts']),
-        command: tree.source(['scripts']),
-        reason: '`scripts` is not an object',
-      }),
-    ];
+    return [refusal(['scripts'], '`scripts` is not an object')];
   const rows = [];
   for (const [name, script] of Object.entries(data.scripts)) {
     const path = ['scripts', name];
     if (typeof script !== 'string') {
-      rows.push(
-        unread({
-          file,
-          form,
-          name,
-          line: tree.line(path),
-          command: tree.source(path),
-          reason: 'the script is not a string',
-        }),
-      );
+      rows.push(refusal(path, 'the script is not a string', name));
       continue;
     }
     rows.push(
@@ -140,17 +124,8 @@ class NxStart {
   }
 
   #refuse(at, reason) {
-    const { file, form, name, tree } = this.#place;
-    this.#rows.push(
-      this.#context.unread({
-        file,
-        form,
-        name,
-        line: tree.line(at),
-        command: tree.source(at),
-        reason,
-      }),
-    );
+    const refusal = refuser(this.#context, this.#place);
+    this.#rows.push(refusal(at, reason, this.#place.name));
   }
 
   // nx:run-commands reads `commands` only where there is no `command`.
@@ -236,18 +211,10 @@ async function targetRows(
   context,
   { file, form, tree, targets, at, projectRoot },
 ) {
-  const refuse = (path, name, reason) =>
-    context.unread({
-      file,
-      form,
-      ...(name !== undefined && { name }),
-      line: tree.line(path),
-      command: tree.source(path),
-      reason,
-    });
+  const refusal = refuser(context, { file, form, tree });
   if (targets === undefined) return [];
   if (!isRecord(targets))
-    return [refuse(at, undefined, `\`${at.join('.')}\` is not an object`)];
+    return [refusal(at, `\`${at.join('.')}\` is not an object`)];
   const rows = [];
   // A default may be a list, each item for the projects that its `filter` takes.
   const found = Object.entries(targets).flatMap(([name, target]) =>
@@ -261,13 +228,13 @@ async function targetRows(
   );
   for (const { name, target, path } of found) {
     if (!isRecord(target)) {
-      rows.push(refuse(path, name, 'the target is not an object'));
+      rows.push(refusal(path, 'the target is not an object', name));
       continue;
     }
     const { options = {}, configurations = {}, executor } = target;
     if (!isRecord(options)) {
       rows.push(
-        refuse([...path, 'options'], name, '`options` is not an object'),
+        refusal([...path, 'options'], '`options` is not an object', name),
       );
       continue;
     }
@@ -282,10 +249,10 @@ async function targetRows(
 
     if (!isRecord(configurations)) {
       rows.push(
-        refuse(
+        refusal(
           [...path, 'configurations'],
-          name,
           '`configurations` is not an object',
+          name,
         ),
       );
       continue;
@@ -294,7 +261,7 @@ async function targetRows(
       const where = [...path, 'configurations', key];
       const full = `${name}:${key}`;
       if (!isRecord(configured)) {
-        rows.push(refuse(where, full, 'the configuration is not an object'));
+        rows.push(refusal(where, 'the configuration is not an object', full));
         continue;
       }
       const own = placeSettings(configured, where);
@@ -327,17 +294,10 @@ export async function packageRows(context, file, text) {
   const rows = await scriptRows(context, file, data, tree);
   const form = 'package-nx-target';
   if (data.nx === undefined) return rows;
-  if (!isRecord(data.nx))
-    return [
-      ...rows,
-      context.unread({
-        file,
-        form,
-        line: tree.line(['nx']),
-        command: tree.source(['nx']),
-        reason: '`nx` is not an object',
-      }),
-    ];
+  if (!isRecord(data.nx)) {
+    const refusal = refuser(context, { file, form, tree });
+    return [...rows, refusal(['nx'], '`nx` is not an object')];
+  }
   return [
     ...rows,
     ...(await targetRows(context, {

@@ -4,8 +4,11 @@ import { hash } from 'node:crypto';
 import { once } from 'node:events';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createServer as createSocketServer } from 'node:net';
 import { dirname, join } from 'node:path';
+import { text as consumeText } from 'node:stream/consumers';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -968,7 +971,7 @@ test('the catalog run installs packages under their real names, so a package fin
       } };\n`,
     );
 
-    // With legacy peer deps, npm installs no peer on its own, as in a repo whose
+    // With legacy peer deps, npm installs no peer on its own, as for a user whose
     // .npmrc sets it: host-lib resolves for peer-lib only under its real name.
     const { status, stderr, json } = await probe(
       t.signal,
@@ -1363,8 +1366,10 @@ test('a commands key that pins another version than a replaces key, or no exact 
 });
 
 // Published packages for a lint row. The fake ESLint answers as the real one
-// does: verify() runs the row's rule, and calculateConfigForFile() merges the
-// config blocks that apply to a file, with each severity as an array. preset
+// does: verify() runs the row's rule on what the parser made of the code, and
+// refuses a .json file that no parser reads; calculateConfigForFile() merges the
+// config blocks that apply to a file, with each severity as an array, and gives
+// undefined when none does. preset
 // imports optional-lib when it loads, so it loads only when the catalog's config
 // table installs that peer. Rule no-bad reports; no-worse is on only in a
 // TypeScript block, and no-other only as off.
@@ -1377,16 +1382,20 @@ const lintPackages = {
       exports: './index.js',
     }),
     'index.js': `export class Linter {
-      verify(code, [{ plugins, rules }]) {
+      verify(code, [{ plugins, rules, languageOptions }], file) {
+        if (file.endsWith('.json') && !languageOptions)
+          return [{ ruleId: null, fatal: true, message: 'Parsing error: Unexpected token :' }];
+        const source = languageOptions ? languageOptions.parser.parse(code) : code;
         const [ruleId] = Object.keys(rules);
         const [namespace, name] = ruleId.split('/');
-        return plugins[namespace].rules[name](code) ? [{ ruleId, message: 'reported' }] : [];
+        return plugins[namespace].rules[name](source) ? [{ ruleId, message: 'reported' }] : [];
       }
     }
     export class ESLint {
       constructor({ overrideConfig }) { this.blocks = overrideConfig; }
       async calculateConfigForFile(file) {
         const blocks = this.blocks.filter(({ files }) => !files || file.endsWith(files));
+        if (blocks.length === 0) return undefined;
         return { rules: Object.assign({}, ...blocks.map(({ rules }) => rules)) };
       }
     }\n`,
@@ -1396,7 +1405,7 @@ const lintPackages = {
       name: 'config-lib',
       version: '1.0.0',
       type: 'module',
-      exports: { './preset': './preset.js' },
+      exports: { './preset': './preset.js', './named': './named.js' },
       peerDependencies: { 'optional-lib': '1.0.0' },
       peerDependenciesMeta: { 'optional-lib': { optional: true } },
     }),
@@ -1408,6 +1417,21 @@ const lintPackages = {
         { files: '.ts', rules: { 'plugin/no-worse': [2] } },
       ] },
     };\n`,
+    // As @zukhruf/eslint/nx: the default export is another plugin.
+    'named.js': `export default { rules: {}, configs: {} };
+    export const manifest = {
+      rules: { 'no-runner': ({ devDependencies }) => 'tsx' in devDependencies },
+      configs: { recommended: [{ files: 'package.json', rules: { 'manifest/no-runner': [2] } }] },
+    };\n`,
+  },
+  'json-parser': {
+    'package.json': JSON.stringify({
+      name: 'json-parser',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    }),
+    'index.js': 'export const parse = (code) => JSON.parse(code);\n',
   },
   'optional-lib': {
     'package.json': JSON.stringify({
@@ -1420,10 +1444,17 @@ const lintPackages = {
   },
 };
 
-const lintCatalog = async (dir, rows) => {
+const lintCatalog = async (dir, rows, configs = {}) => {
   await write(
     join(dir, 'catalog', 'support', 'lint-configs.mjs'),
-    `export default { 'preset/recommended': { from: 'config-lib@1.0.0/preset', config: 'recommended', peers: ['optional-lib@1.0.0'] } };\n`,
+    `export default ${JSON.stringify({
+      'preset/recommended': {
+        from: 'config-lib@1.0.0/preset',
+        config: 'recommended',
+        peers: ['optional-lib@1.0.0'],
+      },
+      ...configs,
+    })};\n`,
   );
   await write(
     join(dir, 'catalog', 'no-bad.mjs'),
@@ -1571,6 +1602,166 @@ test('a row whose on names a config the table does not have proves nothing', asy
   }
 });
 
+// A row about a rule that reads a package.json, from a plugin that is not the
+// default export of its module.
+const manifestRow = {
+  plugin: 'config-lib@1.0.0/named',
+  export: 'manifest',
+  rule: 'manifest/no-runner',
+  file: 'package.json',
+  parser: 'json-parser@1.0.0',
+  code: '{ "devDependencies": { "tsx": "4.23.15" } }',
+};
+const manifestConfig = {
+  from: 'config-lib@1.0.0/named',
+  export: 'manifest',
+  config: 'recommended',
+  peers: [],
+};
+
+// Breaks when the row's code is linted as probe.mjs, its parser is not
+// installed or not given to ESLint, the plugin is the default export (of the
+// row or of the config), or a config is not resolved for the row's file.
+test('a lint row lints its code as the file it names, with its parser and the named export of its plugin, and is judged by the configs of that file', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const server = await registryOf(dir.path, lintPackages);
+  try {
+    const args = await lintCatalog(
+      dir.path,
+      {
+        on: { ...manifestRow, on: 'manifest/recommended' },
+        off: { ...manifestRow, off: 'it is off' },
+        onForAnotherFile: {
+          rule: 'plugin/no-bad',
+          on: 'manifest/recommended',
+        },
+      },
+      { 'manifest/recommended': manifestConfig },
+    );
+
+    const { status, stderr, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
+    });
+
+    assert.equal(status, 1, stderr);
+    assert.deepEqual(
+      json.rows.map(({ member, verdict, other }) => [member, verdict, other]),
+      [
+        ['on', 'holds', 'reported'],
+        [
+          'off',
+          'config-mismatch',
+          'manifest/no-runner is on in manifest/recommended of config-lib@1.0.0/named, but the row says it is not on',
+        ],
+        [
+          'onForAnotherFile',
+          'config-mismatch',
+          'plugin/no-bad is not on in manifest/recommended of config-lib@1.0.0/named',
+        ],
+      ],
+    );
+  } finally {
+    server.close();
+  }
+});
+
+// Breaks when code that ESLint cannot read counts as code the rule passed.
+test('a lint row whose file needs a parser and names none proves nothing, and says that the file cannot be read', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const server = await registryOf(dir.path, lintPackages);
+  try {
+    const { parser: _parser, ...unparsed } = manifestRow;
+    const args = await lintCatalog(
+      dir.path,
+      { unparsed: { ...unparsed, on: 'manifest/recommended' } },
+      { 'manifest/recommended': manifestConfig },
+    );
+
+    const { status, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
+    });
+
+    assert.equal(status, 1);
+    assert.deepEqual(verdicts(json), [
+      { member: 'unparsed', verdict: 'probe-error' },
+    ]);
+    assert.ok(
+      json.rows[0].other.includes(
+        'package.json does not parse and the row names no parser: Parsing error: Unexpected token :',
+      ),
+      json.rows[0].other,
+    );
+  } finally {
+    server.close();
+  }
+});
+
+// Breaks when a missing export or config reads as a rule that nothing turns on.
+test('a row or a config that names an export its module does not have, or a config its plugin does not have, proves nothing and names what is missing', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const server = await registryOf(dir.path, lintPackages);
+  try {
+    const { export: _export, ...ofDefault } = manifestConfig;
+    const args = await lintCatalog(
+      dir.path,
+      {
+        rowExport: {
+          ...manifestRow,
+          export: 'manifests',
+          on: 'manifest/recommended',
+        },
+        configExport: { ...manifestRow, on: 'typo/recommended' },
+        configOfDefault: { ...manifestRow, on: 'default/recommended' },
+      },
+      {
+        'manifest/recommended': manifestConfig,
+        'typo/recommended': { ...manifestConfig, export: 'manifests' },
+        'default/recommended': ofDefault,
+      },
+    );
+
+    const { status, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
+    });
+
+    assert.equal(status, 1);
+    assert.deepEqual(
+      json.rows.map(({ member, verdict, other }) => [member, verdict, other]),
+      [
+        [
+          'rowExport',
+          'probe-error',
+          'threw config-lib@1.0.0/named has no export manifests',
+        ],
+        [
+          'configExport',
+          'probe-error',
+          'threw config-lib@1.0.0/named has no export manifests',
+        ],
+        [
+          'configOfDefault',
+          'probe-error',
+          'threw the export default of config-lib@1.0.0/named has no config recommended',
+        ],
+      ],
+    );
+  } finally {
+    server.close();
+  }
+});
+
 test('a lint row whose catalog has no config table stops the run', async (t) => {
   await using dir = await new TemporaryFiles().directory('probe-');
   await write(
@@ -1586,6 +1777,115 @@ test('a lint row whose catalog has no config table stops the run', async (t) => 
   assert.equal(status, 2);
   assert.ok(stderr.includes('lint-configs.mjs'), stderr);
   assert.equal(json, null);
+});
+
+// Starts the probe on a catalog and gives the process, for a test that stops it.
+async function startProbe(dir, env, signal) {
+  const surface = join(dir, 'surface.json');
+  await writeFile(surface, JSON.stringify({ node: process.version, apis: {} }));
+  return spawn(
+    process.execPath,
+    [script, '--surface', surface, '--catalog', join(dir, 'catalog')],
+    {
+      env: { PATH: process.env.PATH, ...env },
+      stdio: ['ignore', 'ignore', 'pipe'],
+      signal,
+      killSignal: 'SIGKILL',
+    },
+  );
+}
+
+// The row and the program it starts share the stderr of the run, so 'close'
+// comes only when both have ended. Each ends by itself after ten seconds, and
+// says so. Breaks when a stop leaves the scratch folder, kills only the probe's
+// own child, or ends the run with an exit code.
+test('a run stopped by SIGTERM ends what its rows started, leaves no scratch folder and dies by SIGTERM', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  await write(
+    join(dir.path, 'catalog', 'long.mjs'),
+    `import { spawn } from 'node:child_process';
+    import { setTimeout } from 'node:timers/promises';
+    export default { apis: [], idioms: { long: { idiom: () => 1, native: async () => {
+      spawn(process.execPath, ['-e', "console.error('running'); setTimeout(() => console.error('the program ended by itself'), 10_000)"], { stdio: 'inherit' });
+      await setTimeout(10_000);
+      console.error('the row ended by itself');
+    } } } };\n`,
+  );
+  const run = await startProbe(
+    dir.path,
+    { TMPDIR: join(dir.path, 'tmp') },
+    t.signal,
+  );
+  const ended = once(run, 'close');
+  let stderr = '';
+  const running = Promise.withResolvers();
+  run.stderr.on('data', (chunk) => {
+    stderr += chunk;
+    if (stderr.includes('running')) running.resolve(undefined);
+  });
+  await Promise.race([running.promise, ended]);
+  const during = await leftoverScratch(dir.path);
+
+  run.kill('SIGTERM');
+  const [code, signal] = await ended;
+
+  assert.equal(during.length, 1, stderr);
+  assert.deepEqual([code, signal], [null, 'SIGTERM'], stderr);
+  assert.equal(stderr, 'running\n');
+  assert.deepEqual(await leftoverScratch(dir.path), []);
+});
+
+// The npm of this run is a stand-in that writes files for the cleanup to remove,
+// connects to the test and, after ten seconds, says that it ended by itself.
+// SIGINT goes to the run until it ends, so one arrives during the cleanup, as
+// the second one of a Ctrl-C can (see runOn). Breaks when a stop leaves npm
+// running, or when a later signal ends the run before its cleanup.
+test('a run that gets SIGINT again and again during its install ends npm, leaves no scratch folder and dies by SIGINT', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  await write(
+    join(dir.path, 'catalog', 'greeting.mjs'),
+    `export default { apis: [], replaces: { 'greeter@1.0.0': {} } };\n`,
+  );
+  const server = createSocketServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    await mkdir(join(dir.path, 'bin'));
+    await writeFile(
+      join(dir.path, 'bin', 'npm'),
+      `#!/usr/bin/env node
+      for (let file = 0; file < 500; file += 1) require('node:fs').writeFileSync(String(file), '');
+      const socket = require('node:net').connect(${/** @type {import('node:net').AddressInfo} */ (server.address()).port}, '127.0.0.1');
+      setTimeout(() => socket.end('npm ended by itself'), 10_000);\n`,
+      { mode: 0o755 },
+    );
+    const connected = once(server, 'connection', { signal: t.signal });
+    const run = await startProbe(
+      dir.path,
+      {
+        PATH: `${join(dir.path, 'bin')}:${process.env.PATH}`,
+        TMPDIR: join(dir.path, 'tmp'),
+      },
+      t.signal,
+    );
+    const ended = once(run, 'exit');
+    const [npm] = await connected;
+    const said = consumeText(npm);
+
+    while (run.exitCode === null && run.signalCode === null) {
+      run.kill('SIGINT');
+      await setImmediate();
+    }
+    const [code, signal] = await ended;
+
+    assert.deepEqual([code, signal], [null, 'SIGINT']);
+    assert.deepEqual(await leftoverScratch(dir.path), []);
+    assert.equal(await said, '');
+  } finally {
+    server.close();
+  }
 });
 
 // Runs a copy of scripts/dist with no node_modules anywhere above it, the way the plugin cache

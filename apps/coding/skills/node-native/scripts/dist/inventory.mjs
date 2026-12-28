@@ -34,7 +34,8 @@
 // manifests (a mirror). `--node-mirror` is the base URL Node is downloaded
 // from (default: get-node's rule, see on-node.mjs).
 //
-// For a dependency a catalog entry covers, each site splits the names it uses
+// A catalog entry covers a package that it names under `replaces` or
+// `commands`. For such a dependency, each import site splits the names it uses
 // (named imports, members read off a default or namespace binding, and
 // `default` when that binding is called or constructed) into `mapped`, which a
 // mapping row of the entries covers, and `unmapped`, which keep the package
@@ -43,6 +44,9 @@
 // `cloneDeep`): a mapped name with gaps maps except in those cases.
 // `improvements` holds, the same way, the rows where Node does better than the
 // package (`improves`): a change the migration brings, not a reason to keep it.
+// The `commands` rows split a start site that runs a program the same way, and
+// the one name it uses is that program: `mapped: ['nodemon']`, with the gaps of
+// the rows `'nodemon: <case>'`.
 //
 // An e18e replacement that the surface marks deprecated or legacy does not
 // count: Node itself says not to use it (util.inherits → class extends).
@@ -53,10 +57,12 @@
 // 'node'. `signals` say what was seen.
 //
 // Stdout is one JSON document:
-//   { repo, e18e, notInstalled, starts, workspaces: [{ path, runtime, signals,
+//   { repo, e18e, notInstalled,
+//     features: [{ entry, name, effect?, cases: [{ case, effect }] }],
+//     starts, workspaces: [{ path, runtime, signals,
 //       dependencies: [{ package, entries, e18e, removal?, sites: [
 //         { file, line, specifier, typeOnly, imports, members, mapped?, unmapped?, gaps?, improvements? }
-//         | { file, line, start: true, command, program }
+//         | { file, line, start: true, command, program, mapped?, unmapped?, gaps?, improvements? }
 //         | { file, line, start: true, specifier, flag }] }],
 //       shadowed: [{ package, sites, pathSites }],
 //       starts: [<start>],
@@ -77,6 +83,21 @@
 // `node` or `unread`, or of the kind `program` with `package`, the dependency
 // that brings the program. A start is in the deepest workspace that holds its
 // file; the `starts` beside `workspaces` has those of files outside them all.
+// Beside the fields of starts.mjs, a `node` row has what the catalog knows of
+// its flags and variables, each an empty list when that is nothing:
+//   spellings  [{ entry, spelling, now, gaps, improvements }]: each older
+//              spelling (a `spellings` key of an entry) that the start has, once.
+//              It is compared as written, with an underscore read as a dash; a
+//              key with a value (`--unhandled-rejections=throw`) is one flag
+//              with that value. `now` is what to write in its place, null when
+//              nothing takes it. `gaps` and `improvements` are lists of text.
+//   uses       the names of the `features` that the start turns on, by any
+//              spelling. Of a flag and its `--no-` form, the last one counts.
+//
+// `features` has each opt-in feature of a start that the catalog knows, once:
+// `name` is its flag or variable, and `effect` what it changes. `cases` has the
+// effects proven for one case of it; `effect` is absent when there are only
+// cases (`--disable-proto`, whose effect depends on its value).
 //
 // `notInstalled` names, once, each declared dependency that has no installed
 // package: what it brings as `bin` is not known, so its starts are missing.
@@ -9482,20 +9503,20 @@ var init_main = __esm({
         return text;
       }
       TextDocument3.applyEdits = applyEdits;
-      function mergeSort2(data, compare) {
+      function mergeSort2(data, compare2) {
         if (data.length <= 1) {
           return data;
         }
         const p = data.length / 2 | 0;
         const left = data.slice(0, p);
         const right = data.slice(p);
-        mergeSort2(left, compare);
-        mergeSort2(right, compare);
+        mergeSort2(left, compare2);
+        mergeSort2(right, compare2);
         let leftIdx = 0;
         let rightIdx = 0;
         let i = 0;
         while (leftIdx < left.length && rightIdx < right.length) {
-          const ret = compare(left[leftIdx], right[rightIdx]);
+          const ret = compare2(left[leftIdx], right[rightIdx]);
           if (ret <= 0) {
             data[i++] = left[leftIdx++];
           } else {
@@ -9835,20 +9856,20 @@ var main_exports2 = {};
 __export(main_exports2, {
   TextDocument: () => TextDocument2
 });
-function mergeSort(data, compare) {
+function mergeSort(data, compare2) {
   if (data.length <= 1) {
     return data;
   }
   const p = data.length / 2 | 0;
   const left = data.slice(0, p);
   const right = data.slice(p);
-  mergeSort(left, compare);
-  mergeSort(right, compare);
+  mergeSort(left, compare2);
+  mergeSort(right, compare2);
   let leftIdx = 0;
   let rightIdx = 0;
   let i = 0;
   while (leftIdx < left.length && rightIdx < right.length) {
-    const ret = compare(left[leftIdx], right[rightIdx]);
+    const ret = compare2(left[leftIdx], right[rightIdx]);
     if (ret <= 0) {
       data[i++] = left[leftIdx++];
     } else {
@@ -16045,10 +16066,10 @@ function binary(a, op, b, variant) {
     return a !== "" && b !== "";
   if (op === "-o")
     return a !== "" || b !== "";
-  const compare = INTEGER.get(op);
-  if (compare !== void 0) {
+  const compare2 = INTEGER.get(op);
+  if (compare2 !== void 0) {
     const read2 = integers(a, b);
-    return read2 === null ? null : compare(...read2);
+    return read2 === null ? null : compare2(...read2);
   }
   if (["==", "<", ">", "-ef", "-nt", "-ot"].includes(op))
     return null;
@@ -16162,11 +16183,11 @@ function conditionalStatus(x, options, word) {
           return null;
         return a.value === b.value === (x.op !== BinTestOperator.TsNoMatch);
       }
-      const compare = INTEGER.get(INTEGER_OPERATORS.get(x.op) ?? "");
-      if (compare === void 0)
+      const compare2 = INTEGER.get(INTEGER_OPERATORS.get(x.op) ?? "");
+      if (compare2 === void 0)
         return null;
       const read2 = integers(a.value, b.value);
-      return read2 === null ? null : compare(...read2);
+      return read2 === null ? null : compare2(...read2);
     }
   }
 }
@@ -23395,6 +23416,7 @@ function resolveFlag(spelling, flags) {
     negated: isNegation(flag) !== isNegation(known.id.slice("cli:".length))
   };
 }
+var PRINT_EVAL = "-pe";
 function readOptions2(words, flags, from) {
   const found = [];
   let unsure;
@@ -23404,7 +23426,10 @@ function readOptions2(words, flags, from) {
     if (text === "--") break;
     const equals = text.startsWith("--") ? text.indexOf("=") : -1;
     const flag = equals === -1 ? text : text.slice(0, equals);
-    const known = resolveFlag(flag, flags);
+    const isPair = flag === PRINT_EVAL;
+    if (isPair)
+      found.push({ flag, id: resolveFlag("--print", flags)?.id ?? null, from });
+    const known = resolveFlag(isPair ? "--eval" : flag, flags);
     const option = {
       flag,
       id: known?.id ?? null,
@@ -23856,6 +23881,14 @@ var UnreadableText = class extends Error {
   }
 };
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var refuser = ({ unread: unread3 }, { file, form: form3, tree }) => (path, reason, name) => unread3({
+  file,
+  form: form3,
+  ...name !== void 0 && { name },
+  line: tree.line(path),
+  ...path.length > 0 && { command: tree.source(path) },
+  reason
+});
 var Tree = class _Tree {
   #document;
   #lines = new import_yaml.LineCounter();
@@ -23966,19 +23999,11 @@ function interpolate(text) {
 }
 var isScalarValue = (value) => ["string", "number", "boolean"].includes(typeof value);
 async function composeRows(context, file, text) {
-  const { reader, unread: unread3 } = context;
+  const { reader } = context;
   const { data, tree } = Tree.yaml(text);
   const rows = [];
-  const refuse = (path, reason, name) => rows.push(
-    unread3({
-      file,
-      form,
-      ...name !== void 0 && { name },
-      line: tree.line(path),
-      ...path.length > 0 && { command: tree.source(path) },
-      reason
-    })
-  );
+  const refusal = refuser(context, { file, form, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (!isRecord(data)) {
     refuse([], "the file is not a map");
     return rows;
@@ -24119,9 +24144,8 @@ async function scriptFileRows(context, file, text) {
     );
     rows.push(...starts2.map((row) => ({ ...row, command: first2 })));
   }
-  const isNamed = file.endsWith(".sh");
-  if (!isNamed && shell !== "sh" && shell !== "bash") return rows;
-  if (!isNamed && !isShebang(text)) return rows;
+  const isShellScript = file.endsWith(".sh") || isShebang(text) && (shell === "sh" || shell === "bash");
+  if (!isShellScript) return rows;
   const common = { file, form: "shell-script", name: basename(file) };
   const variant = findVariant(shell);
   if (variant)
@@ -24157,7 +24181,8 @@ var Positions = class {
     return this.#starts[line] + character;
   }
 };
-var isWithin = (inner, outer) => (inner.start.line > outer.start.line || inner.start.line === outer.start.line && inner.start.character >= outer.start.character) && (inner.end.line < outer.end.line || inner.end.line === outer.end.line && inner.end.character <= outer.end.character);
+var compare = (a, b) => a.line - b.line || a.character - b.character;
+var isWithin = (inner, outer) => compare(inner.start, outer.start) >= 0 && compare(inner.end, outer.end) <= 0;
 function continued(text, escape, commentLines) {
   const joined2 = text.replace(
     new RegExp(`${RegExp.escape(escape)}([ \\t]*)(\\r?)\\n`, "g"),
@@ -24395,33 +24420,17 @@ var SETTINGS = [
   "cwd"
 ];
 async function scriptRows(context, file, data, tree) {
-  const { reader, unread: unread3, repo } = context;
+  const { reader, repo } = context;
   const form3 = "package-script";
+  const refusal = refuser(context, { file, form: form3, tree });
   if (data.scripts === void 0) return [];
   if (!isRecord(data.scripts))
-    return [
-      unread3({
-        file,
-        form: form3,
-        line: tree.line(["scripts"]),
-        command: tree.source(["scripts"]),
-        reason: "`scripts` is not an object"
-      })
-    ];
+    return [refusal(["scripts"], "`scripts` is not an object")];
   const rows = [];
   for (const [name, script] of Object.entries(data.scripts)) {
     const path = ["scripts", name];
     if (typeof script !== "string") {
-      rows.push(
-        unread3({
-          file,
-          form: form3,
-          name,
-          line: tree.line(path),
-          command: tree.source(path),
-          reason: "the script is not a string"
-        })
-      );
+      rows.push(refusal(path, "the script is not a string", name));
       continue;
     }
     rows.push(
@@ -24494,17 +24503,8 @@ var NxStart = class {
     return this.#rows;
   }
   #refuse(at, reason) {
-    const { file, form: form3, name, tree } = this.#place;
-    this.#rows.push(
-      this.#context.unread({
-        file,
-        form: form3,
-        name,
-        line: tree.line(at),
-        command: tree.source(at),
-        reason
-      })
-    );
+    const refusal = refuser(this.#context, this.#place);
+    this.#rows.push(refusal(at, reason, this.#place.name));
   }
   // nx:run-commands reads `commands` only where there is no `command`.
   #commands() {
@@ -24576,17 +24576,10 @@ var NxStart = class {
   }
 };
 async function targetRows(context, { file, form: form3, tree, targets, at, projectRoot }) {
-  const refuse = (path, name, reason) => context.unread({
-    file,
-    form: form3,
-    ...name !== void 0 && { name },
-    line: tree.line(path),
-    command: tree.source(path),
-    reason
-  });
+  const refusal = refuser(context, { file, form: form3, tree });
   if (targets === void 0) return [];
   if (!isRecord(targets))
-    return [refuse(at, void 0, `\`${at.join(".")}\` is not an object`)];
+    return [refusal(at, `\`${at.join(".")}\` is not an object`)];
   const rows = [];
   const found = Object.entries(targets).flatMap(
     ([name, target2]) => Array.isArray(target2) ? target2.map((item, index) => ({
@@ -24597,13 +24590,13 @@ async function targetRows(context, { file, form: form3, tree, targets, at, proje
   );
   for (const { name, target: target2, path } of found) {
     if (!isRecord(target2)) {
-      rows.push(refuse(path, name, "the target is not an object"));
+      rows.push(refusal(path, "the target is not an object", name));
       continue;
     }
     const { options = {}, configurations = {}, executor } = target2;
     if (!isRecord(options)) {
       rows.push(
-        refuse([...path, "options"], name, "`options` is not an object")
+        refusal([...path, "options"], "`options` is not an object", name)
       );
       continue;
     }
@@ -24617,10 +24610,10 @@ async function targetRows(context, { file, form: form3, tree, targets, at, proje
     rows.push(...await new NxStart(context, place, settings).rows());
     if (!isRecord(configurations)) {
       rows.push(
-        refuse(
+        refusal(
           [...path, "configurations"],
-          name,
-          "`configurations` is not an object"
+          "`configurations` is not an object",
+          name
         )
       );
       continue;
@@ -24629,7 +24622,7 @@ async function targetRows(context, { file, form: form3, tree, targets, at, proje
       const where = [...path, "configurations", key];
       const full = `${name}:${key}`;
       if (!isRecord(configured)) {
-        rows.push(refuse(where, full, "the configuration is not an object"));
+        rows.push(refusal(where, "the configuration is not an object", full));
         continue;
       }
       const own = placeSettings(configured, where);
@@ -24658,17 +24651,10 @@ async function packageRows(context, file, text) {
   const rows = await scriptRows(context, file, data, tree);
   const form3 = "package-nx-target";
   if (data.nx === void 0) return rows;
-  if (!isRecord(data.nx))
-    return [
-      ...rows,
-      context.unread({
-        file,
-        form: form3,
-        line: tree.line(["nx"]),
-        command: tree.source(["nx"]),
-        reason: "`nx` is not an object"
-      })
-    ];
+  if (!isRecord(data.nx)) {
+    const refusal = refuser(context, { file, form: form3, tree });
+    return [...rows, refusal(["nx"], "`nx` is not an object")];
+  }
   return [
     ...rows,
     ...await targetRows(context, {
@@ -24711,20 +24697,27 @@ async function workspaceRows(context, file, text) {
 // scripts/src/starts/workflow.mjs
 import { resolve as resolve4 } from "node:path";
 var form2 = "workflow-step";
-var VARIANTS2 = { bash: "bash", sh: "posix" };
-function envAt(env, from, refuse, path) {
+var VARIANTS2 = /* @__PURE__ */ new Map([
+  ["bash", "bash"],
+  ["sh", "posix"]
+]);
+function envAt(env, from, refuse, path, name) {
   if (env === void 0 || env === null) return [];
   if (!isRecord(env)) {
-    refuse(path, `the \`env\` of the ${from} is not a map`);
+    refuse(path, `the \`env\` of the ${from} is not a map`, name);
     return [];
   }
-  return Object.entries(env).flatMap(([name, value]) => {
+  return Object.entries(env).flatMap(([variable, value]) => {
     if (typeof value === "object" && value !== null) {
-      refuse([...path, name], "the value of the variable is not a string");
+      refuse(
+        [...path, variable],
+        "the value of the variable is not a string",
+        name
+      );
       return [];
     }
     const text = String(value ?? "");
-    return [{ name, value: hasExpression(text) ? null : text, from }];
+    return [{ name: variable, value: hasExpression(text) ? null : text, from }];
   });
 }
 var mergeEnv = (...levels) => [
@@ -24733,18 +24726,10 @@ var mergeEnv = (...levels) => [
 var listLabels = (runsOn) => [isRecord(runsOn) ? runsOn.labels : runsOn].flat().map(String);
 var defaultShell = (runsOn) => listLabels(runsOn).some((label) => label.toLowerCase().startsWith("windows")) ? "pwsh" : "bash";
 async function stepRows(context, { file, tree, steps, at, owner, env, shell, folder }) {
-  const { reader, unread: unread3, repo } = context;
+  const { reader, repo } = context;
   const rows = [];
-  const refuse = (path, reason, name) => rows.push(
-    unread3({
-      file,
-      form: form2,
-      ...name !== void 0 && { name },
-      line: tree.line(path),
-      command: tree.source(path),
-      reason
-    })
-  );
+  const refusal = refuser(context, { file, form: form2, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (steps === void 0) return rows;
   if (!Array.isArray(steps)) {
     refuse(at, "`steps` is not a list", owner);
@@ -24766,7 +24751,7 @@ async function stepRows(context, { file, tree, steps, at, owner, env, shell, fol
     }
     const chosen = String(step.shell ?? shell);
     const program2 = await reader.readProgram(chosen);
-    const variant = Object.hasOwn(VARIANTS2, program2 ?? "") ? VARIANTS2[program2] : null;
+    const variant = VARIANTS2.get(program2);
     if (!variant) {
       refuse(run, `the shell is ${program2 ?? chosen}, not bash or sh`, name);
       continue;
@@ -24784,12 +24769,7 @@ async function stepRows(context, { file, tree, steps, at, owner, env, shell, fol
           common: { file, form: form2, name },
           env: mergeEnv(
             env,
-            envAt(
-              step.env,
-              "step",
-              (at_, reason) => refuse(at_, reason, name),
-              [...path, "env"]
-            )
+            envAt(step.env, "step", refuse, [...path, "env"], name)
           ),
           cwd: typeof where === "string" && !hasExpression(where) ? resolve4(repo, where) : null
         }
@@ -24805,16 +24785,8 @@ var runDefaults = (owner) => {
 async function workflowRows(context, file, text) {
   const { data, tree } = Tree.yaml(text);
   const rows = [];
-  const refuse = (path, reason, name) => rows.push(
-    context.unread({
-      file,
-      form: form2,
-      ...name !== void 0 && { name },
-      line: tree.line(path),
-      ...path.length > 0 && { command: tree.source(path) },
-      reason
-    })
-  );
+  const refusal = refuser(context, { file, form: form2, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (!isRecord(data)) {
     refuse([], "the file is not a map");
     return rows;
@@ -24841,11 +24813,7 @@ async function workflowRows(context, file, text) {
         owner: id,
         env: mergeEnv(
           workflowEnv,
-          envAt(job.env, "job", (path, reason) => refuse(path, reason, id), [
-            "jobs",
-            id,
-            "env"
-          ])
+          envAt(job.env, "job", refuse, ["jobs", id, "env"], id)
         ),
         shell: jobRun.shell ?? workflowRun.shell ?? defaultShell(job["runs-on"]),
         folder: jobRun["working-directory"] ?? workflowRun["working-directory"] ?? "."
@@ -25026,11 +24994,13 @@ var WorkspaceBins = class _WorkspaceBins {
     }
     return bins;
   }
-  // The package that brings a program, which a command names bare or by its path in a
-  // node_modules/.bin; undefined for any other program.
-  findPackage(program2) {
+  // The package that brings a program, and the name of the program in its `bin`. A command names
+  // the program bare or by its path in a node_modules/.bin; undefined for any other program.
+  find(program2) {
     const isLinked = /(?:^|\/)node_modules\/\.bin$/.test(dirname2(program2));
-    return this.#packages.get(isLinked ? basename4(program2) : program2);
+    const bin = isLinked ? basename4(program2) : program2;
+    const name = this.#packages.get(bin);
+    return name === void 0 ? void 0 : { name, bin };
   }
 };
 
@@ -25093,8 +25063,8 @@ var TYPE_MODIFIER = /^\s*type\s(?=[\s\S])/;
 var BARE_IMPORT = /\bimport\s*['"]([^'"]+)['"]/g;
 var DYNAMIC_IMPORT = /(?:\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*)?(?:await\s+)?\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 var toPackageName = (specifier) => {
-  if (specifier.startsWith("node:") || BUILTINS.has(specifier))
-    return specifier.replace(/^node:/, "");
+  if (specifier.startsWith("node:")) return null;
+  if (BUILTINS.has(specifier)) return specifier;
   const parts = specifier.split("/");
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 };
@@ -25214,7 +25184,7 @@ function deprecatedIn(file, text, imports, targets) {
       continue;
     }
     for (const site of imports.filter(
-      (item) => toPackageName(item.specifier) === target2.module && !item.typeOnly
+      (item) => item.specifier.replace(/^node:/, "") === target2.module && !item.typeOnly
     )) {
       const local = site.aliases[target2.member];
       const patterns = [
@@ -25343,34 +25313,154 @@ async function e18eNative(source, surface) {
   }
   return byPackage;
 }
-async function addStarts(rows, { repo, workspaces, declared, findWorkspace }) {
+var listClaims = (rows) => ({
+  gaps: rows.flatMap(({ gap }) => gap ?? []),
+  improvements: rows.flatMap(({ improves }) => improves ?? [])
+});
+var PackageRows = class {
+  #packages;
+  constructor(catalog, group) {
+    this.#packages = Map.groupBy(
+      catalog.flatMap(
+        ({ id, entry }) => Object.entries(entry[group] ?? {}).flatMap(([spec, rows]) => {
+          const parsed = parseSpec(spec);
+          if (!parsed)
+            throw new Error(
+              `catalog entry ${id}: ${spec} is not <package>@<version>[/<subpath>]`
+            );
+          return Object.entries(rows).map(([key, { gap, improves }]) => ({
+            entry: id,
+            package: parsed.name,
+            member: memberOf(key),
+            gap,
+            improves
+          }));
+        })
+      ),
+      (row) => row.package
+    );
+  }
+  #find(name) {
+    return this.#packages.get(name) ?? [];
+  }
+  /** The ids of the entries that cover a package; none for another package. */
+  listEntries(name) {
+    return [...new Set(this.#find(name).map(({ entry }) => entry))];
+  }
+  /** What the rows say about the names of a package that a site uses. */
+  judge(name, used) {
+    const rows = this.#find(name);
+    const mapped = new Set(
+      rows.filter(({ gap }) => !gap).map(({ member }) => member)
+    );
+    const claims = used.map((member) => [
+      member,
+      listClaims(rows.filter((row) => row.member === member))
+    ]);
+    const pick = (kind) => Object.fromEntries(
+      claims.filter(([, claim]) => claim[kind].length > 0).map(([member, claim]) => [member, claim[kind]])
+    );
+    return {
+      mapped: used.filter((member) => mapped.has(member)),
+      unmapped: used.filter((member) => !mapped.has(member)),
+      gaps: pick("gaps"),
+      improvements: pick("improvements")
+    };
+  }
+};
+var rowsByName = (rows = {}) => [
+  ...Map.groupBy(Object.entries(rows), ([key]) => memberOf(key))
+];
+var readSpellings = (catalog) => catalog.flatMap(
+  ({ id, entry }) => rowsByName(entry.spellings).map(([spelling, rows]) => {
+    const [name, ...value] = spelling.split("=");
+    const claims = rows.map(([, row]) => row);
+    return {
+      name,
+      value: value.length > 0 ? value.join("=") : void 0,
+      hit: {
+        entry: id,
+        spelling,
+        now: claims[0].now,
+        ...listClaims(claims)
+      }
+    };
+  })
+);
+var readFeatures = (catalog) => catalog.flatMap(
+  ({ id, entry }) => rowsByName(entry.features).map(([name, rows]) => {
+    const { [name]: whole, ...cases } = Object.fromEntries(rows);
+    return {
+      entry: id,
+      name,
+      ...whole && { effect: whole.effect },
+      cases: Object.entries(cases).map(([key, { effect }]) => ({
+        case: key.slice(`${name}: `.length),
+        effect
+      }))
+    };
+  })
+);
+function matchStart({ flags, env }, { spellings, features }) {
+  const given2 = [
+    ...flags.map(({ flag, value }) => ({
+      name: flag.startsWith("--") ? flag.replaceAll("_", "-") : flag,
+      value
+    })),
+    ...env
+  ];
+  const isOn = ({ name }) => {
+    const last = flags.findLast(({ id }) => id === `cli:${name}`);
+    return last ? !last.negated : env.some((variable) => variable.name === name);
+  };
+  return {
+    spellings: spellings.filter(
+      ({ name, value }) => given2.some(
+        (item) => item.name === name && (value === void 0 || item.value === value)
+      )
+    ).map(({ hit }) => hit),
+    uses: features.filter(isOn).map(({ name }) => name)
+  };
+}
+async function addStarts(rows, { repo, workspaces, declaredIn, findWorkspace, commands, known }) {
   const bins = /* @__PURE__ */ new Map();
-  for (const [root, names] of declared)
+  for (const [root, names] of declaredIn)
     bins.set(root, await WorkspaceBins.read(join5(repo, root), names));
   const outside = [];
-  const addSite = (owner, name, site) => workspaces.get(owner).dependencies.find((dependency) => dependency.package === name)?.sites.push(site);
+  const findDependency = (owner, name) => workspaces.get(owner).dependencies.find((dependency) => dependency.package === name);
   for (const row of rows) {
     const root = findWorkspace(row.file);
     const owners = root === void 0 ? [] : [.../* @__PURE__ */ new Set([root, "."])];
     const { starts: starts2 } = workspaces.get(root) ?? { starts: outside };
     const { file, line } = row;
     if (row.kind === "program") {
-      const owner = owners.find((at) => bins.get(at)?.findPackage(row.program));
+      const owner = owners.find((at) => bins.get(at)?.find(row.program));
       if (owner === void 0) continue;
-      const name = bins.get(owner).findPackage(row.program);
+      const { name, bin } = bins.get(owner).find(row.program);
       const { command: command3, program: program2 } = row;
       starts2.push({ ...row, package: name });
-      addSite(owner, name, { file, line, start: true, command: command3, program: program2 });
+      const dependency = findDependency(owner, name);
+      dependency?.sites.push({
+        file,
+        line,
+        start: true,
+        command: command3,
+        program: program2,
+        ...dependency.entries.length > 0 && commands.judge(name, [bin])
+      });
       continue;
     }
-    starts2.push(row);
-    if (row.kind === "unread") continue;
+    if (row.kind === "unread") {
+      starts2.push(row);
+      continue;
+    }
+    starts2.push({ ...row, ...matchStart(row, known) });
     for (const { flag, id, value } of row.flags) {
       if (!LOADING_FLAGS.has(id) || !value) continue;
       const name = readLoadedPackage(value);
-      const owner = owners.find((at) => declared.get(at)?.includes(name));
+      const owner = owners.find((at) => declaredIn.get(at)?.includes(name));
       if (owner !== void 0)
-        addSite(owner, name, {
+        findDependency(owner, name)?.sites.push({
           file,
           line,
           start: true,
@@ -25428,43 +25518,9 @@ async function main() {
     readCatalog(values3.catalog),
     e18eNative(values3.e18e, surface)
   ]);
-  const entriesByPackage = Map.groupBy(
-    catalog.flatMap(
-      ({ id, entry }) => Object.entries(entry.replaces ?? {}).map(([spec, rows]) => {
-        const parsed = parseSpec(spec);
-        if (!parsed)
-          throw new Error(
-            `catalog entry ${id}: ${spec} is not <package>@<version>[/<subpath>]`
-          );
-        return {
-          id,
-          name: parsed.name,
-          rows: Object.entries(rows).map(([key, row]) => ({
-            member: memberOf(key),
-            gap: row.gap,
-            improves: row.improves
-          }))
-        };
-      })
-    ),
-    ({ name }) => name
-  );
-  const readMap = (name) => {
-    const rows = (entriesByPackage.get(name) ?? []).flatMap(
-      (covered) => covered.rows
-    );
-    return {
-      mapped: new Set(rows.filter((row) => !row.gap).map((row) => row.member)),
-      gaps: Map.groupBy(
-        rows.filter((row) => row.gap),
-        (row) => row.member
-      ),
-      improvements: Map.groupBy(
-        rows.filter((row) => row.improves),
-        (row) => row.member
-      )
-    };
-  };
+  const replaces = new PackageRows(catalog, "replaces");
+  const commands = new PackageRows(catalog, "commands");
+  const features = readFeatures(catalog);
   const seeds = catalog.flatMap(
     ({ id, entry }) => Object.entries(entry.idioms ?? {}).filter(([, row]) => row.seed).map(([idiom, row]) => ({
       entry: id,
@@ -25496,20 +25552,29 @@ async function main() {
       )
     ].sort();
     declaredIn.set(root, declared);
-    const covered = declared.filter(
-      (name) => entriesByPackage.has(name) || e18e.has(name)
-    );
+    const covered = declared.map((name) => ({
+      name,
+      entries: [
+        .../* @__PURE__ */ new Set([
+          ...replaces.listEntries(name),
+          ...commands.listEntries(name)
+        ])
+      ]
+    })).filter(({ name, entries }) => entries.length > 0 || e18e.has(name));
     workspaces.set(root, {
       path: root,
       runtime,
       signals,
-      dependencies: covered.map((name) => ({
-        package: name,
-        entries: (entriesByPackage.get(name) ?? []).map(({ id }) => id),
-        e18e: e18e.get(name)?.native ?? [],
-        ...e18e.get(name)?.removal && { removal: e18e.get(name).removal },
-        sites: []
-      })),
+      dependencies: covered.map(({ name, entries }) => {
+        const { native = [], removal } = e18e.get(name) ?? {};
+        return {
+          package: name,
+          entries,
+          e18e: native,
+          ...removal && { removal },
+          sites: []
+        };
+      }),
       shadowed: declared.filter((name) => BARE_BUILTINS.has(name)).map((name) => ({ package: name, sites: [], pathSites: [] })),
       starts: [],
       deprecated: [],
@@ -25528,7 +25593,6 @@ async function main() {
     const workspace = workspaces.get(root);
     const imports = importsIn(text);
     for (const dependency of workspace.dependencies) {
-      const map = readMap(dependency.package);
       for (const site of imports.filter(
         (item) => toPackageName(item.specifier) === dependency.package
       )) {
@@ -25540,18 +25604,6 @@ async function main() {
             ...calledDirectly(text, site.locals) ? ["default"] : []
           ])
         ].sort();
-        const gaps = Object.fromEntries(
-          used.flatMap((name) => {
-            const rows = map.gaps.get(name);
-            return rows ? [[name, rows.map((row) => row.gap)]] : [];
-          })
-        );
-        const improvements = Object.fromEntries(
-          used.flatMap((name) => {
-            const rows = map.improvements.get(name);
-            return rows ? [[name, rows.map((row) => row.improves)]] : [];
-          })
-        );
         dependency.sites.push({
           file,
           line: site.line,
@@ -25559,12 +25611,7 @@ async function main() {
           typeOnly: site.typeOnly,
           imports: site.imports,
           members,
-          ...dependency.entries.length > 0 && {
-            mapped: used.filter((name) => map.mapped.has(name)),
-            unmapped: used.filter((name) => !map.mapped.has(name)),
-            gaps,
-            improvements
-          }
+          ...dependency.entries.length > 0 && replaces.judge(dependency.package, used)
         });
       }
     }
@@ -25588,10 +25635,17 @@ async function main() {
   }
   const { starts: starts2, notInstalled } = await addStarts(
     await readStarts({ repo, files, ...nodeNames }),
-    { repo, workspaces, declared: declaredIn, findWorkspace }
+    {
+      repo,
+      workspaces,
+      declaredIn,
+      findWorkspace,
+      commands,
+      known: { spellings: readSpellings(catalog), features }
+    }
   );
   process.stdout.write(
-    `${JSON.stringify({ repo, e18e: values3.e18e, notInstalled, starts: starts2, workspaces: [...workspaces.values()] }, null, 2)}
+    `${JSON.stringify({ repo, e18e: values3.e18e, notInstalled, features, starts: starts2, workspaces: [...workspaces.values()] }, null, 2)}
 `
   );
   return 0;

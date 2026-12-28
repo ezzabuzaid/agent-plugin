@@ -34,7 +34,8 @@
 // manifests (a mirror). `--node-mirror` is the base URL Node is downloaded
 // from (default: get-node's rule, see on-node.mjs).
 //
-// For a dependency a catalog entry covers, each site splits the names it uses
+// A catalog entry covers a package that it names under `replaces` or
+// `commands`. For such a dependency, each import site splits the names it uses
 // (named imports, members read off a default or namespace binding, and
 // `default` when that binding is called or constructed) into `mapped`, which a
 // mapping row of the entries covers, and `unmapped`, which keep the package
@@ -43,6 +44,9 @@
 // `cloneDeep`): a mapped name with gaps maps except in those cases.
 // `improvements` holds, the same way, the rows where Node does better than the
 // package (`improves`): a change the migration brings, not a reason to keep it.
+// The `commands` rows split a start site that runs a program the same way, and
+// the one name it uses is that program: `mapped: ['nodemon']`, with the gaps of
+// the rows `'nodemon: <case>'`.
 //
 // An e18e replacement that the surface marks deprecated or legacy does not
 // count: Node itself says not to use it (util.inherits → class extends).
@@ -53,10 +57,12 @@
 // 'node'. `signals` say what was seen.
 //
 // Stdout is one JSON document:
-//   { repo, e18e, notInstalled, starts, workspaces: [{ path, runtime, signals,
+//   { repo, e18e, notInstalled,
+//     features: [{ entry, name, effect?, cases: [{ case, effect }] }],
+//     starts, workspaces: [{ path, runtime, signals,
 //       dependencies: [{ package, entries, e18e, removal?, sites: [
 //         { file, line, specifier, typeOnly, imports, members, mapped?, unmapped?, gaps?, improvements? }
-//         | { file, line, start: true, command, program }
+//         | { file, line, start: true, command, program, mapped?, unmapped?, gaps?, improvements? }
 //         | { file, line, start: true, specifier, flag }] }],
 //       shadowed: [{ package, sites, pathSites }],
 //       starts: [<start>],
@@ -77,6 +83,21 @@
 // `node` or `unread`, or of the kind `program` with `package`, the dependency
 // that brings the program. A start is in the deepest workspace that holds its
 // file; the `starts` beside `workspaces` has those of files outside them all.
+// Beside the fields of starts.mjs, a `node` row has what the catalog knows of
+// its flags and variables, each an empty list when that is nothing:
+//   spellings  [{ entry, spelling, now, gaps, improvements }]: each older
+//              spelling (a `spellings` key of an entry) that the start has, once.
+//              It is compared as written, with an underscore read as a dash; a
+//              key with a value (`--unhandled-rejections=throw`) is one flag
+//              with that value. `now` is what to write in its place, null when
+//              nothing takes it. `gaps` and `improvements` are lists of text.
+//   uses       the names of the `features` that the start turns on, by any
+//              spelling. Of a flag and its `--no-` form, the last one counts.
+//
+// `features` has each opt-in feature of a start that the catalog knows, once:
+// `name` is its flag or variable, and `effect` what it changes. `cases` has the
+// effects proven for one case of it; `effect` is absent when there are only
+// cases (`--disable-proto`, whose effect depends on its value).
 //
 // `notInstalled` names, once, each declared dependency that has no installed
 // package: what it brings as `bin` is not known, so its starts are missing.
@@ -129,9 +150,11 @@ const BARE_IMPORT = /\bimport\s*['"]([^'"]+)['"]/g;
 const DYNAMIC_IMPORT =
   /(?:\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*)?(?:await\s+)?\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
+// The package that a specifier names; null for one with the `node:` scheme,
+// which never loads a package.
 const toPackageName = (specifier) => {
-  if (specifier.startsWith('node:') || BUILTINS.has(specifier))
-    return specifier.replace(/^node:/, '');
+  if (specifier.startsWith('node:')) return null;
+  if (BUILTINS.has(specifier)) return specifier;
   const parts = specifier.split('/');
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 };
@@ -291,7 +314,8 @@ function deprecatedIn(file, text, imports, targets) {
     }
     for (const site of imports.filter(
       (item) =>
-        toPackageName(item.specifier) === target.module && !item.typeOnly,
+        item.specifier.replace(/^node:/, '') === target.module &&
+        !item.typeOnly,
     )) {
       const local = site.aliases[target.member];
       const patterns = [
@@ -456,18 +480,154 @@ async function e18eNative(source, surface) {
   return byPackage;
 }
 
+const listClaims = (rows) => ({
+  gaps: rows.flatMap(({ gap }) => gap ?? []),
+  improvements: rows.flatMap(({ improves }) => improves ?? []),
+});
+
+/** The rows that the catalog has under `replaces` or `commands`, by the package they are about. */
+class PackageRows {
+  #packages;
+
+  constructor(catalog, group) {
+    this.#packages = Map.groupBy(
+      catalog.flatMap(({ id, entry }) =>
+        Object.entries(entry[group] ?? {}).flatMap(([spec, rows]) => {
+          const parsed = parseSpec(spec);
+          if (!parsed)
+            throw new Error(
+              `catalog entry ${id}: ${spec} is not <package>@<version>[/<subpath>]`,
+            );
+          return Object.entries(rows).map(([key, { gap, improves }]) => ({
+            entry: id,
+            package: parsed.name,
+            member: memberOf(key),
+            gap,
+            improves,
+          }));
+        }),
+      ),
+      (row) => row.package,
+    );
+  }
+
+  #find(name) {
+    return this.#packages.get(name) ?? [];
+  }
+
+  /** The ids of the entries that cover a package; none for another package. */
+  listEntries(name) {
+    return [...new Set(this.#find(name).map(({ entry }) => entry))];
+  }
+
+  /** What the rows say about the names of a package that a site uses. */
+  judge(name, used) {
+    const rows = this.#find(name);
+    const mapped = new Set(
+      rows.filter(({ gap }) => !gap).map(({ member }) => member),
+    );
+    const claims = used.map((member) => [
+      member,
+      listClaims(rows.filter((row) => row.member === member)),
+    ]);
+    const pick = (kind) =>
+      Object.fromEntries(
+        claims
+          .filter(([, claim]) => claim[kind].length > 0)
+          .map(([member, claim]) => [member, claim[kind]]),
+      );
+    return {
+      mapped: used.filter((member) => mapped.has(member)),
+      unmapped: used.filter((member) => !mapped.has(member)),
+      gaps: pick('gaps'),
+      improvements: pick('improvements'),
+    };
+  }
+}
+
+// The rows of a group of an entry whose key is `<name>` or `<name>: <case>`, by name.
+const rowsByName = (rows = {}) => [
+  ...Map.groupBy(Object.entries(rows), ([key]) => memberOf(key)),
+];
+
+// The older spellings of a start. The value that a key may give is apart from
+// its flag, as it is in a start.
+const readSpellings = (catalog) =>
+  catalog.flatMap(({ id, entry }) =>
+    rowsByName(entry.spellings).map(([spelling, rows]) => {
+      const [name, ...value] = spelling.split('=');
+      const claims = rows.map(([, row]) => row);
+      return {
+        name,
+        value: value.length > 0 ? value.join('=') : undefined,
+        hit: {
+          entry: id,
+          spelling,
+          now: claims[0].now,
+          ...listClaims(claims),
+        },
+      };
+    }),
+  );
+
+const readFeatures = (catalog) =>
+  catalog.flatMap(({ id, entry }) =>
+    rowsByName(entry.features).map(([name, rows]) => {
+      const { [name]: whole, ...cases } = Object.fromEntries(rows);
+      return {
+        entry: id,
+        name,
+        ...(whole && { effect: whole.effect }),
+        cases: Object.entries(cases).map(([key, { effect }]) => ({
+          case: key.slice(`${name}: `.length),
+          effect,
+        })),
+      };
+    }),
+  );
+
+// What the catalog knows of the flags and variables of a `node` start.
+function matchStart({ flags, env }, { spellings, features }) {
+  const given = [
+    ...flags.map(({ flag, value }) => ({
+      name: flag.startsWith('--') ? flag.replaceAll('_', '-') : flag,
+      value,
+    })),
+    ...env,
+  ];
+  const isOn = ({ name }) => {
+    const last = flags.findLast(({ id }) => id === `cli:${name}`);
+    return last
+      ? !last.negated
+      : env.some((variable) => variable.name === name);
+  };
+  return {
+    spellings: spellings
+      .filter(({ name, value }) =>
+        given.some(
+          (item) =>
+            item.name === name && (value === undefined || item.value === value),
+        ),
+      )
+      .map(({ hit }) => hit),
+    uses: features.filter(isOn).map(({ name }) => name),
+  };
+}
+
 // Lists each start in its workspace, and as a site of the dependency that it
 // runs or loads. A dependency of the root is there for every workspace.
-async function addStarts(rows, { repo, workspaces, declared, findWorkspace }) {
+async function addStarts(
+  rows,
+  { repo, workspaces, declaredIn, findWorkspace, commands, known },
+) {
   const bins = new Map();
-  for (const [root, names] of declared)
+  for (const [root, names] of declaredIn)
     bins.set(root, await WorkspaceBins.read(join(repo, root), names));
   const outside = [];
-  const addSite = (owner, name, site) =>
+  const findDependency = (owner, name) =>
     workspaces
       .get(owner)
-      .dependencies.find((dependency) => dependency.package === name)
-      ?.sites.push(site);
+      .dependencies.find((dependency) => dependency.package === name);
 
   for (const row of rows) {
     const root = findWorkspace(row.file);
@@ -475,22 +635,33 @@ async function addStarts(rows, { repo, workspaces, declared, findWorkspace }) {
     const { starts } = workspaces.get(root) ?? { starts: outside };
     const { file, line } = row;
     if (row.kind === 'program') {
-      const owner = owners.find((at) => bins.get(at)?.findPackage(row.program));
+      const owner = owners.find((at) => bins.get(at)?.find(row.program));
       if (owner === undefined) continue;
-      const name = bins.get(owner).findPackage(row.program);
+      const { name, bin } = bins.get(owner).find(row.program);
       const { command, program } = row;
       starts.push({ ...row, package: name });
-      addSite(owner, name, { file, line, start: true, command, program });
+      const dependency = findDependency(owner, name);
+      dependency?.sites.push({
+        file,
+        line,
+        start: true,
+        command,
+        program,
+        ...(dependency.entries.length > 0 && commands.judge(name, [bin])),
+      });
       continue;
     }
-    starts.push(row);
-    if (row.kind === 'unread') continue;
+    if (row.kind === 'unread') {
+      starts.push(row);
+      continue;
+    }
+    starts.push({ ...row, ...matchStart(row, known) });
     for (const { flag, id, value } of row.flags) {
       if (!LOADING_FLAGS.has(id) || !value) continue;
       const name = readLoadedPackage(value);
-      const owner = owners.find((at) => declared.get(at)?.includes(name));
+      const owner = owners.find((at) => declaredIn.get(at)?.includes(name));
       if (owner !== undefined)
-        addSite(owner, name, {
+        findDependency(owner, name)?.sites.push({
           file,
           line,
           start: true,
@@ -551,43 +722,9 @@ async function main() {
     e18eNative(values.e18e, surface),
   ]);
 
-  const entriesByPackage = Map.groupBy(
-    catalog.flatMap(({ id, entry }) =>
-      Object.entries(entry.replaces ?? {}).map(([spec, rows]) => {
-        const parsed = parseSpec(spec);
-        if (!parsed)
-          throw new Error(
-            `catalog entry ${id}: ${spec} is not <package>@<version>[/<subpath>]`,
-          );
-        return {
-          id,
-          name: parsed.name,
-          rows: Object.entries(rows).map(([key, row]) => ({
-            member: memberOf(key),
-            gap: row.gap,
-            improves: row.improves,
-          })),
-        };
-      }),
-    ),
-    ({ name }) => name,
-  );
-  const readMap = (name) => {
-    const rows = (entriesByPackage.get(name) ?? []).flatMap(
-      (covered) => covered.rows,
-    );
-    return {
-      mapped: new Set(rows.filter((row) => !row.gap).map((row) => row.member)),
-      gaps: Map.groupBy(
-        rows.filter((row) => row.gap),
-        (row) => row.member,
-      ),
-      improvements: Map.groupBy(
-        rows.filter((row) => row.improves),
-        (row) => row.member,
-      ),
-    };
-  };
+  const replaces = new PackageRows(catalog, 'replaces');
+  const commands = new PackageRows(catalog, 'commands');
+  const features = readFeatures(catalog);
   const seeds = catalog.flatMap(({ id, entry }) =>
     Object.entries(entry.idioms ?? {})
       .filter(([, row]) => row.seed)
@@ -631,20 +768,31 @@ async function main() {
       ),
     ].sort();
     declaredIn.set(root, declared);
-    const covered = declared.filter(
-      (name) => entriesByPackage.has(name) || e18e.has(name),
-    );
+    const covered = declared
+      .map((name) => ({
+        name,
+        entries: [
+          ...new Set([
+            ...replaces.listEntries(name),
+            ...commands.listEntries(name),
+          ]),
+        ],
+      }))
+      .filter(({ name, entries }) => entries.length > 0 || e18e.has(name));
     workspaces.set(root, {
       path: root,
       runtime,
       signals,
-      dependencies: covered.map((name) => ({
-        package: name,
-        entries: (entriesByPackage.get(name) ?? []).map(({ id }) => id),
-        e18e: e18e.get(name)?.native ?? [],
-        ...(e18e.get(name)?.removal && { removal: e18e.get(name).removal }),
-        sites: [],
-      })),
+      dependencies: covered.map(({ name, entries }) => {
+        const { native = [], removal } = e18e.get(name) ?? {};
+        return {
+          package: name,
+          entries,
+          e18e: native,
+          ...(removal && { removal }),
+          sites: [],
+        };
+      }),
       shadowed: declared
         .filter((name) => BARE_BUILTINS.has(name))
         .map((name) => ({ package: name, sites: [], pathSites: [] })),
@@ -669,7 +817,6 @@ async function main() {
     const workspace = workspaces.get(root);
     const imports = importsIn(text);
     for (const dependency of workspace.dependencies) {
-      const map = readMap(dependency.package);
       for (const site of imports.filter(
         (item) => toPackageName(item.specifier) === dependency.package,
       )) {
@@ -681,18 +828,6 @@ async function main() {
             ...(calledDirectly(text, site.locals) ? ['default'] : []),
           ]),
         ].sort();
-        const gaps = Object.fromEntries(
-          used.flatMap((name) => {
-            const rows = map.gaps.get(name);
-            return rows ? [[name, rows.map((row) => row.gap)]] : [];
-          }),
-        );
-        const improvements = Object.fromEntries(
-          used.flatMap((name) => {
-            const rows = map.improvements.get(name);
-            return rows ? [[name, rows.map((row) => row.improves)]] : [];
-          }),
-        );
         dependency.sites.push({
           file,
           line: site.line,
@@ -700,12 +835,8 @@ async function main() {
           typeOnly: site.typeOnly,
           imports: site.imports,
           members,
-          ...(dependency.entries.length > 0 && {
-            mapped: used.filter((name) => map.mapped.has(name)),
-            unmapped: used.filter((name) => !map.mapped.has(name)),
-            gaps,
-            improvements,
-          }),
+          ...(dependency.entries.length > 0 &&
+            replaces.judge(dependency.package, used)),
         });
       }
     }
@@ -730,10 +861,17 @@ async function main() {
 
   const { starts, notInstalled } = await addStarts(
     await readStarts({ repo, files, ...nodeNames }),
-    { repo, workspaces, declared: declaredIn, findWorkspace },
+    {
+      repo,
+      workspaces,
+      declaredIn,
+      findWorkspace,
+      commands,
+      known: { spellings: readSpellings(catalog), features },
+    },
   );
   process.stdout.write(
-    `${JSON.stringify({ repo, e18e: values.e18e, notInstalled, starts, workspaces: [...workspaces.values()] }, null, 2)}\n`,
+    `${JSON.stringify({ repo, e18e: values.e18e, notInstalled, features, starts, workspaces: [...workspaces.values()] }, null, 2)}\n`,
   );
   return 0;
 }

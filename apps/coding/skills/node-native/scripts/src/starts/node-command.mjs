@@ -43,6 +43,10 @@ function resolveFlag(spelling, flags) {
   };
 }
 
+// The one word that Node reads as two flags (src/node_options.cc,
+// AddAlias("-pe", { "--print", "--eval" })): the code is the value of the second.
+const PRINT_EVAL = '-pe';
+
 // The options at the front of `words`, and the words from the first that is no option on. A flag
 // that needs a value takes `=value` or the next word, which Node refuses when it looks like an
 // option; `value` is null then, and where no word follows. A flag whose value is optional takes
@@ -58,7 +62,10 @@ export function readOptions(words, flags, from) {
     if (text === '--') break;
     const equals = text.startsWith('--') ? text.indexOf('=') : -1;
     const flag = equals === -1 ? text : text.slice(0, equals);
-    const known = resolveFlag(flag, flags);
+    const isPair = flag === PRINT_EVAL;
+    if (isPair)
+      found.push({ flag, id: resolveFlag('--print', flags)?.id ?? null, from });
+    const known = resolveFlag(isPair ? '--eval' : flag, flags);
     const option = {
       flag,
       id: known?.id ?? null,

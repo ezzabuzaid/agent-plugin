@@ -83,7 +83,14 @@ const start = {
   arguments: [],
   unknown: [],
 };
-const node = (fields) => ({ kind: 'node', ...start, flags: [], ...fields });
+const node = (fields) => ({
+  kind: 'node',
+  ...start,
+  flags: [],
+  spellings: [],
+  uses: [],
+  ...fields,
+});
 const program = (fields) => ({
   kind: 'program',
   package: 'tools',
@@ -227,6 +234,12 @@ void test.each(
       mode: 'print',
     },
     {
+      command: 'node -pe 1+1 a',
+      flags: [flag('-pe', 'cli:--print'), flag('-pe', 'cli:--eval', '1+1')],
+      mode: 'print',
+      arguments: ['a'],
+    },
+    {
       command: 'node --test a.test.js',
       flags: [flag('--test', 'cli:--test')],
       mode: 'test',
@@ -297,6 +310,10 @@ void test.each(
     {
       command: 'node --no-no-warnings x.js',
       flags: [flag('--no-no-warnings', null)],
+    },
+    {
+      command: 'node -ep x.js',
+      flags: [flag('-ep', null)],
     },
     {
       command: 'node --inspect x.js',

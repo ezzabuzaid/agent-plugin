@@ -176,6 +176,20 @@ const shebang = (dependency, command) => ({
   code: `#!/usr/bin/env -S ${command}\nconsole.log('started');`,
 });
 
+// The rule reads a package.json, so each row installs one runner there.
+const installed = (dependency, version) => ({
+  eslint: '10.16.0',
+  plugin: '@zukhruf/eslint@0.8.858/nx',
+  export: 'manifest',
+  rule: 'manifest/no-typescript-runner',
+  dependency,
+  on: 'manifest/recommended',
+  note: 'reads only the dependency sections of a package.json, not its scripts or an import',
+  file: 'package.json',
+  parser: 'jsonc-eslint-parser@3.3.2',
+  code: JSON.stringify({ devDependencies: { [dependency]: version } }),
+});
+
 export default {
   apis: ['cli:--no-strip-types', 'cli:--experimental-strip-private-modules', 'module:module.stripTypeScriptTypes'],
   reviewedAt: 'v26.15.1',
@@ -223,5 +237,9 @@ export default {
     swcNodeRegisterShebang: shebang('@swc-node/register', 'node --import @swc-node/register/esm-register'),
     tsNodeShebang: shebang('ts-node', 'ts-node'),
     esbuildRegisterShebang: shebang('esbuild-register', 'node -r esbuild-register'),
+    tsxInstalled: installed('tsx', '4.23.15'),
+    swcNodeRegisterInstalled: installed('@swc-node/register', '1.12.1'),
+    tsNodeInstalled: installed('ts-node', '10.9.2'),
+    esbuildRegisterInstalled: installed('esbuild-register', '3.6.0'),
   },
 };

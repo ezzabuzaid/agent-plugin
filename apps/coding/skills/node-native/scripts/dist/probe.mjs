@@ -10,7 +10,14 @@
 //   spellings { <flag or variable>[: <case>]: { native(), old(), gap? | improves? } }
 //   features  { <flag or variable>[: <case>]: { effect, on(), off() } }
 //   lint      { <name>: { eslint: '<version>', plugin: '<package>@<version>[/<subpath>]', rule, code,
+//                         file?, parser?, export?,
 //                         idiom | dependency | api, on | failed | off | unmeasured, note? } }
+//     `file` is the name `code` is linted as (default `probe.mjs`): a rule that
+//     reads a manifest needs `package.json`. `parser`, a
+//     '<package>@<version>[/<subpath>]', installs with the row and is the
+//     ESLint parser of that file; without it ESLint reads JavaScript only.
+//     `export` names the export of the `plugin` module that is the plugin
+//     (default `default`).
 //     `idiom`, `dependency` or `api` names what the row's `code` is: an idiom
 //     of the entry, a package the entry replaces, or a deprecated or legacy
 //     API as the surface names it. rules.mjs reads it; the probe does not.
@@ -36,12 +43,13 @@
 //
 // A lint row says one thing about its rule, and a catalog run checks it against
 // the configs in `<catalog>/support/lint-configs.mjs`:
-//   { <name>: { from: '<package>@<version>[/<subpath>]', config, peers } }
-//   `from` default-exports a plugin whose `configs[config]` is that config;
-//   `peers` is what npm does not install for it (an optional peer, or any peer
-//   under legacy-peer-deps). They install for each entry with a lint row. ESLint
-//   resolves each config for a JavaScript and a TypeScript file, as it does for
-//   a user, because a rule can be on for TypeScript files only.
+//   { <name>: { from: '<package>@<version>[/<subpath>]', export?, config, peers } }
+//   `export` names the export of `from` that is a plugin (default `default`),
+//   and its `configs[config]` is that config; `peers` pins the peers the host
+//   installs for it, the optional ones too, which npm does not install. They
+//   install for each entry with a lint row. ESLint resolves each config for a
+//   JavaScript file, a TypeScript file and the row's `file`, as it does for a
+//   user, because a rule can be on for one kind of file only.
 //   on          the config that turns the rule on
 //   failed      why the rule failed on real code (ADR 0008 of @zukhruf/eslint)
 //   off         why the rule is off, though it did not fail
@@ -62,11 +70,12 @@
 //     `on` names a config that does not turn the rule on, or a row without `on`
 //     has a rule that a config turns on.
 //   `probe-error`: the package side, either side of a `features` row or the
-//     probe itself failed, or the row lacks the functions it must run, so the
-//     row proves nothing. A package that cannot be found or loaded is one
-//     `loads` probe-error, with the member `*`, for all its rows. A key that
-//     resolves to a Node built-in (an npm `buffer` or `string_decoder` keyed
-//     by its bare name) is a `loads` probe-error: key a file of the package.
+//     probe itself failed, the row lacks the functions it must run, or ESLint
+//     cannot parse the `code` of a lint row, so the row proves nothing. A
+//     package that cannot be found or loaded is one `loads` probe-error, with
+//     the member `*`, for all its rows. A key that resolves to a Node built-in
+//     (an npm `buffer` or `string_decoder` keyed by its bare name) is a
+//     `loads` probe-error: key a file of the package.
 // Rows of an entry with `flags` or `env` carry them, so a report can name them.
 // `group` is the package key of a `replaces` row, else the name of the group. A
 // `commands` row also carries `package`, its package key, and its previews name
@@ -85,12 +94,7 @@
 //     scratch directory (removed afterwards) and runs their rows. Packages keep
 //     their real names, so a plugin finds its peer (eslint-plugin-unicorn needs
 //     `eslint`); the catalog therefore probes one version of each package, and
-//     two versions of one package is refused. The install runs with
-//     --legacy-peer-deps, whatever the user's npm config says: the catalog pins
-//     every peer itself, and two pins can want different versions of one
-//     optional peer (eslint-plugin-n@18.5.0 depends on eslint-plugin-es-x ^7.8,
-//     @zukhruf/eslint@0.8.12 has it as an optional peer ^9.7 || ^10), which
-//     npm's peer check refuses as ERESOLVE. With `--entry`, only the selected
+//     two versions of one package is refused. With `--entry`, only the selected
 //     entry files are read.
 //   node scripts/dist/probe.mjs --site <probe.mjs> --from <workspace>
 //     Runs one probe module of the same shape, whose `replaces` and `commands`
@@ -102,6 +106,9 @@
 // a row does not hold.
 // Exit 2: the run failed (fetch of Node, install, import, timeout), reason on
 // stderr.
+// SIGINT, SIGTERM or SIGHUP stops the run: npm or the running probe is killed
+// with every program in its process group, the scratch directory is removed, and
+// the script ends by that signal, with nothing on stdout.
 //
 // Built from scripts/src by build.ts: edit the source, then run `npm run build`.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
@@ -119,14 +126,14 @@ import "./chunks/chunk-Q3YWH4QY.mjs";
 import "./chunks/chunk-GSDM2C27.mjs";
 
 // scripts/src/probe.mjs
-import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { addAbortListener, once } from "node:events";
 import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { basename, dirname as dirname2, join as join2, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
-import { inspect, isDeepStrictEqual, parseArgs, promisify } from "node:util";
+import { inspect, isDeepStrictEqual, parseArgs } from "node:util";
 
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
@@ -407,6 +414,7 @@ function validFiles(files) {
 // scripts/src/probe.mjs
 var self = import.meta.filename;
 var skill = join2(import.meta.dirname, "..", "..");
+var STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 async function settle(run) {
   try {
     return { value: await run() };
@@ -477,16 +485,25 @@ async function programsOf(spec, parent) {
     return resolve(dirname2(manifest), file);
   };
 }
-async function rulesOn({ from, config }, ESLint, load, cwd) {
-  const { default: plugin } = await load(from);
+async function loadPlugin(load, spec, name = "default") {
+  const module = await load(spec);
+  if (!(name in module)) throw new Error(`${spec} has no export ${name}`);
+  return module[name];
+}
+async function rulesOn({ from, export: name, config }, file, ESLint, load, cwd) {
+  const { configs = {} } = await loadPlugin(load, from, name);
+  if (!(config in configs))
+    throw new Error(
+      `the export ${name ?? "default"} of ${from} has no config ${config}`
+    );
   const eslint = new ESLint({
     cwd,
     overrideConfigFile: true,
-    overrideConfig: plugin.configs[config]
+    overrideConfig: configs[config]
   });
   const on = /* @__PURE__ */ new Set();
-  for (const file of ["probe.mjs", "probe.ts"]) {
-    const { rules } = await eslint.calculateConfigForFile(file);
+  for (const linted of /* @__PURE__ */ new Set(["probe.mjs", "probe.ts", file])) {
+    const { rules = {} } = await eslint.calculateConfigForFile(linted) ?? {};
     for (const [rule, [severity]] of Object.entries(rules))
       if (severity !== 0) on.add(rule);
   }
@@ -508,20 +525,35 @@ async function lint(row, load, configs, cwd) {
   const claim = "reports";
   try {
     const { Linter, ESLint } = await load(`eslint@${row.eslint}`);
-    const { default: plugin } = await load(row.plugin);
+    const plugin = await loadPlugin(load, row.plugin, row.export);
+    const { file = "probe.mjs" } = row;
     const [namespace] = row.rule.split("/");
     const messages = new Linter({ configType: "flat" }).verify(
       row.code,
-      [{ plugins: { [namespace]: plugin }, rules: { [row.rule]: "error" } }],
-      "probe.mjs"
+      [
+        {
+          files: [`**/${file}`],
+          plugins: { [namespace]: plugin },
+          rules: { [row.rule]: "error" },
+          ...row.parser && {
+            languageOptions: { parser: await load(row.parser) }
+          }
+        }
+      ],
+      file
     );
+    const unparsed = messages.find((message) => message.fatal);
+    if (unparsed)
+      throw new Error(
+        `${file} does not parse ${row.parser ? `with ${row.parser}` : "and the row names no parser"}: ${unparsed.message}`
+      );
     const reports = messages.filter((message) => message.ruleId === row.rule).map((message) => message.message);
     if (reports.length === 0)
       return { claim, verdict: "broken", other: preview({ value: messages }) };
     const mismatch = configs && await configMismatch(
       row,
       configs,
-      (config) => rulesOn(config, ESLint, load, cwd)
+      (config) => rulesOn(config, file, ESLint, load, cwd)
     );
     if (mismatch) return { claim, verdict: "config-mismatch", other: mismatch };
     return { claim, verdict: "holds", other: reports.join("; ") };
@@ -618,24 +650,40 @@ async function child() {
   }
   process.stdout.write(JSON.stringify(rows));
 }
-async function runEntry({ id, module, flags, env }, from, configs) {
-  const probe = spawn(
+function killGroup(leader) {
+  if (leader === void 0) return;
+  try {
+    process.kill(-leader, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
+  }
+}
+async function finish(file, args, { signal, input = "", ...options }) {
+  signal.throwIfAborted();
+  const program = spawn(file, args, { ...options, detached: true });
+  using _kill = addAbortListener(signal, () => killGroup(program.pid));
+  program.stdin?.end(input);
+  const [stdout, stderr, [status]] = await Promise.all([
+    text(program.stdout),
+    program.stderr ? text(program.stderr) : "",
+    once(program, "close")
+  ]);
+  signal.throwIfAborted();
+  return { stdout, stderr, status };
+}
+async function runEntry({ id, module, flags, env }, from, configs, stop) {
+  const { stdout, status } = await finish(
     process.execPath,
     ["--experimental-import-meta-resolve", ...flags, self, "--child"],
     {
       stdio: ["pipe", "pipe", "inherit"],
       env: { ...process.env, ...env },
-      signal: AbortSignal.timeout(12e4),
-      killSignal: "SIGKILL"
+      input: JSON.stringify({ module, from, configs }),
+      signal: AbortSignal.any([stop, AbortSignal.timeout(12e4)])
     }
   );
-  probe.stdin.end(JSON.stringify({ module, from, configs }));
-  const [output, [status]] = await Promise.all([
-    text(probe.stdout),
-    once(probe, "close")
-  ]);
   if (status !== 0) throw new Error(`the probes of ${id} exited ${status}`);
-  return JSON.parse(output).map((row) => ({
+  return JSON.parse(stdout).map((row) => ({
     entry: id,
     ...flags.length > 0 && { flags },
     ...Object.keys(env).length > 0 && { env },
@@ -675,8 +723,9 @@ function commandSpec(spec) {
 }
 function installsOf(entry) {
   const { replaces, commands, lint: lint2 } = pinnedSpecs(entry);
+  const parsers = Object.values(entry.lint ?? {}).map(({ parser }) => parser).filter((parser) => parser !== void 0);
   return [
-    ...[...replaces, ...lint2].map(installSpec),
+    ...[...replaces, ...lint2, ...parsers].map(installSpec),
     ...commands.map(commandSpec)
   ];
 }
@@ -684,7 +733,7 @@ async function lintConfigs(directory) {
   const { default: configs } = await import(pathToFileURL(join2(directory, "support", "lint-configs.mjs")).href);
   return configs;
 }
-async function install(directory, specs) {
+async function install(directory, specs, stop) {
   const versions = Map.groupBy(specs, (spec) => parseSpec(spec)?.name);
   const conflicts = [...versions].filter(([, all]) => all.length > 1).map(([, all]) => all.join(" and "));
   if (conflicts.length > 0)
@@ -692,29 +741,23 @@ async function install(directory, specs) {
       `the catalog probes two versions of one package: ${conflicts.join("; ")}`
     );
   await writeFile2(join2(directory, "package.json"), '{ "private": true }\n');
-  try {
-    await promisify(execFile)(
-      "npm",
-      [
-        "install",
-        "--no-save",
-        "--no-package-lock",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--legacy-peer-deps",
-        ...specs
-      ],
-      { cwd: directory }
-    );
-  } catch (error) {
+  const { stderr, status } = await finish(
+    "npm",
+    [
+      "install",
+      "--no-save",
+      "--no-package-lock",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      ...specs
+    ],
+    { cwd: directory, stdio: ["ignore", "pipe", "pipe"], signal: stop }
+  );
+  if (status !== 0)
     throw new Error(
-      `npm install ${specs.join(" ")} failed: ${error.stderr?.trim() || error.message}`,
-      {
-        cause: error
-      }
+      `npm install ${specs.join(" ")} failed with exit ${status}: ${stderr.trim()}`
     );
-  }
 }
 async function readSurface(path) {
   try {
@@ -728,6 +771,51 @@ async function readSurface(path) {
     }
     throw error;
   }
+}
+async function untilStopped(run) {
+  const stopping = new AbortController();
+  let by;
+  const stop = (name) => {
+    by ??= name;
+    stopping.abort();
+  };
+  for (const name of STOP_SIGNALS) process.on(name, stop);
+  try {
+    return await run(stopping.signal);
+  } finally {
+    for (const name of STOP_SIGNALS) process.off(name, stop);
+    if (by) process.kill(process.pid, by);
+  }
+}
+async function probeRows(values, stop) {
+  if (values.site) {
+    if (!values.from) throw new Error("--site needs --from <workspace>");
+    const url = pathToFileURL(resolve(values.site)).href;
+    const { default: entry } = await import(url);
+    return await runEntry(
+      runnable({ id: basename(values.site, ".mjs"), url, entry }),
+      resolve(values.from),
+      void 0,
+      stop
+    );
+  }
+  const entries = await entriesIn(values.catalog, values.entry);
+  await using scratch = await new TemporaryFiles().directory(
+    "node-native-probe-"
+  );
+  const configs = entries.some(({ entry }) => entry.lint) ? await lintConfigs(values.catalog) : void 0;
+  const configSpecs = Object.values(configs ?? {}).flatMap(({ from, peers }) => [from, ...peers]).map(installSpec);
+  const specs = [
+    .../* @__PURE__ */ new Set([
+      ...entries.flatMap(({ entry }) => installsOf(entry)),
+      ...configSpecs
+    ])
+  ];
+  if (specs.length > 0) await install(scratch.path, specs, stop);
+  const rows = [];
+  for (const entry of entries)
+    rows.push(...await runEntry(entry, scratch.path, configs, stop));
+  return rows;
 }
 async function main() {
   const { values } = parseArgs({
@@ -747,33 +835,7 @@ async function main() {
   }
   const surface = await readSurface(values.surface);
   await runOn(surface.node, { mirror: values["node-mirror"] });
-  let rows;
-  if (values.site) {
-    if (!values.from) throw new Error("--site needs --from <workspace>");
-    const url = pathToFileURL(resolve(values.site)).href;
-    const { default: entry } = await import(url);
-    rows = await runEntry(
-      runnable({ id: basename(values.site, ".mjs"), url, entry }),
-      resolve(values.from)
-    );
-  } else {
-    const entries = await entriesIn(values.catalog, values.entry);
-    await using scratch = await new TemporaryFiles().directory(
-      "node-native-probe-"
-    );
-    const configs = entries.some(({ entry }) => entry.lint) ? await lintConfigs(values.catalog) : void 0;
-    const configSpecs = Object.values(configs ?? {}).flatMap(({ from, peers }) => [from, ...peers]).map(installSpec);
-    const specs = [
-      .../* @__PURE__ */ new Set([
-        ...entries.flatMap(({ entry }) => installsOf(entry)),
-        ...configSpecs
-      ])
-    ];
-    if (specs.length > 0) await install(scratch.path, specs);
-    rows = [];
-    for (const entry of entries)
-      rows.push(...await runEntry(entry, scratch.path, configs));
-  }
+  const rows = await untilStopped((stop) => probeRows(values, stop));
   process.stdout.write(`${JSON.stringify({ rows }, null, 2)}
 `);
   return rows.every((row) => row.verdict === "holds") ? 0 : 1;

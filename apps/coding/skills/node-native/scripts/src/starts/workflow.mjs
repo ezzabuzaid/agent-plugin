@@ -2,25 +2,32 @@
 import { resolve } from 'node:path';
 
 import { hasExpression, shellText } from './commands.mjs';
-import { Tree, isRecord } from './tree.mjs';
+import { Tree, isRecord, refuser } from './tree.mjs';
 
 const form = 'workflow-step';
-const VARIANTS = { bash: 'bash', sh: 'posix' };
+const VARIANTS = new Map([
+  ['bash', 'bash'],
+  ['sh', 'posix'],
+]);
 
 // The variables of an `env:`; GitHub makes each value a string, and null an empty one.
-function envAt(env, from, refuse, path) {
+function envAt(env, from, refuse, path, name) {
   if (env === undefined || env === null) return [];
   if (!isRecord(env)) {
-    refuse(path, `the \`env\` of the ${from} is not a map`);
+    refuse(path, `the \`env\` of the ${from} is not a map`, name);
     return [];
   }
-  return Object.entries(env).flatMap(([name, value]) => {
+  return Object.entries(env).flatMap(([variable, value]) => {
     if (typeof value === 'object' && value !== null) {
-      refuse([...path, name], 'the value of the variable is not a string');
+      refuse(
+        [...path, variable],
+        'the value of the variable is not a string',
+        name,
+      );
       return [];
     }
     const text = String(value ?? '');
-    return [{ name, value: hasExpression(text) ? null : text, from }];
+    return [{ name: variable, value: hasExpression(text) ? null : text, from }];
   });
 }
 
@@ -42,19 +49,10 @@ async function stepRows(
   context,
   { file, tree, steps, at, owner, env, shell, folder },
 ) {
-  const { reader, unread, repo } = context;
+  const { reader, repo } = context;
   const rows = [];
-  const refuse = (path, reason, name) =>
-    rows.push(
-      unread({
-        file,
-        form,
-        ...(name !== undefined && { name }),
-        line: tree.line(path),
-        command: tree.source(path),
-        reason,
-      }),
-    );
+  const refusal = refuser(context, { file, form, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (steps === undefined) return rows;
   if (!Array.isArray(steps)) {
     refuse(at, '`steps` is not a list', owner);
@@ -77,9 +75,7 @@ async function stepRows(
     // `shell` is a name (`bash`) or a command line (`bash -e {0}`).
     const chosen = String(step.shell ?? shell);
     const program = await reader.readProgram(chosen);
-    const variant = Object.hasOwn(VARIANTS, program ?? '')
-      ? VARIANTS[program]
-      : null;
+    const variant = VARIANTS.get(program);
     if (!variant) {
       refuse(run, `the shell is ${program ?? chosen}, not bash or sh`, name);
       continue;
@@ -97,12 +93,7 @@ async function stepRows(
           common: { file, form, name },
           env: mergeEnv(
             env,
-            envAt(
-              step.env,
-              'step',
-              (at_, reason) => refuse(at_, reason, name),
-              [...path, 'env'],
-            ),
+            envAt(step.env, 'step', refuse, [...path, 'env'], name),
           ),
           cwd:
             typeof where === 'string' && !hasExpression(where)
@@ -123,17 +114,8 @@ const runDefaults = (owner) => {
 export async function workflowRows(context, file, text) {
   const { data, tree } = Tree.yaml(text);
   const rows = [];
-  const refuse = (path, reason, name) =>
-    rows.push(
-      context.unread({
-        file,
-        form,
-        ...(name !== undefined && { name }),
-        line: tree.line(path),
-        ...(path.length > 0 && { command: tree.source(path) }),
-        reason,
-      }),
-    );
+  const refusal = refuser(context, { file, form, tree });
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
   if (!isRecord(data)) {
     refuse([], 'the file is not a map');
     return rows;
@@ -160,11 +142,7 @@ export async function workflowRows(context, file, text) {
         owner: id,
         env: mergeEnv(
           workflowEnv,
-          envAt(job.env, 'job', (path, reason) => refuse(path, reason, id), [
-            'jobs',
-            id,
-            'env',
-          ]),
+          envAt(job.env, 'job', refuse, ['jobs', id, 'env'], id),
         ),
         shell:
           jobRun.shell ?? workflowRun.shell ?? defaultShell(job['runs-on']),

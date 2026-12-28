@@ -42,9 +42,10 @@ export async function scriptFileRows(context, file, text) {
     );
     rows.push(...starts.map((row) => ({ ...row, command: first })));
   }
-  const isNamed = file.endsWith('.sh');
-  if (!isNamed && shell !== 'sh' && shell !== 'bash') return rows;
-  if (!isNamed && !isShebang(text)) return rows;
+  const isShellScript =
+    file.endsWith('.sh') ||
+    (isShebang(text) && (shell === 'sh' || shell === 'bash'));
+  if (!isShellScript) return rows;
 
   const common = { file, form: 'shell-script', name: basename(file) };
   const variant = findVariant(shell);

@@ -127,6 +127,7 @@ export default {
   },
   spellings: {
     '--experimental-permission': {
+      now: '--permission',
       improves: 'Node refuses the experimental name as a bad option (exit 9); the flag is --permission',
       native: async () => (await run(['--permission', '-e', '0'])).code,
       old: async () => (await run(['--experimental-permission', '-e', '0'])).code,

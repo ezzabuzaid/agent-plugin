@@ -116,7 +116,7 @@ test('a SIGTERM sent to the script reaches the other Node, and the script ends t
   await using dir = await new TemporaryFiles().directory('on-node-');
   // The stand-in ends by itself after 20 s, so a failing run leaves no process for long.
   await using mirror = await nodeMirror({
-    ends: "process.on('SIGTERM', () => { console.log('stopped'); process.exit(9); }); setTimeout(() => process.exit(3), 20_000);",
+    ends: "process.on('SIGTERM', () => { console.log('stopped'); process.exit(9); }); console.log('ready'); setTimeout(() => process.exit(3), 20_000);",
   });
   const surface = await writeSurface(dir.path, RELEASE);
   const child = spawn(
@@ -134,8 +134,8 @@ test('a SIGTERM sent to the script reaches the other Node, and the script ends t
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (chunk) => {
     stdout += chunk;
-    // The stand-in prints its arguments when it runs; from then on it waits.
-    if (stdout.includes('\n')) running.resolve(undefined);
+    // The stand-in prints ready once its handler is there; a signal before that would end it.
+    if (stdout.includes('ready\n')) running.resolve(undefined);
   });
   const closed = once(child, 'close');
 
@@ -144,7 +144,7 @@ test('a SIGTERM sent to the script reaches the other Node, and the script ends t
   const [status, endedBy] = await closed;
 
   assert.deepEqual({ status, endedBy }, { status: 9, endedBy: null });
-  assert.ok(stdout.endsWith('stopped\n'), stdout);
+  assert.ok(stdout.endsWith('ready\nstopped\n'), stdout);
 });
 
 // scripts/dist with no node_modules anywhere above it, the way the plugin cache holds it, so a
@@ -225,6 +225,8 @@ test('the shipped inventory reads a start command with no node_modules', async (
       flags: [{ flag: '--watch', id: 'cli:--watch', from: 'command' }],
       entry: 'a.js',
       arguments: [],
+      spellings: [],
+      uses: [],
     },
   ]);
 });

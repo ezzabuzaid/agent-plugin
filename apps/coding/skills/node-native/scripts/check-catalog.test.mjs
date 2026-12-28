@@ -62,7 +62,7 @@ test('an entry whose only row is in commands, spellings or features passes', asy
 
   const result = await check(t.signal, dir.path, {
     command: `commands: { 'waver@1.0.0': { 'wave: twice': { gap: 'no wave', ${native}, package: () => 2 } } }`,
-    spelling: `spellings: { '--removed-from-node': { improves: 'refused', ${native}, old: () => 2 } }`,
+    spelling: `spellings: { '--removed-from-node': { now: null, improves: 'refused', ${native}, old: () => 2 } }`,
     flag: `features: { '--permission: reads': { effect: 'refuses reads', on: () => 1, off: () => 2 } }`,
     variable: `features: { NODE_COMPILE_CACHE: { effect: 'keeps compiled code', on: () => 1, off: () => 2 } }`,
   });
@@ -114,9 +114,9 @@ test('a commands or spellings row without both functions, with both claims or wi
         'wave: both': { gap: 'a', improves: 'b', ${native}, package: () => 2 },
       } },
       spellings: {
-        '--old': {},
-        '--old: both': { gap: 'a', improves: 'b', ${native}, old: () => 2 },
-        '--old: silent': { improves: ' ', ${native}, old: () => 2 },
+        '--old': { now: '--new' },
+        '--old: both': { now: '--new', gap: 'a', improves: 'b', ${native}, old: () => 2 },
+        '--old: silent': { now: '--new', improves: ' ', ${native}, old: () => 2 },
       }`,
   });
 
@@ -132,6 +132,51 @@ test('a commands or spellings row without both functions, with both claims or wi
       'start spellings --old: both: is a gap and an improvement; it is one or the other',
       'start spellings --old: silent: improves does not say what Node does better',
     ),
+  });
+});
+
+// Breaks when a row can leave the reader of a hit with nothing, or with two answers, to write.
+test('a spellings row that does not say what to write now, or says something else than another row of its spelling, is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const sides = `${native}, old: () => 1`;
+
+  const result = await check(t.signal, dir.path, {
+    start: `spellings: {
+      '--absent': { ${sides} },
+      '--blank': { now: ' ', ${sides} },
+      '--flag': { now: false, ${sides} },
+      '--split': { now: '--new', ${sides} },
+      '--split: case': { now: null, ${sides} },
+      '--fine': { now: '--new', ${sides} },
+      '--fine: case': { now: '--new', ${sides} },
+    }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'every spelling says what to write now, in words or null when nothing takes its place, and the same in each of its rows',
+      'start spellings --absent: now is not a text or null',
+      'start spellings --blank: now is not a text or null',
+      'start spellings --flag: now is not a text or null',
+      'start spellings --split: its rows say different things in now',
+    ),
+  });
+});
+
+// Breaks when one old spelling is reported twice, with two proofs that can drift apart.
+test('one spelling in two entries is refused, also as a case, and the same flag with two values is not', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = `{ now: null, ${native}, old: () => 1 }`;
+
+  const result = await check(t.signal, dir.path, {
+    a: `spellings: { '--old': ${row}, '--old: again': ${row}, '--mode=a': ${row} }`,
+    b: `spellings: { '--old: case': ${row}, '--mode=b': ${row} }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report('every spelling is in one entry', '--old: a, b'),
   });
 });
 

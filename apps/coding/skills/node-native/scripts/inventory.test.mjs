@@ -1377,6 +1377,272 @@ test('a covered dependency has the starts that run its program or load its modul
   assert.deepEqual(findWorkspace(json, 'lib').dependencies, []);
 });
 
+// An entry of the catalog with the source of its groups.
+const writeEntry = (groups) =>
+  `export default { apis: ['cli:--import'], reviewedAt: '${process.version}', ${groups} };\n`;
+
+// Breaks when a package that only a command starts is not covered, when its program counts as
+// mapped through a gap row, or when the names of its module and its programs are judged as one.
+test('a dependency that a commands row names is covered with no import, and its starts are split by the rows of their program', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    '.gitignore': 'node_modules\n',
+    'package.json': `{
+  "scripts": {
+    "a": "wave x.js",
+    "b": "./node_modules/.bin/wave-all",
+    "c": "loader-cli x"
+  },
+  "devDependencies": { "waver": "1.0.0", "loader": "1.0.0" }
+}
+`,
+    'a.js': "import { load } from 'loader';\nload();\n",
+    'node_modules/waver/package.json':
+      '{ "name": "waver", "bin": { "wave": "./w.js", "wave-all": "./a.js" } }',
+    'node_modules/loader/package.json':
+      '{ "name": "loader", "bin": { "loader-cli": "./l.js" } }',
+  });
+  const sides = 'native: () => 1, package: () => 1';
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+    entries: {
+      load: writeEntry(`replaces: { 'loader@1.0.0': { load: { ${sides} } } }`),
+      start: writeEntry(`commands: {
+        'waver@1.0.0': {
+          wave: { ${sides} },
+          'wave: twice': { gap: 'waves once', ${sides} },
+          'wave: signal': { improves: 'ends the script', ${sides} },
+          'wave-all: any': { gap: 'waves at one', ${sides} },
+        },
+        'loader@1.0.0': { 'loader-cli': { ${sides} } },
+      }`),
+    },
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(findWorkspace(json, '.').dependencies, [
+    {
+      package: 'loader',
+      entries: ['load', 'start'],
+      e18e: [],
+      sites: [
+        {
+          file: 'a.js',
+          line: 1,
+          specifier: 'loader',
+          typeOnly: false,
+          imports: ['load'],
+          members: [],
+          mapped: ['load'],
+          unmapped: [],
+          gaps: {},
+          improvements: {},
+        },
+        {
+          file: 'package.json',
+          line: 5,
+          start: true,
+          command: 'loader-cli x',
+          program: 'loader-cli',
+          mapped: ['loader-cli'],
+          unmapped: [],
+          gaps: {},
+          improvements: {},
+        },
+      ],
+    },
+    {
+      package: 'waver',
+      entries: ['start'],
+      e18e: [],
+      sites: [
+        {
+          file: 'package.json',
+          line: 3,
+          start: true,
+          command: 'wave x.js',
+          program: 'wave',
+          mapped: ['wave'],
+          unmapped: [],
+          gaps: { wave: ['waves once'] },
+          improvements: { wave: ['ends the script'] },
+        },
+        {
+          file: 'package.json',
+          line: 4,
+          start: true,
+          command: './node_modules/.bin/wave-all',
+          program: './node_modules/.bin/wave-all',
+          mapped: [],
+          unmapped: ['wave-all'],
+          gaps: { 'wave-all': ['waves at one'] },
+          improvements: {},
+        },
+      ],
+    },
+  ]);
+});
+
+const START_FLAGS = {
+  ...NODE_FLAGS,
+  'cli:--mode': { kind: 'flag', value: true },
+  'cli:--guard': { kind: 'flag', aliases: ['--experimental-guard'] },
+  'cli:--no-addons': { kind: 'flag' },
+  'cli:NODE_CACHE': { kind: 'env' },
+};
+
+// The one `node` start of a repository whose script is `command`, and the document it is in.
+async function readStart(signal, command, entries) {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    'package.json': JSON.stringify({ scripts: { a: command } }),
+  });
+  const { status, stderr, json } = await scan(signal, dir.path, repo, {
+    apis: START_FLAGS,
+    entries,
+  });
+  assert.equal(status, 0, stderr);
+  const [start] = findWorkspace(json, '.').starts;
+  return { start, json };
+}
+
+const SPELLINGS = writeEntry(`spellings: {
+  '--old-guard': { now: '--guard', improves: 'refused', native: () => 1, old: () => 2 },
+  '--old-guard: reads': { now: '--guard', gap: 'reads too', native: () => 1, old: () => 2 },
+  '--mode=throw': { now: null, native: () => 1, old: () => 1 },
+  NODE_OLD: { now: 'NODE_CACHE', native: () => 1, old: () => 1 },
+}`);
+
+// Breaks when an older spelling is missed for the way it is typed, is reported for a current flag or
+// another value, or loses what the catalog proved for it.
+void test.each(
+  [
+    { command: 'node --old-guard x.js', spellings: ['--old-guard'] },
+    { command: 'node --old_guard=1 x.js', spellings: ['--old-guard'] },
+    {
+      command: "NODE_OPTIONS='--old-guard' node --old-guard x.js",
+      spellings: ['--old-guard'],
+    },
+    { command: 'node --mode=throw x.js', spellings: ['--mode=throw'] },
+    { command: 'node --mode throw x.js', spellings: ['--mode=throw'] },
+    { command: 'node --mode=strict x.js', spellings: [] },
+    { command: 'NODE_OLD=1 node x.js', spellings: ['NODE_OLD'] },
+    { command: 'node --no-old-guard x.js --old-guard', spellings: [] },
+  ],
+  ({ command, spellings }) =>
+    test(`\`${command}\` has the old spellings [${spellings}]`, async (t) => {
+      const known = [
+        {
+          entry: 'old',
+          spelling: '--old-guard',
+          now: '--guard',
+          gaps: ['reads too'],
+          improvements: ['refused'],
+        },
+        {
+          entry: 'old',
+          spelling: '--mode=throw',
+          now: null,
+          gaps: [],
+          improvements: [],
+        },
+        {
+          entry: 'old',
+          spelling: 'NODE_OLD',
+          now: 'NODE_CACHE',
+          gaps: [],
+          improvements: [],
+        },
+      ];
+
+      const { start } = await readStart(t.signal, command, { old: SPELLINGS });
+
+      assert.deepEqual(
+        start.spellings,
+        known.filter(({ spelling }) => spellings.includes(spelling)),
+      );
+    }),
+);
+
+const FEATURES = writeEntry(`features: {
+  '--guard': { effect: 'refuses reads', on: () => 1, off: () => 2 },
+  '--guard: writes': { effect: 'refuses writes', on: () => 1, off: () => 2 },
+  '--no-addons: load': { effect: 'refuses addons', on: () => 1, off: () => 2 },
+  NODE_CACHE: { effect: 'keeps code', on: () => 1, off: () => 2 },
+}`);
+
+// Breaks when a start that has a feature is listed among those that do not use it, or the reverse.
+void test.each(
+  [
+    { command: 'node x.js', uses: [] },
+    { command: 'node --guard x.js', uses: ['--guard'] },
+    { command: 'node --experimental-guard x.js', uses: ['--guard'] },
+    { command: "NODE_OPTIONS='--guard' node x.js", uses: ['--guard'] },
+    { command: 'node --no-guard x.js', uses: [] },
+    { command: 'node --guard --no-guard x.js', uses: [] },
+    { command: 'node --no-guard --guard x.js', uses: ['--guard'] },
+    { command: 'node --no-addons x.js', uses: ['--no-addons'] },
+    { command: 'node --addons x.js', uses: [] },
+    { command: 'NODE_CACHE=.c node x.js', uses: ['NODE_CACHE'] },
+    { command: 'node x.js --guard', uses: [] },
+  ],
+  ({ command, uses }) =>
+    test(`\`${command}\` uses the features [${uses}]`, async (t) => {
+      const { start } = await readStart(t.signal, command, { opt: FEATURES });
+
+      assert.deepEqual(start.uses, uses);
+    }),
+);
+
+// Breaks when a feature that no start uses is left out, so nobody can say that it is unused.
+test('every feature of the catalog is listed once, with its effect and that of each case', async (t) => {
+  const { json } = await readStart(t.signal, 'node x.js', { opt: FEATURES });
+
+  assert.deepEqual(json.features, [
+    {
+      entry: 'opt',
+      name: '--guard',
+      effect: 'refuses reads',
+      cases: [{ case: 'writes', effect: 'refuses writes' }],
+    },
+    {
+      entry: 'opt',
+      name: '--no-addons',
+      cases: [{ case: 'load', effect: 'refuses addons' }],
+    },
+    { entry: 'opt', name: 'NODE_CACHE', effect: 'keeps code', cases: [] },
+  ]);
+});
+
+// Breaks when the scheme is dropped, so an import of Node's own module keeps a package in use.
+test('an import with the `node:` scheme is never a site of the package of that name', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    'package.json': '{ "dependencies": { "sqlite": "5.1.1" } }',
+    'a.ts':
+      "import { DatabaseSync } from 'node:sqlite';\nimport { open } from 'sqlite';\n",
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+    entries: {
+      sqlite: writeEntry(
+        "replaces: { 'sqlite@5.1.1': { open: { native: () => 1, package: () => 1 } } }",
+      ),
+    },
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    findWorkspace(json, '.').dependencies.map(({ sites }) =>
+      sites.map(({ line, specifier }) => ({ line, specifier })),
+    ),
+    [[{ line: 2, specifier: 'sqlite' }]],
+  );
+});
+
 // Breaks when an import that does reach the package counts as one that loads the built-in, or when
 // a package that Node ships only as `node:<name>` counts as shadowed.
 test('a declared dependency named like a built-in module is shadowed, with the imports that load the built-in apart from those that reach the package', async (t) => {

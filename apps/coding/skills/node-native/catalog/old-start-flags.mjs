@@ -1,7 +1,9 @@
 // Older spellings of a Node start: flags the LTS made the default, renamed,
-// refuses, deprecates or ignores. Each side starts its own Node in its own
-// directory. A row with neither `gap` nor `improves` says the flag is noise:
-// the feature it once turned on works the same without it, and nothing is said.
+// refuses, deprecates or ignores, and the older call of a preload file. A flag
+// whose current name has an entry of its own is in that entry. Each side starts
+// its own Node in its own directory. A row with neither `gap` nor `improves`
+// says the flag is noise: the feature it once turned on works the same without
+// it, and nothing is said.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { run } from './support/child.mjs';
@@ -133,58 +135,43 @@ const isolation = (flag) => ['--test', '--test-reporter=dot', `${flag}=none`];
 const typeless = 'console.log(this === undefined);';
 const refused = (instead) => `Node refuses the old flag (bad option, exit 9); ${instead}`;
 
-const signalled = app(
-  'app.cjs',
-  String.raw`
-const { readdirSync } = require('node:fs');
-process.report.excludeNetwork = true;
-process.kill(process.pid, 'SIGUSR2');
-const poll = setInterval(() => {
-  if (!readdirSync('.').some((name) => /^report\..*\.json$/.test(name))) return;
-  clearInterval(poll);
-  console.log('report written');
-}, 20);
-setTimeout(() => process.exit(1), 10_000).unref();`,
-);
-
-// A module hook that changes the source of app.mjs, `async` or not, and the
-// file that installs it with each API.
+// A module hook that changes the source of app.mjs, `async` or not.
 const hook = (keyword, wait) =>
   `${keyword} function load(url, context, nextLoad) {\n  const loaded = ${wait} nextLoad(url, context);\n  return url.endsWith('/app.mjs') ? { ...loaded, source: String(loaded.source).replace('plain', 'hooked') } : loaded;\n}`;
 const asyncHook = hook('async', 'await');
 const syncHook = hook('', '');
-const hooked = (load) =>
-  app('app.mjs', "console.log('plain');", {
-    'hooks.mjs': `export ${asyncHook}`,
-    'register.mjs': "import { register } from 'node:module';\nregister('./hooks.mjs', import.meta.url);",
-    'register-hooks.mjs': `import { registerHooks } from 'node:module';\n${load}\nregisterHooks({ load });`,
-  });
-// Rows for one older way to install hooks: `name` makes the key of a case.
-const hooks = (key, name, was, improves) => {
-  const flags = { now: ['--import', './register-hooks.mjs'], was };
+
+// app.mjs started with the hook in hooks.mjs, which a flag names or a file that
+// --import preloads installs.
+const hooked = (load, args, files = {}) => ({
+  files: { 'app.mjs': "console.log('plain');", 'hooks.mjs': `export ${load}`, ...files },
+  args: [...args, 'app.mjs'],
+});
+const preloaded = (load, source) => hooked(load, ['--import', './preload.mjs'], { 'preload.mjs': source });
+const withRegisterHooks = (load) =>
+  preloaded(load, "import { registerHooks } from 'node:module';\nimport { load } from './hooks.mjs';\nregisterHooks({ load });");
+const withRegister = () => preloaded(asyncHook, "import { register } from 'node:module';\nregister('./hooks.mjs', import.meta.url);");
+const awaits = 'a registerHooks() hook is synchronous: one that awaits (a fetch of the source) fails';
+
+const loader = (flag) => {
+  const now = '--import with a file that calls module.registerHooks()';
+  const old = (observe) => () => observe(hooked(asyncHook, [flag, './hooks.mjs']));
   return {
-    [key]: { improves, ...row(hooked(syncHook), flags) },
-    [name('what the hook does')]: row(hooked(syncHook), flags, effect),
-    [name('async hook')]: {
-      gap: 'a registerHooks() hook is synchronous: one that awaits (a fetch of the source) fails',
-      ...row(hooked(asyncHook), flags, effect),
+    [flag]: {
+      now,
+      improves: 'Node prints an ExperimentalWarning for the old flag, which may be removed',
+      native: () => start(withRegisterHooks(syncHook)),
+      old: old(start),
     },
+    [`${flag}: what the hook does`]: { now, native: () => effect(withRegisterHooks(syncHook)), old: old(effect) },
+    [`${flag}: async hook`]: { now, gap: awaits, native: () => effect(withRegisterHooks(asyncHook)), old: old(effect) },
   };
 };
-const loader = (flag) =>
-  hooks(
-    flag,
-    (name) => `${flag}: ${name}`,
-    [flag, './hooks.mjs'],
-    'Node prints an ExperimentalWarning for the old flag, which may be removed',
-  );
 
 export default {
   apis: [
     'cli:--import',
     'cli:--no-require-module',
-    'cli:--permission',
-    'cli:--report-on-signal',
     'cli:--test-isolation',
     'cli:--trace-event-categories',
     'cli:--unhandled-rejections',
@@ -193,81 +180,102 @@ export default {
   ],
   reviewedAt: 'v26.15.1',
   spellings: {
-    ...Object.fromEntries(Object.entries(noise).map(([flag, program]) => [flag, row(program, { was: [flag] })])),
+    ...Object.fromEntries(Object.entries(noise).map(([flag, program]) => [flag, { now: null, ...row(program, { was: [flag] }) }])),
     '--experimental-import-meta-resolve: second argument': {
+      now: null,
       gap: 'import.meta.resolve() reads its second argument, the URL to resolve from, only with the flag',
       ...row(importMeta("'./x.js', 'file:///elsewhere/app.js'"), { was: ['--experimental-import-meta-resolve'] }, async (setup) => {
         const { code, stdout } = await effect(setup);
         return { code, fromSecondArgument: stdout === 'file:///elsewhere/x.js' };
       }),
     },
-    '--experimental-test-snapshots': row(snapshot, {
-      now: ['--test-reporter=dot', '--test-update-snapshots'],
-      was: ['--test-reporter=dot', '--test-update-snapshots', '--experimental-test-snapshots'],
-      wrote: 'app.test.cjs.snapshot',
-    }),
-
-    '--experimental-test-isolation': row(twoTestFiles, {
-      now: isolation('--test-isolation'),
-      was: isolation('--experimental-test-isolation'),
-    }),
-    '--trace-events-enabled': row(app('app.cjs', "console.log(require('node:trace_events').getEnabledCategories());"), {
-      now: ['--trace-event-categories', 'v8,node,node.async_hooks'],
-      was: ['--trace-events-enabled'],
-    }),
-    '--no-experimental-require-module': row(requireEsm, {
-      now: ['--no-require-module'],
-      was: ['--no-experimental-require-module'],
-    }),
-
-    '--experimental-permission': {
-      improves: refused('--permission is the name now'),
-      ...row(app('app.cjs', "try { require('node:fs').readdirSync('/'); } catch (error) { console.log(error.code); }"), {
-        now: ['--permission', '--allow-fs-read=./app.cjs'],
-        was: ['--experimental-permission', '--allow-fs-read=./app.cjs'],
+    '--experimental-test-snapshots': {
+      now: null,
+      ...row(snapshot, {
+        now: ['--test-reporter=dot', '--test-update-snapshots'],
+        was: ['--test-reporter=dot', '--test-update-snapshots', '--experimental-test-snapshots'],
+        wrote: 'app.test.cjs.snapshot',
       }),
     },
+
+    '--experimental-test-isolation': {
+      now: '--test-isolation',
+      ...row(twoTestFiles, {
+        now: isolation('--test-isolation'),
+        was: isolation('--experimental-test-isolation'),
+      }),
+    },
+    '--trace-events-enabled': {
+      now: '--trace-event-categories v8,node,node.async_hooks',
+      ...row(app('app.cjs', "console.log(require('node:trace_events').getEnabledCategories());"), {
+        now: ['--trace-event-categories', 'v8,node,node.async_hooks'],
+        was: ['--trace-events-enabled'],
+      }),
+    },
+    '--no-experimental-require-module': {
+      now: '--no-require-module',
+      ...row(requireEsm, {
+        now: ['--no-require-module'],
+        was: ['--no-experimental-require-module'],
+      }),
+    },
+
     '--experimental-policy': {
+      now: null,
       improves: refused('policies are gone and nothing replaces them, so the start goes without it'),
       ...row(app('app.cjs', "console.log('started');", { 'policy.json': '{}' }), { was: ['--experimental-policy=policy.json'] }),
     },
     // `this` is undefined at the top of an ES module only, and app.js has no
     // syntax that gives its type away.
     '--experimental-default-type=module': {
+      now: '"type": "module" in package.json',
       improves: refused('"type": "module" in package.json says it'),
       native: () => start(app('app.js', typeless, { 'package.json': '{"type":"module"}' })),
       old: () => start({ ...app('app.js', typeless), args: ['--experimental-default-type=module', 'app.js'] }),
     },
     // An enum runs on neither side; strip-types.mjs has that gap.
     '--experimental-transform-types': {
+      now: null,
       improves: refused('TypeScript whose types only need erasing runs with no flag'),
       ...row(typescript, { was: ['--experimental-transform-types'] }),
-    },
-    '--diagnostic-report-on-signal': {
-      improves: refused('--report-on-signal is the name now'),
-      ...row(signalled, { now: ['--report-on-signal'], was: ['--diagnostic-report-on-signal'] }),
     },
 
     ...loader('--loader'),
     ...loader('--experimental-loader'),
-    ...hooks(
-      '--import: module.register()',
-      (name) => `--import: module.register(), ${name}`,
-      ['--import', './register.mjs'],
-      'module.register() is deprecated: Node prints DEP0205',
-    ),
 
     // The import has no file extension, which fails with the flag and without.
-    '--experimental-specifier-resolution=node': row(
-      app('app.mjs', "await import('./lib').then(({ two }) => console.log(two), (error) => console.log(error.code));", {
-        'lib.mjs': 'export const two = 2;',
-        'lib.js': 'exports.two = 2;',
-      }),
-      { was: ['--experimental-specifier-resolution=node'] },
-    ),
+    '--experimental-specifier-resolution=node': {
+      now: null,
+      ...row(
+        app('app.mjs', "await import('./lib').then(({ two }) => console.log(two), (error) => console.log(error.code));", {
+          'lib.mjs': 'export const two = 2;',
+          'lib.js': 'exports.two = 2;',
+        }),
+        { was: ['--experimental-specifier-resolution=node'] },
+      ),
+    },
     '--use-largepages=on': {
+      now: null,
       improves: 'the flag does nothing any more, and Node prints that it is no longer supported',
       ...row(app('app.cjs', "console.log('started');"), { was: ['--use-largepages=on'] }),
+    },
+  },
+  // An older call in the file that --import preloads: the start does not show it.
+  idioms: {
+    moduleRegister: {
+      seed: '\\bregister\\b[^;\'"]*\\bfrom\\s*[\'"](?:node:)?module[\'"]|\\b[mM]odule\\.register\\(',
+      improves: 'module.register() is deprecated: Node prints DEP0205',
+      native: () => start(withRegisterHooks(syncHook)),
+      idiom: () => start(preloaded(asyncHook, "import { register } from 'node:module';\nregister('./hooks.mjs', import.meta.url);")),
+    },
+    'moduleRegister: what the hook does': {
+      native: () => effect(withRegisterHooks(syncHook)),
+      idiom: () => effect(withRegister()),
+    },
+    'moduleRegister: async hook': {
+      gap: awaits,
+      native: () => effect(withRegisterHooks(asyncHook)),
+      idiom: () => effect(withRegister()),
     },
   },
 };

@@ -116,6 +116,7 @@ export default {
   },
   spellings: {
     '--diagnostic-report-on-signal': {
+      now: '--report-on-signal',
       improves:
         'Node refuses the old name as a bad option (exit code 9); the name is --report-on-signal',
       native: async () =>
@@ -124,6 +125,7 @@ export default {
         (await run(['--diagnostic-report-on-signal', '-e', ''])).code,
     },
     '--diagnostic-report-uncaught-exception': {
+      now: '--report-uncaught-exception',
       improves:
         'Node refuses the old name as a bad option (exit code 9); the name is --report-uncaught-exception',
       native: async () =>
