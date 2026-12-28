@@ -24,8 +24,8 @@
 //                words are written (the assignment), not the line of the statement that runs it:
 //                the walk does not name that statement (zukhruf #11813).
 //   form         see below.
-//   name         the script, target, step, stage, service or shell file; absent for a shebang and
-//                where the file itself is unread.
+//   name         the script, target, step, stage, service, shell file, hook event or setting; absent
+//                for a shebang and where the file itself, or its whole map of starts, is unread.
 //   command      the simple command as written; absent where no text was read. A command that the
 //                shell builds from a variable is spelled as the shell reads it.
 //   kind         'node' | 'program' | 'unread'
@@ -94,9 +94,31 @@
 //                      and the ENTRYPOINT that the stage ends with.
 //   compose            `entrypoint` and `command` of a service, joined. An image's own ENTRYPOINT
 //                      is not seen: with only a `command`, the program is its first word.
+//   claude-hook        a hook of the type `command` that Claude Code runs: `hooks` of a
+//                      .claude/settings.json and .claude/settings.local.json, of a plugin's
+//                      hooks/hooks.json, and of a .claude-plugin/plugin.json, also in a list. Any
+//                      hooks/hooks.json is read as a plugin's, and one of another shape is an
+//                      `unread` row. The name is `<event>:<matcher>`, or the event when there is no
+//                      matcher. The text is read as /bin/sh reads it; one with `args` runs in no
+//                      shell, and what Claude Code fills in there (`${CLAUDE_PROJECT_DIR}`, and in a plugin
+//                      `${CLAUDE_PLUGIN_ROOT}`) is in `unknown`. A hook starts in the folder where
+//                      the session is, so `cwd` is null; its `startsIn` is not read.
+//   claude-setting     a setting of those two settings files whose value is a command, with its key
+//                      as the name: `statusLine`, `fileSuggestion`, `apiKeyHelper`,
+//                      `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh` and
+//                      `otelHeadersHelper`.
+//
+// Claude Code also starts commands from these places, which are not read:
+//   - a hooks file with another name, to which a plugin.json gives the path;
+//   - `hooks` in the frontmatter of a skill, a command or an agent;
+//   - the servers of a .mcp.json;
+//   - the settings `subagentStatusLine`, `proxyAuthHelper`, `policyHelper` and `processWrapper`;
+//   - an entry of a marketplace.json that stands for the manifest of a plugin.
+// The `env` map of a settings file is not read either, so no row of its hooks has those variables.
 import { constants, open } from 'node:fs/promises';
-import { basename, join, matchesGlob } from 'node:path';
+import { basename, dirname, join, matchesGlob } from 'node:path';
 
+import { hooksFileRows, pluginRows, settingsRows } from './starts/claude.mjs';
 import { CommandReader } from './starts/commands.mjs';
 import { composeRows } from './starts/compose.mjs';
 import { dockerfileRows } from './starts/dockerfile.mjs';
@@ -128,6 +150,10 @@ const named =
   (...globs) =>
   (file) =>
     globs.some((glob) => matchesGlob(basename(file).toLowerCase(), glob));
+
+// A file by its name and that of its folder, wherever that folder is.
+const placed = (glob) => (file) =>
+  matchesGlob(join(basename(dirname(file)), basename(file)), glob);
 
 // The files that hold starts by their name. Any other file may hold them by its shebang.
 const READERS = [
@@ -167,6 +193,21 @@ const READERS = [
       '*.compose.{yml,yaml}',
     ),
     read: composeRows,
+  },
+  {
+    form: 'claude-setting',
+    is: placed('.claude/settings{,.local}.json'),
+    read: settingsRows,
+  },
+  {
+    form: 'claude-hook',
+    is: placed('hooks/hooks.json'),
+    read: hooksFileRows,
+  },
+  {
+    form: 'claude-hook',
+    is: placed('.claude-plugin/plugin.json'),
+    read: pluginRows,
   },
 ];
 

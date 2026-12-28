@@ -74,9 +74,9 @@ It lists, per workspace: covered dependencies with their import sites (`mapped`
 deprecated and legacy calls, idiom seed hits, and:
 
 - `starts`: the commands in the workspace's own files (scripts, Nx targets,
-  workflows, Dockerfiles, compose files, shell scripts) that start `node`, with
-  its flags, variables and entry, or a program that a dependency brings
-  (`package`). A `node` start has the older `spellings` that the catalog knows,
+  workflows, Dockerfiles, compose files, shell scripts, Claude Code hooks and
+  settings) that start `node`, with its flags, variables and entry, or a program
+  that a dependency brings (`package`). A `node` start has the older `spellings` that the catalog knows,
   and `uses`, the opt-in features that it turns on. An `unread` start gives its
   `reason`: read that line yourself. The `starts` beside `workspaces` are in no
   workspace.

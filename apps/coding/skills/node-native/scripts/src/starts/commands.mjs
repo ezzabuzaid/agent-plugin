@@ -149,6 +149,11 @@ class ShellText {
     );
   }
 
+  // Whether the file's text gives a value that the walk knows.
+  gives(value) {
+    return !this.holdsExpression(value) && this.#isGiven(value);
+  }
+
   word(word, base) {
     const value = word.kind === 'known' ? word.value : word.text;
     if (!this.holdsExpression(value))
@@ -178,25 +183,21 @@ class ShellText {
 /**
  * The words of a start that runs in no shell (a Dockerfile's exec form, a compose command). The
  * walk takes a text only, so each word is quoted: it reads back as the same word, and the walk
- * finds the wrappers and the scripts (`sh -c`) among them.
+ * finds the wrappers and the scripts (`sh -c`) among them. `isGiven` says whether the file's text
+ * gives a word's value, or its runner fills a part of it in: a word of a script among them too,
+ * since the runner does that before any shell starts.
  */
 class ArgvText {
   variant = 'posix';
-  #words = new Map();
   #written;
   #line;
+  #isGiven;
 
-  constructor({ words, written, line }) {
+  constructor({ words, written, line, isGiven }) {
     this.#written = written;
     this.#line = line;
-    let at = 0;
-    const quoted = [];
-    for (const word of words) {
-      this.#words.set(at, word);
-      quoted.push(quote(word.text));
-      at += Buffer.byteLength(quoted.at(-1)) + 1;
-    }
-    this.text = quoted.join(' ');
+    this.#isGiven = isGiven;
+    this.text = words.map(quote).join(' ');
   }
 
   locate() {
@@ -221,11 +222,13 @@ class ArgvText {
     return false;
   }
 
-  word(word, base) {
-    const own = base === 0 ? this.#words.get(word.node.start) : undefined;
-    if (own) return own;
+  gives(value) {
+    return this.#isGiven(value);
+  }
+
+  word(word) {
     return word.kind === 'known'
-      ? { text: word.value, unknown: false }
+      ? { text: word.value, unknown: !this.gives(word.value) }
       : { text: word.text, unknown: true };
   }
 }
@@ -486,7 +489,10 @@ export class CommandReader {
     if (place.kind === 'remote')
       for (const { name, value } of command.assignments)
         entries.set(name, {
-          value: value.kind === 'known' ? value.value : null,
+          value:
+            value.kind === 'known' && source.gives(value.value)
+              ? value.value
+              : null,
           from: 'command',
         });
     else {
@@ -500,7 +506,7 @@ export class CommandReader {
         if (held.kind !== 'unset')
           entries.set(name, {
             value:
-              held.kind === 'set' && !source.holdsExpression(held.value)
+              held.kind === 'set' && source.gives(held.value)
                 ? held.value
                 : null,
             from: 'command',
@@ -533,10 +539,13 @@ export class CommandReader {
 }
 
 const ASSIGNS_NODE_OPTIONS = 'NODE_OPTIONS=';
+// What ends a word of a NODE_OPTIONS value, or changes how Node reads the character after it.
+const NODE_OPTIONS_SYNTAX = /([ "\\])/;
 
 // The value that the command itself gives NODE_OPTIONS, as `{ text, unknown }` pieces: each part of
-// its word is read by the shell package as a word of its own, and an expansion is as written. null
-// when the command does not set it, or when it holds a GitHub expression.
+// its word is read by the shell package as a word of its own, and an expansion is as written. A part
+// that the runner fills in is unknown up to the syntax of NODE_OPTIONS around it. null when the
+// command does not set it, or when it holds a GitHub expression.
 function splitAssigned(command, source) {
   const wrapped = command.wrappers
     .flatMap((wrapper) => wrapper.words)
@@ -555,14 +564,18 @@ function splitAssigned(command, source) {
           }))
         : [{ shell: part, spelled: part }],
     )
-    .map(({ shell, spelled }) => {
+    .flatMap(({ shell, spelled }) => {
       const read = command.script.word({ ...word.node, parts: [shell] });
       return read.kind === 'known'
-        ? { text: read.value, unknown: false }
-        : {
-            text: bytes.subarray(spelled.start, spelled.end).toString(),
-            unknown: true,
-          };
+        ? read.value
+            .split(NODE_OPTIONS_SYNTAX)
+            .map((text) => ({ text, unknown: !source.gives(text) }))
+        : [
+            {
+              text: bytes.subarray(spelled.start, spelled.end).toString(),
+              unknown: true,
+            },
+          ];
     });
   if (!wrapped) return pieces;
   const [first, ...rest] = pieces;

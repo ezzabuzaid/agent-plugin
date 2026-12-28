@@ -888,6 +888,37 @@ test('the `args` of an Nx target end its command, or take the place of `{args}`,
   ]);
 });
 
+// Breaks when a token of Nx, or the filler that stands for a GitHub expression, is given as the
+// value.
+test('a variable that a command sets has no value when Nx or GitHub fills in a part of it, also on another host', async (t) => {
+  const command =
+    'FOO={args.x} NODE_OPTIONS="--watch --import={args.y}" node x.js';
+  const rows = await readRows(t.signal, {
+    '.github/workflows/ci.yml': `jobs:
+  a:
+    steps:
+      - run: ssh host FOO=\${{ env.A }} node x.js
+`,
+    'project.json': JSON.stringify({ targets: { a: { command } } }),
+  });
+
+  const foo = { name: 'FOO', value: null, from: 'command', node: false };
+  assert.deepEqual(
+    rows.map(({ env, flags, unknown }) => ({ env, flags, unknown })),
+    [
+      { env: [foo], flags: [], unknown: [] },
+      {
+        env: [
+          foo,
+          { name: 'NODE_OPTIONS', value: null, from: 'command', node: true },
+        ],
+        flags: [flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS')],
+        unknown: ['--import={args.y}'],
+      },
+    ],
+  );
+});
+
 test('a configuration of an Nx target is a start of its own over the options of the target, and one that changes no start is none', async (t) => {
   const rows = await readRows(t.signal, {
     'project.json': `{
@@ -1646,6 +1677,56 @@ test('a compose command is words and not a shell line, in both forms, with the e
   ]);
 });
 
+// Breaks when a value that Compose fills in counts as known inside a nested script, where single
+// quotes hide it from the shell, or when an escaped dollar sign counts as such a value.
+test('a value that Compose fills in is unknown in the script of a shell too, and an escaped dollar sign is not one', async (t) => {
+  const rows = await readRows(t.signal, {
+    'compose.yml': `services:
+  api:
+    command: [sh, -c, "node '\${X}/x.js' '$$Y' '$$XY' '\${X:-1}'"]
+`,
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      file: 'compose.yml',
+      form: 'compose',
+      name: 'api',
+      line: 3,
+      command: "node '${X}/x.js' '$Y' '$XY' '${X:-1}'",
+      entry: '${X}/x.js',
+      arguments: ['$Y', '$XY', '${X:-1}'],
+      unknown: ['${X}/x.js', '${X:-1}'],
+    }),
+  ]);
+});
+
+test('a variable that a compose command sets has no value when Compose fills in a part of it', async (t) => {
+  const rows = await readRows(t.signal, {
+    'compose.yml': `services:
+  api:
+    command: [env, "FOO=\${X}", "BAR=$$X", node, y.js]
+`,
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      file: 'compose.yml',
+      form: 'compose',
+      name: 'api',
+      line: 3,
+      command: '[env, "FOO=${X}", "BAR=$$X", node, y.js]',
+      wrappers: [{ name: 'env', words: ['FOO=${X}', 'BAR=$X'] }],
+      env: [
+        { name: 'FOO', value: null, from: 'command', node: false },
+        { name: 'BAR', value: '$X', from: 'command', node: false },
+      ],
+      entry: 'y.js',
+      unknown: ['FOO=${X}'],
+    }),
+  ]);
+});
+
 test('a compose command that a merge key brings in is at the place of its own text, not of the service', async (t) => {
   const rows = await readRows(t.signal, {
     'compose.yml': `x-node: &node
@@ -1665,6 +1746,462 @@ services:
       entry: '$ENTRY',
       unknown: ['$ENTRY'],
     }),
+  ]);
+});
+
+const claudeHook = { file: 'hooks/hooks.json', form: 'claude-hook' };
+
+test('a hook of a Claude Code plugin is a shell line: two hooks of one event are two starts, and a variable of the shell is unknown', async (t) => {
+  const rows = await readRows(t.signal, {
+    'hooks/hooks.json': `{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "node --watch \\"\${CLAUDE_PLUGIN_ROOT}/a.mjs\\" \\"$CLAUDE_PROJECT_DIR\\"" },
+          { "type": "command", "command": "NODE_NO_WARNINGS=1 timeout 5 node b.js", "shell": "bash" }
+        ]
+      }
+    ],
+    "Stop": [
+      { "matcher": "", "hooks": [{ "type": "command", "command": "cd x && node c.js" }] }
+    ]
+  }
+}
+`,
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      ...claudeHook,
+      name: 'PreToolUse:Edit|Write',
+      line: 7,
+      command:
+        'node --watch "${CLAUDE_PLUGIN_ROOT}/a.mjs" "$CLAUDE_PROJECT_DIR"',
+      flags: [flag('--watch', 'cli:--watch')],
+      entry: '${CLAUDE_PLUGIN_ROOT}/a.mjs',
+      arguments: ['$CLAUDE_PROJECT_DIR'],
+      unknown: ['${CLAUDE_PLUGIN_ROOT}/a.mjs', '$CLAUDE_PROJECT_DIR'],
+    }),
+    node({
+      ...claudeHook,
+      name: 'PreToolUse:Edit|Write',
+      line: 8,
+      command: 'NODE_NO_WARNINGS=1 timeout 5 node b.js',
+      wrappers: [{ name: 'timeout', words: ['5'] }],
+      env: [
+        { name: 'NODE_NO_WARNINGS', value: '1', from: 'command', node: true },
+      ],
+      entry: 'b.js',
+    }),
+    node({
+      ...claudeHook,
+      name: 'Stop',
+      line: 13,
+      command: 'node c.js',
+      entry: 'c.js',
+    }),
+  ]);
+});
+
+// Breaks when the words of a hook with `args` go through a shell, or when a name that Claude Code
+// leaves as it is counts as one that it fills in.
+test('a hook with `args` runs in no shell: each word is one argument, and only the names that Claude Code fills in are unknown', async (t) => {
+  const args = [
+    '${CLAUDE_PLUGIN_ROOT}/a.mjs',
+    '--dir=${CLAUDE_PROJECT_DIR}',
+    'x; node y.js',
+    '$CLAUDE_PROJECT_DIR',
+    '~/*',
+  ];
+  const text = JSON.stringify({
+    hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node', args }] }] },
+  });
+  const rows = await readRows(t.signal, {
+    '.claude/settings.json': text,
+    'hooks/hooks.json': text,
+  });
+
+  const [entry, ...words] = args;
+  const hook = {
+    ...claudeHook,
+    name: 'Stop',
+    line: 1,
+    command: `node\n${JSON.stringify(args)}`,
+    entry,
+    arguments: words,
+  };
+  assert.deepEqual(rows, [
+    // Only a plugin has a root.
+    node({ ...hook, file: '.claude/settings.json', unknown: [words[0]] }),
+    node({ ...hook, unknown: [entry, words[0]] }),
+  ]);
+});
+
+// Breaks when a name that Claude Code fills in counts as known inside a nested script, where single
+// quotes hide it from the shell.
+test('a name that Claude Code fills in is unknown in the script of a shell too', async (t) => {
+  const args = ['-c', "node '${CLAUDE_PLUGIN_ROOT}/x.js' $A '$B'"];
+  const rows = await readRows(t.signal, {
+    'hooks/hooks.json': JSON.stringify({
+      hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: 'bash', args }] }],
+      },
+    }),
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      ...claudeHook,
+      name: 'Stop',
+      line: 1,
+      command: args[1],
+      entry: '${CLAUDE_PLUGIN_ROOT}/x.js',
+      arguments: ['$A', '$B'],
+      unknown: ['${CLAUDE_PLUGIN_ROOT}/x.js', '$A'],
+    }),
+  ]);
+});
+
+// Breaks when a flag that Claude Code fills in a part of is listed as given, or when the flags
+// around it are lost with it.
+test('a variable that a hook sets has no value when Claude Code fills in a part of it, and its NODE_OPTIONS keeps the flags that are given', async (t) => {
+  const words = [
+    'FOO=${CLAUDE_PROJECT_DIR}',
+    'BAR=1',
+    'NODE_OPTIONS=--watch "--require=${CLAUDE_PLUGIN_ROOT}/x y.js" --import=z',
+  ];
+  const args = [...words, 'node', 'y.js'];
+  const rows = await readRows(t.signal, {
+    'hooks/hooks.json': JSON.stringify({
+      hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: 'env', args }] }],
+      },
+    }),
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      ...claudeHook,
+      name: 'Stop',
+      line: 1,
+      command: `env\n${JSON.stringify(args)}`,
+      wrappers: [{ name: 'env', words }],
+      env: [
+        { name: 'FOO', value: null, from: 'command', node: false },
+        { name: 'BAR', value: '1', from: 'command', node: false },
+        { name: 'NODE_OPTIONS', value: null, from: 'command', node: true },
+      ],
+      flags: [
+        flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS'),
+        flag('--import', 'cli:--import', 'z', 'NODE_OPTIONS'),
+      ],
+      entry: 'y.js',
+      unknown: [words[0], words[2], '--require=${CLAUDE_PLUGIN_ROOT}/x y.js'],
+    }),
+  ]);
+});
+
+test('a hook with an empty `args` runs its whole `command` as the name of one program', async (t) => {
+  const hook = (command) => ({ type: 'command', command, args: [] });
+  const rows = await readRows(
+    t.signal,
+    withTools(['tsx'], {
+      'hooks/hooks.json': JSON.stringify({
+        hooks: { Stop: [{ hooks: [hook('tsx'), hook('node x.js')] }] },
+      }),
+    }),
+  );
+
+  assert.deepEqual(rows, [
+    program({
+      ...claudeHook,
+      name: 'Stop',
+      line: 1,
+      command: 'tsx\n[]',
+      program: 'tsx',
+    }),
+  ]);
+});
+
+test('a hook in PowerShell is unread and names the shell, and a hook of a type that starts no program gives no row', async (t) => {
+  const rows = await readRows(t.signal, {
+    'hooks/hooks.json': `{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node a.js", "shell": "powershell" },
+          { "type": "prompt", "prompt": "node b.js" },
+          { "type": "agent", "prompt": "node c.js" },
+          { "type": "http", "url": "http://127.0.0.1/node" },
+          { "type": "mcp_tool", "server": "node", "tool": "d.js" }
+        ]
+      }
+    ]
+  }
+}
+`,
+  });
+
+  assert.deepEqual(rows, [
+    unread({
+      ...claudeHook,
+      name: 'Stop',
+      line: 6,
+      command: '"node a.js"',
+      reason: 'the shell is powershell, not bash',
+    }),
+  ]);
+});
+
+test('each setting of Claude Code whose value is a command is a start with the name of its key, in the shared and in the local settings', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.claude/settings.json': `{
+  "statusLine": { "type": "command", "command": "node status.js | cat" },
+  "fileSuggestion": { "type": "command", "command": "node files.js" },
+  "model": "node model.js",
+  "apiKeyHelper": "node key.js",
+  "awsAuthRefresh": "node aws.js",
+  "awsCredentialExport": "node export.js",
+  "gcpAuthRefresh": "node gcp.js",
+  "otelHeadersHelper": "node otel.js"
+}
+`,
+    'web/.claude/settings.local.json':
+      '{ "apiKeyHelper": "node --watch \\"$KEY\\"" }',
+  });
+
+  const setting = (name, line, entry) =>
+    node({
+      file: '.claude/settings.json',
+      form: 'claude-setting',
+      name,
+      line,
+      command: `node ${entry}`,
+      entry,
+    });
+  assert.deepEqual(rows, [
+    setting('statusLine', 2, 'status.js'),
+    setting('fileSuggestion', 3, 'files.js'),
+    setting('apiKeyHelper', 5, 'key.js'),
+    setting('awsAuthRefresh', 6, 'aws.js'),
+    setting('awsCredentialExport', 7, 'export.js'),
+    setting('gcpAuthRefresh', 8, 'gcp.js'),
+    setting('otelHeadersHelper', 9, 'otel.js'),
+    node({
+      file: 'web/.claude/settings.local.json',
+      form: 'claude-setting',
+      name: 'apiKeyHelper',
+      line: 1,
+      command: 'node --watch "$KEY"',
+      flags: [flag('--watch', 'cli:--watch')],
+      entry: '$KEY',
+      unknown: ['$KEY'],
+    }),
+  ]);
+});
+
+test('the hooks that a plugin.json holds are starts at its own lines, also in a list, and a path in it gives no row', async (t) => {
+  const rows = await readRows(t.signal, {
+    'a/.claude-plugin/plugin.json': `{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node a.js" }] }]
+  }
+}
+`,
+    'b/.claude-plugin/plugin.json': `{
+  "hooks": [
+    "./more.json",
+    { "Stop": [{ "hooks": [{ "type": "command", "command": "node b.js" }] }] }
+  ]
+}
+`,
+    'c/.claude-plugin/plugin.json': '{ "hooks": "./more.json" }',
+    'd/.claude-plugin/plugin.json': '{ "name": "d" }',
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      ...claudeHook,
+      file: 'a/.claude-plugin/plugin.json',
+      name: 'Stop',
+      line: 3,
+      command: 'node a.js',
+      entry: 'a.js',
+    }),
+    node({
+      ...claudeHook,
+      file: 'b/.claude-plugin/plugin.json',
+      name: 'Stop',
+      line: 4,
+      command: 'node b.js',
+      entry: 'b.js',
+    }),
+  ]);
+});
+
+test('a hooks.json with no `hooks`, or in a folder of another name, gives no row', async (t) => {
+  const text = JSON.stringify({
+    hooks: {
+      Stop: [{ hooks: [{ type: 'command', command: 'node a.js' }] }],
+    },
+  });
+  const rows = await readRows(t.signal, {
+    '.agents/x/hooks/hooks.json': text,
+    'mods/hooks/hooks.json': '{ "modules": ["./node.ts"] }',
+    'src/hooks.json': text,
+    'src/settings.json': text,
+  });
+
+  assert.deepEqual(
+    rows.map(({ file, entry }) => ({ file, entry })),
+    [{ file: '.agents/x/hooks/hooks.json', entry: 'a.js' }],
+  );
+});
+
+// Breaks when a value of a wrong type ends the run, is dropped, or takes the hooks beside it along.
+test('a file of Claude Code that does not parse, or a value of a wrong type in one, is an unread row, and the hooks beside it are still starts', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.claude/settings.json': `{
+  "hooks": "node a.js",
+  "apiKeyHelper": ["node", "b.js"],
+  "statusLine": "node c.js",
+  "fileSuggestion": { "command": 5 }
+}
+`,
+    '.claude/settings.local.json': '{ "hooks": ',
+    'a/hooks/hooks.json': '[]',
+    'hooks/hooks.json': `{
+  "hooks": {
+    "Setup": {},
+    "Stop": [
+      1,
+      { "hooks": "node d.js" },
+      {
+        "matcher": 7,
+        "hooks": [
+          "node e.js",
+          { "type": "command", "command": 3 },
+          { "type": "shell", "command": "node f.js" },
+          { "type": "command", "command": "node", "args": "g.js" },
+          { "type": "command", "command": "node h.js", "shell": 1 },
+          { "type": "command" },
+          { "type": "command", "command": "node i.js" }
+        ]
+      }
+    ]
+  }
+}
+`,
+  });
+
+  const setting = { file: '.claude/settings.json', form: 'claude-setting' };
+  const stop = { ...claudeHook, name: 'Stop' };
+  assert.deepEqual(rows, [
+    unread({
+      ...claudeHook,
+      file: '.claude/settings.json',
+      line: 2,
+      command: '"node a.js"',
+      reason: '`hooks` is not an object',
+    }),
+    unread({
+      ...setting,
+      name: 'apiKeyHelper',
+      line: 3,
+      command: '["node", "b.js"]',
+      reason: 'the command is not a string',
+    }),
+    unread({
+      ...setting,
+      name: 'statusLine',
+      line: 4,
+      command: '"node c.js"',
+      reason: '`statusLine` is not an object',
+    }),
+    unread({
+      ...setting,
+      name: 'fileSuggestion',
+      line: 5,
+      command: '5',
+      reason: 'the command is not a string',
+    }),
+    unread({
+      ...setting,
+      file: '.claude/settings.local.json',
+      line: 1,
+      reason: 'not JSON: Unexpected end of JSON input',
+    }),
+    unread({
+      ...claudeHook,
+      file: 'a/hooks/hooks.json',
+      line: 1,
+      reason: 'the file is not an object',
+    }),
+    unread({
+      ...claudeHook,
+      name: 'Setup',
+      line: 3,
+      command: '{}',
+      reason: 'the value of the event is not a list',
+    }),
+    unread({
+      ...stop,
+      line: 5,
+      command: '1',
+      reason: 'the item of the event is not an object',
+    }),
+    unread({
+      ...stop,
+      line: 6,
+      command: '"node d.js"',
+      reason: '`hooks` is not a list',
+    }),
+    unread({
+      ...stop,
+      line: 8,
+      command: '7',
+      reason: '`matcher` is not a string',
+    }),
+    unread({
+      ...stop,
+      line: 10,
+      command: '"node e.js"',
+      reason: 'the hook is not an object',
+    }),
+    unread({
+      ...stop,
+      line: 11,
+      command: '3',
+      reason: 'the command is not a string',
+    }),
+    unread({
+      ...stop,
+      line: 12,
+      command: '{ "type": "shell", "command": "node f.js" }',
+      reason: 'the `type` of the hook is not known here',
+    }),
+    unread({
+      ...stop,
+      line: 13,
+      command: '"g.js"',
+      reason: '`args` is not a list of strings',
+    }),
+    unread({
+      ...stop,
+      line: 14,
+      command: '1',
+      reason: '`shell` is not a string',
+    }),
+    unread({
+      ...stop,
+      line: 15,
+      command: '{ "type": "command" }',
+      reason: 'the command is not a string',
+    }),
+    node({ ...stop, line: 16, command: 'node i.js', entry: 'i.js' }),
   ]);
 });
 

@@ -14,7 +14,8 @@
 //   - lines that match a catalog idiom's `seed` (a place to look, never proof
 //     that the idiom is there or that nothing else is);
 //   - the start commands of the workspace's own files (package.json scripts, Nx
-//     targets, workflows, Dockerfiles, compose files, shell scripts, shebangs):
+//     targets, workflows, Dockerfiles, compose files, shell scripts, shebangs,
+//     the hooks and command settings of Claude Code):
 //     every start of `node`, and each start of a program that a dependency of
 //     the workspace, or of the repository's root, brings as a `bin`. Every
 //     start whose program could not be read is listed too, with the reason;

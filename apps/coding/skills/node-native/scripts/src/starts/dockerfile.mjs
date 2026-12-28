@@ -120,11 +120,13 @@ export async function dockerfileRows(context, file, text) {
   const execRows = (words, instructions, common, env) =>
     reader.rows(
       argvText({
-        words: words.map((word) => ({ text: word, unknown: false })),
+        words,
         written: instructions
           .map((instruction) => positions.slice(instruction.getRange()))
           .join('\n'),
         line: firstLine(instructions[0]),
+        // Docker fills nothing in here: `$X` reaches the program as it is.
+        isGiven: () => true,
       }),
       { common, env },
     );

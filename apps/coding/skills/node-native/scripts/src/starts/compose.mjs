@@ -6,16 +6,19 @@ import { Tree, UnreadableText, isRecord, refuser } from './tree.mjs';
 
 const form = 'compose';
 // `$$` is a dollar sign; `$NAME` and `${NAME…}` are values of the environment Compose runs in.
-const INTERPOLATION = /\$([${a-z_])/gi;
+const VARIABLE = /\$(?:\{\w*|[a-z_]\w*)/gi;
+const INTERPOLATION = new RegExp(`\\$\\$|${VARIABLE.source}`, 'gi');
 
+// The text that the command gets, and the variables that Compose fills in there, as `$NAME` or
+// `${NAME`.
 function interpolate(text) {
-  let unknown = false;
-  const value = text.replace(INTERPOLATION, (match, next) => {
-    if (next === '$') return '$';
-    unknown = true;
+  const filled = [];
+  const value = text.replace(INTERPOLATION, (match) => {
+    if (match === '$$') return '$';
+    filled.push(match);
     return match;
   });
-  return { text: value, unknown };
+  return { text: value, filled };
 }
 
 const isScalarValue = (value) =>
@@ -77,10 +80,15 @@ export async function composeRows(context, file, text) {
     }
     if (!readable || parts.length === 0) continue;
 
+    const words = parts.flatMap((part) => part.words);
+    const filled = new Set(words.flatMap((word) => word.filled));
     const source = argvText({
-      words: parts.flatMap(({ words }) => words),
+      words: words.map((word) => word.text),
       line: parts[0].line,
       written: parts.map(({ written }) => written).join('\n'),
+      // An escaped `$$NAME` beside a `$NAME` of the same command counts as filled in too.
+      isGiven: (text) =>
+        !(text.match(VARIABLE) ?? []).some((name) => filled.has(name)),
     });
     rows.push(
       ...(await reader.rows(source, {
@@ -104,8 +112,8 @@ function readEnvironment(environment, refuse) {
   const entry = (name, value) => {
     if (value === null || value === undefined)
       return [{ name, value: null, from: 'service' }];
-    const { text, unknown } = interpolate(String(value));
-    return [{ name, value: unknown ? null : text, from: 'service' }];
+    const { text, filled } = interpolate(String(value));
+    return [{ name, value: filled.length > 0 ? null : text, from: 'service' }];
   };
   if (Array.isArray(environment))
     return environment.flatMap((item, index) => {

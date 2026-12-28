@@ -14,7 +14,8 @@
 //   - lines that match a catalog idiom's `seed` (a place to look, never proof
 //     that the idiom is there or that nothing else is);
 //   - the start commands of the workspace's own files (package.json scripts, Nx
-//     targets, workflows, Dockerfiles, compose files, shell scripts, shebangs):
+//     targets, workflows, Dockerfiles, compose files, shell scripts, shebangs,
+//     the hooks and command settings of Claude Code):
 //     every start of `node`, and each start of a program that a dependency of
 //     the workspace, or of the repository's root, brings as a `bin`. Every
 //     start whose program could not be read is listed too, with the reason;
@@ -13862,12 +13863,12 @@ var require_main = __commonJS({
 import { execFile } from "node:child_process";
 import { readFile as readFile4 } from "node:fs/promises";
 import { builtinModules } from "node:module";
-import { basename as basename5, dirname as dirname3, join as join5, resolve as resolve5 } from "node:path";
+import { basename as basename5, dirname as dirname4, join as join5, resolve as resolve5 } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
 // scripts/src/starts.mjs
 import { constants, open } from "node:fs/promises";
-import { basename as basename3, join as join3, matchesGlob } from "node:path";
+import { basename as basename3, dirname as dirname2, join as join3, matchesGlob } from "node:path";
 
 // scripts/src/starts/commands.mjs
 import { isAbsolute as isAbsolute3, relative } from "node:path";
@@ -23793,6 +23794,10 @@ var ShellText = class {
       ({ length }) => value.includes("_".repeat(length))
     );
   }
+  // Whether the file's text gives a value that the walk knows.
+  gives(value) {
+    return !this.holdsExpression(value) && this.#isGiven(value);
+  }
   word(word, base) {
     const value = word.kind === "known" ? word.value : word.text;
     if (!this.holdsExpression(value))
@@ -23815,20 +23820,14 @@ var ShellText = class {
 };
 var ArgvText = class {
   variant = "posix";
-  #words = /* @__PURE__ */ new Map();
   #written;
   #line;
-  constructor({ words, written, line }) {
+  #isGiven;
+  constructor({ words, written, line, isGiven }) {
     this.#written = written;
     this.#line = line;
-    let at = 0;
-    const quoted = [];
-    for (const word of words) {
-      this.#words.set(at, word);
-      quoted.push(quote2(word.text));
-      at += Buffer.byteLength(quoted.at(-1)) + 1;
-    }
-    this.text = quoted.join(" ");
+    this.#isGiven = isGiven;
+    this.text = words.map(quote2).join(" ");
   }
   locate() {
     return null;
@@ -23845,10 +23844,11 @@ var ArgvText = class {
   holdsExpression() {
     return false;
   }
-  word(word, base) {
-    const own = base === 0 ? this.#words.get(word.node.start) : void 0;
-    if (own) return own;
-    return word.kind === "known" ? { text: word.value, unknown: false } : { text: word.text, unknown: true };
+  gives(value) {
+    return this.#isGiven(value);
+  }
+  word(word) {
+    return word.kind === "known" ? { text: word.value, unknown: !this.gives(word.value) } : { text: word.text, unknown: true };
   }
 };
 var shellText = (options) => new ShellText(options);
@@ -24076,7 +24076,7 @@ var CommandReader = class _CommandReader {
     if (place.kind === "remote")
       for (const { name, value } of command3.assignments)
         entries.set(name, {
-          value: value.kind === "known" ? value.value : null,
+          value: value.kind === "known" && source.gives(value.value) ? value.value : null,
           from: "command"
         });
     else {
@@ -24089,7 +24089,7 @@ var CommandReader = class _CommandReader {
         entries.delete(name);
         if (held.kind !== "unset")
           entries.set(name, {
-            value: held.kind === "set" && !source.holdsExpression(held.value) ? held.value : null,
+            value: held.kind === "set" && source.gives(held.value) ? held.value : null,
             from: "command"
           });
       }
@@ -24115,6 +24115,7 @@ var CommandReader = class _CommandReader {
   }
 };
 var ASSIGNS_NODE_OPTIONS = "NODE_OPTIONS=";
+var NODE_OPTIONS_SYNTAX = /([ "\\])/;
 function splitAssigned(command3, source) {
   const wrapped = command3.wrappers.flatMap((wrapper) => wrapper.words).findLast(({ text }) => text.startsWith(ASSIGNS_NODE_OPTIONS));
   const word = wrapped ?? command3.assignments.findLast(({ name }) => name === "NODE_OPTIONS")?.value;
@@ -24125,12 +24126,14 @@ function splitAssigned(command3, source) {
       shell: { ...part, parts: [inner] },
       spelled: inner
     })) : [{ shell: part, spelled: part }]
-  ).map(({ shell, spelled }) => {
+  ).flatMap(({ shell, spelled }) => {
     const read2 = command3.script.word({ ...word.node, parts: [shell] });
-    return read2.kind === "known" ? { text: read2.value, unknown: false } : {
-      text: bytes.subarray(spelled.start, spelled.end).toString(),
-      unknown: true
-    };
+    return read2.kind === "known" ? read2.value.split(NODE_OPTIONS_SYNTAX).map((text) => ({ text, unknown: !source.gives(text) })) : [
+      {
+        text: bytes.subarray(spelled.start, spelled.end).toString(),
+        unknown: true
+      }
+    ];
   });
   if (!wrapped) return pieces;
   const [first2, ...rest] = pieces;
@@ -24143,17 +24146,165 @@ var isFed2 = (command3) => command3.stdin !== null || command3.redirects.some(({
   (frame) => frame.kind === "binary" && frame.side === "y" && isPipe(frame.cmd)
 );
 
+// scripts/src/starts/claude.mjs
+var HOOK = "claude-hook";
+var SETTING = "claude-setting";
+var PROGRAMLESS = /* @__PURE__ */ new Set(["prompt", "agent", "http", "mcp_tool"]);
+var COMMAND_OBJECTS = ["statusLine", "fileSuggestion"];
+var COMMAND_TEXTS = [
+  "apiKeyHelper",
+  "awsAuthRefresh",
+  "awsCredentialExport",
+  "gcpAuthRefresh",
+  "otelHeadersHelper"
+];
+var FILLED_IN_SETTINGS = ["${CLAUDE_PROJECT_DIR}"];
+var FILLED_IN_PLUGIN = [...FILLED_IN_SETTINGS, "${CLAUDE_PLUGIN_ROOT}"];
+var keyPath = (object, at, key) => object[key] === void 0 ? at : [...at, key];
+var shellRows = (context, { file, form: form3, tree }, { command: command3, at, name }) => context.reader.rows(
+  shellText({
+    written: command3,
+    variant: "posix",
+    lineOf: tree.mapLines(at)
+  }),
+  { common: { file, form: form3, name } }
+);
+async function hookRows(context, place, { hook, at, name }) {
+  const { file, form: form3, tree, filled } = place;
+  const refuse = (path2, reason) => [
+    refuser(context, place)(path2, reason, name)
+  ];
+  if (!isRecord(hook)) return refuse(at, "the hook is not an object");
+  if (PROGRAMLESS.has(hook.type)) return [];
+  if (hook.type !== "command")
+    return refuse(at, "the `type` of the hook is not known here");
+  const { command: command3, args, shell } = hook;
+  const path = keyPath(hook, at, "command");
+  if (typeof command3 !== "string")
+    return refuse(path, "the command is not a string");
+  if (args === void 0) {
+    if (shell !== void 0 && typeof shell !== "string")
+      return refuse([...at, "shell"], "`shell` is not a string");
+    if (shell !== void 0 && shell !== "bash")
+      return refuse(path, `the shell is ${shell}, not bash`);
+    return shellRows(context, place, { command: command3, at: path, name });
+  }
+  const argsPath = [...at, "args"];
+  if (!Array.isArray(args) || !args.every((word) => typeof word === "string"))
+    return refuse(argsPath, "`args` is not a list of strings");
+  return context.reader.rows(
+    argvText({
+      words: [command3, ...args],
+      written: `${command3}
+${tree.source(argsPath)}`,
+      line: tree.line(path),
+      isGiven: (text) => !filled.some((variable) => text.includes(variable))
+    }),
+    { common: { file, form: form3, name } }
+  );
+}
+async function eventRows(context, place, hooks, at) {
+  const rows = [];
+  const refusal = refuser(context, place);
+  const refuse = (path, reason, name) => rows.push(refusal(path, reason, name));
+  if (!isRecord(hooks)) {
+    refuse(at, "`hooks` is not an object");
+    return rows;
+  }
+  for (const [event, groups] of Object.entries(hooks)) {
+    if (!Array.isArray(groups)) {
+      refuse([...at, event], "the value of the event is not a list", event);
+      continue;
+    }
+    for (const [index, group] of groups.entries()) {
+      const path = [...at, event, index];
+      if (!isRecord(group)) {
+        refuse(path, "the item of the event is not an object", event);
+        continue;
+      }
+      const { matcher } = group;
+      const hasMatcher = typeof matcher === "string" && matcher !== "";
+      const name = hasMatcher ? `${event}:${matcher}` : event;
+      if (matcher !== void 0 && typeof matcher !== "string")
+        refuse([...path, "matcher"], "`matcher` is not a string", name);
+      if (!Array.isArray(group.hooks)) {
+        refuse(keyPath(group, path, "hooks"), "`hooks` is not a list", name);
+        continue;
+      }
+      for (const [order, hook] of group.hooks.entries())
+        rows.push(
+          ...await hookRows(context, place, {
+            hook,
+            at: [...path, "hooks", order],
+            name
+          })
+        );
+    }
+  }
+  return rows;
+}
+var fileReader = ({ form: form3, filled }, read2) => async (context, file, text) => {
+  const { data, tree } = Tree.json(text);
+  const place = { file, form: form3, tree, filled };
+  return isRecord(data) ? read2(context, place, data) : [refuser(context, place)([], "the file is not an object")];
+};
+var settingsRows = fileReader(
+  { form: SETTING, filled: FILLED_IN_SETTINGS },
+  async (context, place, data) => {
+    const rows = [];
+    const refusal = refuser(context, place);
+    for (const name of [...COMMAND_OBJECTS, ...COMMAND_TEXTS]) {
+      const setting = data[name];
+      if (setting === void 0) continue;
+      const isObject = COMMAND_OBJECTS.includes(name);
+      if (isObject && !isRecord(setting)) {
+        rows.push(refusal([name], `\`${name}\` is not an object`, name));
+        continue;
+      }
+      const command3 = isObject ? setting.command : setting;
+      const at = isObject ? keyPath(setting, [name], "command") : [name];
+      if (typeof command3 === "string")
+        rows.push(...await shellRows(context, place, { command: command3, at, name }));
+      else rows.push(refusal(at, "the command is not a string", name));
+    }
+    if (data.hooks !== void 0)
+      rows.push(
+        ...await eventRows(context, { ...place, form: HOOK }, data.hooks, [
+          "hooks"
+        ])
+      );
+    return rows;
+  }
+);
+var hooksFileRows = fileReader(
+  { form: HOOK, filled: FILLED_IN_PLUGIN },
+  async (context, place, { hooks }) => hooks === void 0 ? [] : eventRows(context, place, hooks, ["hooks"])
+);
+var pluginRows = fileReader(
+  { form: HOOK, filled: FILLED_IN_PLUGIN },
+  async (context, place, { hooks }) => {
+    if (hooks === void 0) return [];
+    const items = Array.isArray(hooks) ? hooks.map((item, index) => ({ item, at: ["hooks", index] })) : [{ item: hooks, at: ["hooks"] }];
+    const rows = [];
+    for (const { item, at } of items)
+      if (typeof item !== "string")
+        rows.push(...await eventRows(context, place, item, at));
+    return rows;
+  }
+);
+
 // scripts/src/starts/compose.mjs
 var form = "compose";
-var INTERPOLATION = /\$([${a-z_])/gi;
+var VARIABLE = /\$(?:\{\w*|[a-z_]\w*)/gi;
+var INTERPOLATION = new RegExp(`\\$\\$|${VARIABLE.source}`, "gi");
 function interpolate(text) {
-  let unknown = false;
-  const value = text.replace(INTERPOLATION, (match, next2) => {
-    if (next2 === "$") return "$";
-    unknown = true;
+  const filled = [];
+  const value = text.replace(INTERPOLATION, (match) => {
+    if (match === "$$") return "$";
+    filled.push(match);
     return match;
   });
-  return { text: value, unknown };
+  return { text: value, filled };
 }
 var isScalarValue = (value) => ["string", "number", "boolean"].includes(typeof value);
 async function composeRows(context, file, text) {
@@ -24185,33 +24336,37 @@ async function composeRows(context, file, text) {
       const value = service[key];
       const path = [...at, key];
       if (value === void 0 || value === null) continue;
-      let words = null;
+      let words2 = null;
       let reason = `\`${key}\` is not a string or a list of strings`;
       if (typeof value === "string") {
         reason = `\`${key}\` is more than words, and Compose runs no shell`;
         try {
-          words = await reader.splitWords(value);
+          words2 = await reader.splitWords(value);
         } catch (error) {
           if (error instanceof UnreadableText) reason = error.message;
           else if (!(error instanceof ShellSyntaxError)) throw error;
         }
       } else if (Array.isArray(value) && value.every(isScalarValue))
-        words = value.map(String);
-      if (words === null) {
+        words2 = value.map(String);
+      if (words2 === null) {
         refuse(path, reason, name);
         readable = false;
-      } else if (words.length > 0)
+      } else if (words2.length > 0)
         parts.push({
-          words: words.map(interpolate),
+          words: words2.map(interpolate),
           line: tree.line(path),
           written: typeof value === "string" ? value.trim() : tree.source(path)
         });
     }
     if (!readable || parts.length === 0) continue;
+    const words = parts.flatMap((part) => part.words);
+    const filled = new Set(words.flatMap((word) => word.filled));
     const source = argvText({
-      words: parts.flatMap(({ words }) => words),
+      words: words.map((word) => word.text),
       line: parts[0].line,
-      written: parts.map(({ written }) => written).join("\n")
+      written: parts.map(({ written }) => written).join("\n"),
+      // An escaped `$$NAME` beside a `$NAME` of the same command counts as filled in too.
+      isGiven: (text2) => !(text2.match(VARIABLE) ?? []).some((name2) => filled.has(name2))
     });
     rows.push(
       ...await reader.rows(source, {
@@ -24234,8 +24389,8 @@ function readEnvironment(environment, refuse) {
   const entry = (name, value) => {
     if (value === null || value === void 0)
       return [{ name, value: null, from: "service" }];
-    const { text, unknown } = interpolate(String(value));
-    return [{ name, value: unknown ? null : text, from: "service" }];
+    const { text, filled } = interpolate(String(value));
+    return [{ name, value: filled.length > 0 ? null : text, from: "service" }];
   };
   if (Array.isArray(environment))
     return environment.flatMap((item, index) => {
@@ -24394,13 +24549,15 @@ async function dockerfileRows(context, file, text) {
   const firstLine = (instruction) => instruction.getRange().start.line + 1;
   const execRows = (words, instructions, common, env) => reader.rows(
     argvText({
-      words: words.map((word) => ({ text: word, unknown: false })),
+      words,
       written: instructions.map((instruction) => positions.slice(instruction.getRange())).join("\n"),
-      line: firstLine(instructions[0])
+      line: firstLine(instructions[0]),
+      // Docker fills nothing in here: `$X` reaches the program as it is.
+      isGiven: () => true
     }),
     { common, env }
   );
-  async function shellRows(instruction, common, { env, shell: shellWords }) {
+  async function shellRows2(instruction, common, { env, shell: shellWords }) {
     const range = instruction.getArgumentsRange();
     if (!range) return [];
     let written = positions.slice(range);
@@ -24467,7 +24624,7 @@ async function dockerfileRows(context, file, text) {
   }
   async function commandRows(instruction, stage2, common) {
     const words = execWords(instruction);
-    if (words === null) return shellRows(instruction, common, stage2);
+    if (words === null) return shellRows2(instruction, common, stage2);
     return words.length === 0 ? [] : execRows(words, [instruction], common, [...stage2.env.values()]);
   }
   async function joinedRows(stage2) {
@@ -24475,7 +24632,7 @@ async function dockerfileRows(context, file, text) {
     const common = { file, form: "dockerfile", name: stage2.name };
     if (!entrypoint && !command3) return;
     const env = [...stage2.env.values()];
-    const startupShellRows = ({ instruction, shell }) => shellRows(instruction, common, { env: stage2.env, shell });
+    const startupShellRows = ({ instruction, shell }) => shellRows2(instruction, common, { env: stage2.env, shell });
     const program2 = entrypoint && execWords(entrypoint.instruction);
     if (entrypoint && !program2) {
       rows.push(...await startupShellRows(entrypoint));
@@ -25087,6 +25244,7 @@ async function actionRows(context, file, text) {
 // scripts/src/starts.mjs
 var SOURCE = /\.(?:[cm]?[jt]sx?|json|md|dockerignore)$/i;
 var named2 = (...globs) => (file) => globs.some((glob) => matchesGlob(basename3(file).toLowerCase(), glob));
+var placed = (glob) => (file) => matchesGlob(join3(basename3(dirname2(file)), basename3(file)), glob);
 var READERS = [
   { form: "package-script", is: named2("package.json"), read: packageRows },
   { form: "nx-target", is: named2("project.json"), read: projectRows },
@@ -25120,6 +25278,21 @@ var READERS = [
       "*.compose.{yml,yaml}"
     ),
     read: composeRows
+  },
+  {
+    form: "claude-setting",
+    is: placed(".claude/settings{,.local}.json"),
+    read: settingsRows
+  },
+  {
+    form: "claude-hook",
+    is: placed("hooks/hooks.json"),
+    read: hooksFileRows
+  },
+  {
+    form: "claude-hook",
+    is: placed(".claude-plugin/plugin.json"),
+    read: pluginRows
   }
 ];
 var unread2 = ({ reason, ...place }) => ({ ...place, kind: "unread", reason });
@@ -25182,7 +25355,7 @@ async function readStarts({ repo, files, flags, variables }) {
 // scripts/src/starts/bins.mjs
 import { readFile as readFile3 } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
-import { basename as basename4, dirname as dirname2, join as join4 } from "node:path";
+import { basename as basename4, dirname as dirname3, join as join4 } from "node:path";
 import { pathToFileURL } from "node:url";
 function readBin(manifest2, path) {
   const bin = isRecord(manifest2) ? manifest2.bin : null;
@@ -25248,7 +25421,7 @@ var WorkspaceBins = class _WorkspaceBins {
   // npx also by its package, with or without a version (`@scope/name@1`); the program is as written
   // where the package has no bin that npm would run. undefined for any other program.
   find({ program: program2, wrappers }) {
-    const isLinked = /(?:^|\/)node_modules\/\.bin$/.test(dirname2(program2));
+    const isLinked = /(?:^|\/)node_modules\/\.bin$/.test(dirname3(program2));
     const bin = isLinked ? basename4(program2) : program2;
     const name = this.#packages.get(bin);
     if (name !== void 0) return { name, bin };
@@ -25786,12 +25959,12 @@ async function main() {
     }))
   );
   const targets = deprecatedTargets(surface);
-  const manifests = files.filter((file) => file === "package.json" || file.endsWith("/package.json")).map((file) => dirname3(file));
+  const manifests = files.filter((file) => file === "package.json" || file.endsWith("/package.json")).map((file) => dirname4(file));
   const workspaces = /* @__PURE__ */ new Map();
   const declaredIn = /* @__PURE__ */ new Map();
   for (const root of manifests) {
     const tsconfigs = files.filter(
-      (file) => dirname3(file) === root && /^tsconfig[\w.-]*\.json$/.test(basename5(file))
+      (file) => dirname4(file) === root && /^tsconfig[\w.-]*\.json$/.test(basename5(file))
     ).map((file) => basename5(file));
     let described;
     try {
