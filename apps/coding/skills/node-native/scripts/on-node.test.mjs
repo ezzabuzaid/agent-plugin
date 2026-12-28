@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { findWorkspace, repoWith, scan } from './testing/inventory.mjs';
 import { RELEASE, nodeMirror } from './testing/node-mirror.mjs';
 
 const inventory = fileURLToPath(
@@ -187,4 +188,43 @@ test('each shipped script that needs the other Node fetches it with no node_modu
       stderr: '',
     })),
   );
+});
+
+// Breaks when the bundle misses the shell parser's main.wasm, or reads it from the folder it was
+// built in.
+test('the shipped inventory reads a start command with no node_modules', async (t) => {
+  await using dir = await new TemporaryFiles().directory('on-node-');
+  const alone = join(dir.path, 'plugin');
+  await cp(fileURLToPath(new URL('./dist', import.meta.url)), alone, {
+    recursive: true,
+  });
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    'package.json': '{ "scripts": { "start": "cd src && node --watch a.js" } }',
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+    apis: { 'cli:--watch': { kind: 'flag' } },
+    inventory: join(alone, 'inventory.mjs'),
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(findWorkspace(json, '.').starts, [
+    {
+      file: 'package.json',
+      form: 'package-script',
+      name: 'start',
+      line: 1,
+      command: 'node --watch a.js',
+      cwd: null,
+      wrappers: [],
+      env: [],
+      envFiles: [],
+      unknown: [],
+      kind: 'node',
+      flags: [{ flag: '--watch', id: 'cli:--watch', from: 'command' }],
+      entry: 'a.js',
+      arguments: [],
+    },
+  ]);
 });

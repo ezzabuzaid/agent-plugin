@@ -1,0 +1,1221 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { rm, symlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
+
+import { gitEnv, repoWith, scan } from './testing/inventory.mjs';
+
+const flagEntry = (fields) => ({ kind: 'flag', ...fields });
+const APIS = {
+  'cli:--require': flagEntry({ value: true, aliases: ['-r'] }),
+  'cli:--import': flagEntry({ value: true }),
+  'cli:--experimental-loader': flagEntry({
+    value: true,
+    aliases: ['--loader'],
+  }),
+  'cli:--eval': flagEntry({ value: true, aliases: ['-e'] }),
+  'cli:--print': flagEntry({ value: true, aliases: ['-p'] }),
+  'cli:--run': flagEntry({ value: true }),
+  'cli:--test': flagEntry({}),
+  'cli:--watch': flagEntry({}),
+  'cli:--version': flagEntry({}),
+  'cli:--no-warnings': flagEntry({}),
+  'cli:--no-strip-types': flagEntry({
+    aliases: ['--experimental-strip-types'],
+  }),
+  'cli:--inspect': flagEntry({ value: 'optional' }),
+  'cli:--stack-trace-limit': flagEntry({ value: 'unknown' }),
+  'cli:NODE_OPTIONS': { kind: 'env' },
+  'cli:NODE_NO_WARNINGS': { kind: 'env' },
+};
+
+/**
+ * The starts that the inventory lists for a repository that holds `files` (path → text) and
+ * `links` (path → target), and tracks the paths of `missing` too, which are not on the disk.
+ *
+ * @param {AbortSignal} signal
+ * @param {Record<string, string>} files
+ * @param {{ links?: Record<string, string>, missing?: string[] }} [also]
+ */
+async function readRows(signal, files, { links = {}, missing = [] } = {}) {
+  await using dir = await new TemporaryFiles().directory('starts-');
+  const repo = join(dir.path, 'repo');
+  const gone = Object.fromEntries(missing.map((path) => [path, '']));
+  await repoWith(repo, { ...files, ...gone });
+  for (const [path, target] of Object.entries(links))
+    await symlink(target, join(repo, path));
+  for (const path of missing) {
+    await promisify(execFile)('git', ['-C', repo, 'add', '--', path], {
+      env: gitEnv(dir.path),
+    });
+    await rm(join(repo, path));
+  }
+  const { status, stderr, json } = await scan(signal, dir.path, repo, {
+    apis: APIS,
+  });
+  assert.equal(status, 0, stderr);
+  return [json, ...json.workspaces]
+    .flatMap(({ starts }) => starts)
+    .sort((a, b) => Number(a.file > b.file) - Number(a.file < b.file));
+}
+
+// The files of a repository whose root declares and has installed `tools`, which brings `bins`:
+// the inventory lists a program only when a dependency brings it.
+const withTools = (bins, files) => ({
+  ...files,
+  '.gitignore': 'node_modules\n',
+  'package.json': '{ "devDependencies": { "tools": "1.0.0" } }',
+  'node_modules/tools/package.json': JSON.stringify({
+    name: 'tools',
+    bin: Object.fromEntries(bins.map((bin) => [bin, `./${bin}.js`])),
+  }),
+});
+
+const start = {
+  cwd: null,
+  wrappers: [],
+  env: [],
+  envFiles: [],
+  arguments: [],
+  unknown: [],
+};
+const node = (fields) => ({ kind: 'node', ...start, flags: [], ...fields });
+const program = (fields) => ({
+  kind: 'program',
+  package: 'tools',
+  ...start,
+  ...fields,
+});
+const unread = (fields) => ({ kind: 'unread', ...fields });
+
+// The rows of the scripts of a package.json at the root, one script a line from line 3 on.
+const scripts = (all) => ({
+  'package.json': JSON.stringify({ scripts: all }, null, 2),
+});
+const script = (name, line, command) => ({
+  file: 'package.json',
+  form: 'package-script',
+  name,
+  line,
+  command,
+  cwd: '.',
+});
+const flag = (spelling, id, value, from = 'command') => ({
+  flag: spelling,
+  id,
+  ...(value !== undefined && { value }),
+  from,
+});
+const negated = (spelling, id) => ({ ...flag(spelling, id), negated: true });
+
+test('a shebang gives the file itself as the entry, or as the argument of another program', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    withTools(['tsx'], {
+      'bin/a.js': '#!/usr/bin/env node\nconsole.log(1);\n',
+      'bin/b.ts': '#!/usr/bin/env tsx\n',
+      'src/lib.rs': '#![allow(dead_code)]\n',
+      'src/plain.js': 'node();\n',
+    }),
+  );
+
+  const env = { name: 'env', words: [] };
+  assert.deepEqual(rows, [
+    node({
+      file: 'bin/a.js',
+      form: 'shebang',
+      line: 1,
+      command: '#!/usr/bin/env node',
+      wrappers: [env],
+      entry: 'bin/a.js',
+    }),
+    program({
+      file: 'bin/b.ts',
+      form: 'shebang',
+      line: 1,
+      command: '#!/usr/bin/env tsx',
+      wrappers: [env],
+      program: 'tsx',
+      arguments: ['bin/b.ts'],
+    }),
+  ]);
+});
+
+test('a flag with a value takes it from `=` or from the next word, so the entry is not its value', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    scripts({
+      equals: 'node --import=./a.mjs --watch x.js --port 1',
+      next: 'node -r ./a.cjs x.js',
+      none: 'node --import --watch x.js',
+    }),
+  );
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('equals', 3, 'node --import=./a.mjs --watch x.js --port 1'),
+      flags: [
+        flag('--import', 'cli:--import', './a.mjs'),
+        flag('--watch', 'cli:--watch'),
+      ],
+      entry: 'x.js',
+      arguments: ['--port', '1'],
+    }),
+    node({
+      ...script('next', 4, 'node -r ./a.cjs x.js'),
+      flags: [flag('-r', 'cli:--require', './a.cjs')],
+      entry: 'x.js',
+    }),
+    node({
+      ...script('none', 5, 'node --import --watch x.js'),
+      flags: [
+        flag('--import', 'cli:--import', null),
+        flag('--watch', 'cli:--watch'),
+      ],
+      entry: 'x.js',
+    }),
+  ]);
+});
+
+test('`--` ends the options, so a word after it is the entry even with a dash', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    scripts({ a: 'node --watch -- -x.js --test' }),
+  );
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, 'node --watch -- -x.js --test'),
+      flags: [flag('--watch', 'cli:--watch')],
+      entry: '-x.js',
+      arguments: ['--test'],
+    }),
+  ]);
+});
+
+test('a flag that Node does not have keeps its spelling, with a null id', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    scripts({ a: 'node --experimental-gone --odd=1 x.js' }),
+  );
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, 'node --experimental-gone --odd=1 x.js'),
+      flags: [flag('--experimental-gone', null), flag('--odd', null, '1')],
+      entry: 'x.js',
+    }),
+  ]);
+});
+
+// Breaks when the code, the test file or the script name of such a start is given as its entry.
+void test.each(
+  [
+    {
+      command: "node -e 'f()' a",
+      flags: [flag('-e', 'cli:--eval', 'f()')],
+      mode: 'eval',
+      arguments: ['a'],
+    },
+    {
+      command: 'node -p 1+1',
+      flags: [flag('-p', 'cli:--print', '1+1')],
+      mode: 'print',
+    },
+    {
+      command: 'node --test a.test.js',
+      flags: [flag('--test', 'cli:--test')],
+      mode: 'test',
+      arguments: ['a.test.js'],
+    },
+    {
+      command: 'node --run build',
+      flags: [flag('--run', 'cli:--run', 'build')],
+      mode: 'run',
+    },
+    {
+      command: 'node --version',
+      flags: [flag('--version', 'cli:--version')],
+      mode: 'info',
+    },
+    { command: 'node - a', mode: 'stdin', arguments: ['a'] },
+    { command: 'node < x.js', mode: 'stdin' },
+    { command: 'node', mode: 'repl' },
+  ],
+  ({ command, ...fields }) =>
+    test(`\`${command}\` has no entry file, and the mode ${fields.mode}`, async (t) => {
+      const rows = await readRows(t.signal, scripts({ a: command }));
+
+      assert.deepEqual(rows, [node({ ...script('a', 3, command), ...fields })]);
+    }),
+);
+
+// Breaks when a spelling that Node takes looks like a flag that Node does not have, when a negated
+// flag reads as the flag itself, or when the entry is taken for the value of a flag.
+void test.each(
+  [
+    {
+      command: 'node --stack_trace_limit=5 x.js',
+      flags: [flag('--stack_trace_limit', 'cli:--stack-trace-limit', '5')],
+    },
+    {
+      command: 'node --loader ./l.mjs x.js',
+      flags: [flag('--loader', 'cli:--experimental-loader', './l.mjs')],
+    },
+    {
+      command: 'node --no-watch x.js',
+      flags: [negated('--no-watch', 'cli:--watch')],
+    },
+    {
+      command: 'node --no_test x.js',
+      flags: [negated('--no_test', 'cli:--test')],
+    },
+    {
+      command: 'node --no-warnings x.js',
+      flags: [flag('--no-warnings', 'cli:--no-warnings')],
+    },
+    {
+      command: 'node --warnings x.js',
+      flags: [negated('--warnings', 'cli:--no-warnings')],
+    },
+    {
+      command: 'node --experimental-strip-types x.js',
+      flags: [negated('--experimental-strip-types', 'cli:--no-strip-types')],
+    },
+    {
+      command: 'node --no-experimental-strip-types x.js',
+      flags: [flag('--no-experimental-strip-types', 'cli:--no-strip-types')],
+    },
+    {
+      command: 'node --no-require x.js',
+      flags: [flag('--no-require', null)],
+    },
+    {
+      command: 'node --no-no-warnings x.js',
+      flags: [flag('--no-no-warnings', null)],
+    },
+    {
+      command: 'node --inspect x.js',
+      flags: [flag('--inspect', 'cli:--inspect')],
+    },
+    {
+      command: 'node --inspect=0 x.js',
+      flags: [flag('--inspect', 'cli:--inspect', '0')],
+    },
+    {
+      command: 'node --stack-trace-limit --watch x.js',
+      flags: [
+        flag('--stack-trace-limit', 'cli:--stack-trace-limit'),
+        flag('--watch', 'cli:--watch'),
+      ],
+    },
+  ],
+  ({ command, flags }) =>
+    test(`\`${command}\` is read by the rules of Node for its flags`, async (t) => {
+      const rows = await readRows(t.signal, scripts({ a: command }));
+
+      assert.deepEqual(rows, [
+        node({ ...script('a', 3, command), flags, entry: 'x.js' }),
+      ]);
+    }),
+);
+
+test('a word after a flag that may take a value is unknown, since it may be the entry or the value', async (t) => {
+  const command = 'node --stack-trace-limit 5 x.js';
+  const rows = await readRows(t.signal, scripts({ a: command }));
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, command),
+      flags: [flag('--stack-trace-limit', 'cli:--stack-trace-limit')],
+      entry: '5',
+      arguments: ['x.js'],
+      unknown: ['5'],
+    }),
+  ]);
+});
+
+test('a pipe into node makes it read its program from stdin, not start a REPL', async (t) => {
+  const rows = await readRows(t.signal, scripts({ a: 'cat x.js | node' }));
+
+  assert.deepEqual(rows, [node({ ...script('a', 3, 'node'), mode: 'stdin' })]);
+});
+
+test("NODE_OPTIONS is split by Node's rules, with its quotes, into flags of their own", async (t) => {
+  const command = `NODE_OPTIONS='--import "./a b.mjs" --watch' node x.js`;
+  const rows = await readRows(t.signal, scripts({ a: command }));
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, command),
+      flags: [
+        flag('--import', 'cli:--import', './a b.mjs', 'NODE_OPTIONS'),
+        flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS'),
+      ],
+      env: [
+        {
+          name: 'NODE_OPTIONS',
+          value: '--import "./a b.mjs" --watch',
+          from: 'command',
+          node: true,
+        },
+      ],
+      entry: 'x.js',
+    }),
+  ]);
+});
+
+test('a NODE_OPTIONS that Node refuses is an unread row beside the start, not lost', async (t) => {
+  const command = `NODE_OPTIONS='--import "a' node x.js`;
+  const rows = await readRows(t.signal, scripts({ a: command }));
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, command),
+      env: [
+        {
+          name: 'NODE_OPTIONS',
+          value: '--import "a',
+          from: 'command',
+          node: true,
+        },
+      ],
+      entry: 'x.js',
+    }),
+    unread({
+      file: 'package.json',
+      form: 'package-script',
+      name: 'a',
+      line: 3,
+      command,
+      reason: 'NODE_OPTIONS has a quote that does not end',
+    }),
+  ]);
+});
+
+test('each simple command of a script has a row, wrappers come off, and cross-env stays a program', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    withTools(['npm', 'cross-env', 'sh'], {
+      'packages/x/package.json': JSON.stringify(
+        {
+          scripts: {
+            a: 'npm run build && timeout 5 node "$ENTRY"',
+            b: 'cross-env A=1 node x',
+            c: "sh -c 'node y.js'",
+          },
+        },
+        null,
+        2,
+      ),
+    }),
+  );
+
+  const at = (name, line, command) => ({
+    ...script(name, line, command),
+    file: 'packages/x/package.json',
+    cwd: 'packages/x',
+  });
+  assert.deepEqual(rows, [
+    program({
+      ...at('a', 3, 'npm run build'),
+      program: 'npm',
+      arguments: ['run', 'build'],
+    }),
+    node({
+      ...at('a', 3, 'timeout 5 node "$ENTRY"'),
+      cwd: null,
+      wrappers: [{ name: 'timeout', words: ['5'] }],
+      entry: '$ENTRY',
+      unknown: ['$ENTRY'],
+    }),
+    program({
+      ...at('b', 4, 'cross-env A=1 node x'),
+      program: 'cross-env',
+      arguments: ['A=1', 'node', 'x'],
+    }),
+    program({
+      ...at('c', 5, "sh -c 'node y.js'"),
+      program: 'sh',
+      arguments: ['-c', 'node y.js'],
+    }),
+    node({ ...at('c', 5, 'node y.js'), entry: 'y.js' }),
+  ]);
+});
+
+test('a program or a script that the text does not give is an unread row, not a guess', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    scripts({ a: '"$TOOL" x', b: 'eval "$CODE"', c: 'if x; then' }),
+  );
+
+  const at = (name, line, command, reason) =>
+    unread({
+      file: 'package.json',
+      form: 'package-script',
+      name,
+      line,
+      command,
+      reason,
+    });
+  assert.deepEqual(rows, [
+    at(
+      'a',
+      3,
+      '"$TOOL" x',
+      'the program is a word whose value the text does not give',
+    ),
+    at(
+      'b',
+      4,
+      'eval "$CODE"',
+      'what eval runs is not in the text (unknown-text)',
+    ),
+    at(
+      'c',
+      5,
+      'if x; then',
+      'not in the language of the shell: `then` must be followed by a statement list (posix)',
+    ),
+  ]);
+});
+
+test('Nx targets give each command of each shape, with the env, env file and folder of the target', async (t) => {
+  const rows = await readRows(t.signal, {
+    'apps/x/project.json': `{
+  "targets": {
+    "short": { "command": "node a.js" },
+    "one": {
+      "options": {
+        "command": "node b.js {args.port}",
+        "cwd": "{projectRoot}/src",
+        "envFile": ".env.x",
+        "env": { "NODE_NO_WARNINGS": 1, "ROOT": "{projectRoot}" }
+      }
+    },
+    "many": {
+      "options": {
+        "commands": [
+          "node c.js",
+          { "command": "node d.js" }
+        ]
+      }
+    },
+    "none": { "executor": "@nx/js:tsc" }
+  }
+}
+`,
+    'nx.json': `{
+  "targetDefaults": {
+    "test": { "options": { "command": "node e.js", "cwd": "{projectRoot}" } },
+    "lint": [
+      { "filter": {}, "options": { "command": "node f.js" } }
+    ]
+  }
+}
+`,
+  });
+
+  const at = (name, line, command) => ({
+    file: 'apps/x/project.json',
+    form: 'nx-target',
+    name,
+    line,
+    command,
+    cwd: '.',
+  });
+  assert.deepEqual(rows, [
+    node({ ...at('short', 3, 'node a.js'), entry: 'a.js' }),
+    node({
+      ...at('one', 6, 'node b.js {args.port}'),
+      cwd: 'apps/x/src',
+      env: [
+        { name: 'NODE_NO_WARNINGS', value: '1', from: 'target', node: true },
+        { name: 'ROOT', value: null, from: 'target', node: false },
+      ],
+      envFiles: ['.env.x'],
+      entry: 'b.js',
+      arguments: ['{args.port}'],
+      unknown: ['{args.port}'],
+    }),
+    node({ ...at('many', 15, 'node c.js'), entry: 'c.js' }),
+    node({ ...at('many', 16, 'node d.js'), entry: 'd.js' }),
+    node({
+      ...at('test', 3, 'node e.js'),
+      file: 'nx.json',
+      cwd: null,
+      entry: 'e.js',
+    }),
+    node({ ...at('lint', 5, 'node f.js'), file: 'nx.json', entry: 'f.js' }),
+  ]);
+});
+
+test('the `args` of an Nx target end its command, or take the place of `{args}`, or stay out, as nx:run-commands does it', async (t) => {
+  const rows = await readRows(t.signal, {
+    'project.json': `{
+  "targets": {
+    "text": { "command": "node a.js", "options": { "args": "--port 1" } },
+    "list": {
+      "options": {
+        "commands": [
+          "node b.js",
+          { "command": "node c.js", "forwardAllArgs": false },
+          "node {args} d.js",
+          "node e.js {args.port}"
+        ],
+        "args": ["--watch", "--port=1"]
+      }
+    },
+    "plugin": { "options": { "args": ["--env-file=.env"] } },
+    "other": { "executor": "@nx/js:node", "options": { "args": ["x"] } },
+    "bad": { "command": "node f.js", "options": { "args": 1 } }
+  }
+}
+`,
+  });
+
+  const at = (name, line, command) => ({
+    file: 'project.json',
+    form: 'nx-target',
+    name,
+    line,
+    command,
+  });
+  assert.deepEqual(rows, [
+    node({
+      ...at('text', 3, 'node a.js --port 1'),
+      cwd: '.',
+      entry: 'a.js',
+      arguments: ['--port', '1'],
+    }),
+    node({
+      ...at('list', 7, 'node b.js --watch --port=1'),
+      cwd: '.',
+      entry: 'b.js',
+      arguments: ['--watch', '--port=1'],
+    }),
+    node({ ...at('list', 8, 'node c.js'), cwd: '.', entry: 'c.js' }),
+    node({
+      ...at('list', 9, 'node --watch --port=1 d.js'),
+      cwd: '.',
+      flags: [flag('--watch', 'cli:--watch'), flag('--port', null, '1')],
+      entry: 'd.js',
+    }),
+    node({
+      ...at('list', 10, 'node e.js {args.port}'),
+      cwd: '.',
+      entry: 'e.js',
+      arguments: ['{args.port}'],
+      unknown: ['{args.port}'],
+    }),
+    unread({
+      ...at('plugin', 15, '["--env-file=.env"]'),
+      reason: 'the command that gets the `args` is not in this file',
+    }),
+    unread({
+      ...at('bad', 17, '1'),
+      reason: '`args` is not a string or a list of strings',
+    }),
+    node({ ...at('bad', 17, 'node f.js'), cwd: '.', entry: 'f.js' }),
+  ]);
+});
+
+test('a configuration of an Nx target is a start of its own over the options of the target, and one that changes no start is none', async (t) => {
+  const rows = await readRows(t.signal, {
+    'project.json': `{
+  "targets": {
+    "serve": {
+      "options": {
+        "command": "node a.js",
+        "cwd": "src",
+        "env": { "A": "1" }
+      },
+      "configurations": {
+        "args": { "args": "--port 1" },
+        "env": { "env": { "NODE_NO_WARNINGS": "1" } },
+        "command": { "command": "node --watch a.js" },
+        "same": { "parallel": false },
+        "bad": 1
+      }
+    },
+    "many": {
+      "configurations": { "ci": { "commands": ["node b.js"] } }
+    }
+  }
+}
+`,
+  });
+
+  const at = (name, line, command) => ({
+    file: 'project.json',
+    form: 'nx-target',
+    name,
+    line,
+    command,
+  });
+  const env = [{ name: 'A', value: '1', from: 'target', node: false }];
+  assert.deepEqual(rows, [
+    node({ ...at('serve', 5, 'node a.js'), cwd: 'src', env, entry: 'a.js' }),
+    node({
+      ...at('serve:args', 5, 'node a.js --port 1'),
+      cwd: 'src',
+      env,
+      entry: 'a.js',
+      arguments: ['--port', '1'],
+    }),
+    node({
+      ...at('serve:env', 5, 'node a.js'),
+      cwd: 'src',
+      env: [
+        { name: 'NODE_NO_WARNINGS', value: '1', from: 'target', node: true },
+      ],
+      entry: 'a.js',
+    }),
+    node({
+      ...at('serve:command', 12, 'node --watch a.js'),
+      cwd: 'src',
+      env,
+      flags: [flag('--watch', 'cli:--watch')],
+      entry: 'a.js',
+    }),
+    unread({
+      ...at('serve:bad', 14, '1'),
+      reason: 'the configuration is not an object',
+    }),
+    node({ ...at('many:ci', 18, 'node b.js'), cwd: '.', entry: 'b.js' }),
+  ]);
+});
+
+test('the Nx targets of a package.json are read from the root of the workspace', async (t) => {
+  const rows = await readRows(t.signal, {
+    'libs/y/package.json': `{
+  "nx": {
+    "targets": {
+      "gen": { "command": "node gen.js" }
+    }
+  }
+}
+`,
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      file: 'libs/y/package.json',
+      form: 'package-nx-target',
+      name: 'gen',
+      line: 4,
+      command: 'node gen.js',
+      cwd: '.',
+      entry: 'gen.js',
+    }),
+  ]);
+});
+
+test('a workflow step has the line of its command, the nearest env, and each expression as an unknown word', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.github/workflows/ci.yml': `env:
+  LEVEL: workflow
+  ONLY: w
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      LEVEL: job
+      SECRET: \${{ secrets.X }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        working-directory: apps/x
+        env:
+          LEVEL: step
+        run: |
+          # first
+          node --import=\${{ inputs.a }} "é_\${{ matrix.f }}.js"
+      - run: node b.js
+        shell: bash -e {0}
+`,
+  });
+
+  const env = (level, from) => [
+    { name: 'LEVEL', value: level, from, node: false },
+    { name: 'ONLY', value: 'w', from: 'workflow', node: false },
+    { name: 'SECRET', value: null, from: 'job', node: false },
+  ];
+  const at = { file: '.github/workflows/ci.yml', form: 'workflow-step' };
+  assert.deepEqual(rows, [
+    node({
+      ...at,
+      name: 'Build',
+      line: 18,
+      command: 'node --import=${{ inputs.a }} "é_${{ matrix.f }}.js"',
+      cwd: 'apps/x',
+      flags: [flag('--import', 'cli:--import', '${{ inputs.a }}')],
+      env: env('step', 'step'),
+      entry: 'é_${{ matrix.f }}.js',
+      unknown: ['--import=${{ inputs.a }}', 'é_${{ matrix.f }}.js'],
+    }),
+    node({
+      ...at,
+      name: 'build[2]',
+      line: 19,
+      command: 'node b.js',
+      cwd: '.',
+      env: env('job', 'job'),
+      entry: 'b.js',
+    }),
+  ]);
+});
+
+test('a step in a shell other than bash or sh is unread and names the shell, also when the runner chooses it', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.github/workflows/win.yml': `jobs:
+  a:
+    runs-on: windows-latest
+    steps:
+      - run: node a.js
+      - run: node b.js
+        shell: bash
+`,
+    'action.yml': `runs:
+  using: composite
+  steps:
+    - run: node c.js
+      shell: pwsh
+`,
+  });
+
+  assert.deepEqual(rows, [
+    unread({
+      file: '.github/workflows/win.yml',
+      form: 'workflow-step',
+      name: 'a[0]',
+      line: 5,
+      command: 'node a.js',
+      reason: 'the shell is pwsh, not bash or sh',
+    }),
+    node({
+      file: '.github/workflows/win.yml',
+      form: 'workflow-step',
+      name: 'a[1]',
+      line: 6,
+      command: 'node b.js',
+      cwd: '.',
+      entry: 'b.js',
+    }),
+    unread({
+      file: 'action.yml',
+      form: 'workflow-step',
+      name: 'runs[0]',
+      line: 4,
+      command: 'node c.js',
+      reason: 'the shell is pwsh, not bash or sh',
+    }),
+  ]);
+});
+
+test('a shell script has a row per command on its own line, and a shebang decides which files are scripts', async (t) => {
+  const rows = await readRows(t.signal, {
+    'a.sh': 'set -e\n\nnode a.js\n',
+    hook: '#!/bin/sh\nfor f in 1 2; do\n  node same.js\ndone\n',
+  });
+
+  const at = { file: 'a.sh', form: 'shell-script', name: 'a.sh' };
+  assert.deepEqual(rows, [
+    node({ ...at, line: 3, command: 'node a.js', entry: 'a.js' }),
+    node({
+      ...at,
+      file: 'hook',
+      name: 'hook',
+      line: 3,
+      command: 'node same.js',
+      entry: 'same.js',
+    }),
+  ]);
+});
+
+test('each Dockerfile stage joins its ENTRYPOINT and CMD, and keeps the env of the lines above in that stage only', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: `FROM node:26 AS build
+ENV NODE_OPTIONS=--watch MODE="$X"
+RUN npm ci && \\
+  # why
+  node build.js
+
+RUN ["node", "$literal"]
+FROM node:26
+ENTRYPOINT ["node", "--import", "./a.mjs"]
+CMD ["x.js"]
+FROM node:26 AS shell
+CMD node y.js
+`,
+  });
+
+  const env = [
+    { name: 'NODE_OPTIONS', value: '--watch', from: 'dockerfile', node: true },
+    { name: 'MODE', value: null, from: 'dockerfile', node: false },
+  ];
+  const inherited = flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS');
+  const run = { file: 'Dockerfile', form: 'dockerfile-run', name: 'build' };
+  assert.deepEqual(rows, [
+    node({
+      ...run,
+      line: 5,
+      command: 'node build.js',
+      env,
+      flags: [inherited],
+      entry: 'build.js',
+    }),
+    node({
+      ...run,
+      line: 7,
+      command: 'RUN ["node", "$literal"]',
+      env,
+      flags: [inherited],
+      entry: '$literal',
+    }),
+    node({
+      file: 'Dockerfile',
+      form: 'dockerfile',
+      name: '1',
+      line: 9,
+      command: 'ENTRYPOINT ["node", "--import", "./a.mjs"]\nCMD ["x.js"]',
+      flags: [flag('--import', 'cli:--import', './a.mjs')],
+      entry: 'x.js',
+    }),
+    node({
+      file: 'Dockerfile',
+      form: 'dockerfile',
+      name: 'shell',
+      line: 12,
+      command: 'node y.js',
+      entry: 'y.js',
+    }),
+  ]);
+});
+
+test('a RUN here-document is the script itself, not a command with no program', async (t) => {
+  const rows = await readRows(t.signal, {
+    'api.Dockerfile': 'FROM node:26\nRUN <<EOF\nnode a.js\nEOF\n',
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      file: 'api.Dockerfile',
+      form: 'dockerfile-run',
+      name: '0',
+      line: 3,
+      command: 'node a.js',
+      entry: 'a.js',
+    }),
+  ]);
+});
+
+test('the last HEALTHCHECK of a stage is a start in both forms, NONE takes it back, and one with no CMD is unread', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: `FROM node:26 AS exec
+HEALTHCHECK CMD node old.js
+HEALTHCHECK --interval=5s CMD ["node", "h.js"]
+ENV NODE_NO_WARNINGS=1
+FROM node:26 AS shell
+HEALTHCHECK --interval=5s \\
+  # why
+  CMD node a.js \\
+  || node b.js
+FROM node:26 AS none
+HEALTHCHECK CMD node c.js
+HEALTHCHECK NONE
+FROM node:26 AS bad
+HEALTHCHECK node d.js
+`,
+  });
+
+  const at = (name, line, command) => ({
+    file: 'Dockerfile',
+    form: 'dockerfile-healthcheck',
+    name,
+    line,
+    command,
+  });
+  assert.deepEqual(rows, [
+    node({
+      ...at('exec', 3, 'CMD ["node", "h.js"]'),
+      env: [
+        {
+          name: 'NODE_NO_WARNINGS',
+          value: '1',
+          from: 'dockerfile',
+          node: true,
+        },
+      ],
+      entry: 'h.js',
+    }),
+    node({ ...at('shell', 8, 'node a.js'), entry: 'a.js' }),
+    node({ ...at('shell', 9, 'node b.js'), entry: 'b.js' }),
+    unread({
+      ...at('bad', 14, 'HEALTHCHECK node d.js'),
+      reason: 'the HEALTHCHECK has no CMD',
+    }),
+  ]);
+});
+
+test('a HEALTHCHECK in a Dockerfile with another escape character is read over its lines', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: '# escape=`\nFROM node:26\nHEALTHCHECK CMD node `\n  a.js\n',
+  });
+
+  assert.deepEqual(
+    rows.map(({ line, entry }) => ({ line, entry })),
+    [{ line: 3, entry: 'a.js' }],
+  );
+});
+
+test('an instruction behind ONBUILD is a start of its own, with the env and the ENTRYPOINT that its stage ends with', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: `FROM node:26
+ONBUILD ENV NODE_NO_WARNINGS=1
+ONBUILD RUN node build.js
+ONBUILD CMD ["child.js"]
+ENTRYPOINT ["node", "--watch"]
+CMD ["own.js"]
+ONBUILD HEALTHCHECK CMD node h.js
+`,
+  });
+
+  const at = { file: 'Dockerfile', name: '0' };
+  const env = [
+    { name: 'NODE_NO_WARNINGS', value: '1', from: 'dockerfile', node: true },
+  ];
+  const flags = [flag('--watch', 'cli:--watch')];
+  assert.deepEqual(rows, [
+    node({
+      ...at,
+      form: 'dockerfile-run',
+      line: 3,
+      command: 'node build.js',
+      env,
+      entry: 'build.js',
+    }),
+    node({
+      ...at,
+      form: 'dockerfile',
+      line: 5,
+      command: 'ENTRYPOINT ["node", "--watch"]\nCMD ["own.js"]',
+      flags,
+      entry: 'own.js',
+    }),
+    node({
+      ...at,
+      form: 'dockerfile',
+      line: 5,
+      command: 'ENTRYPOINT ["node", "--watch"]\nCMD ["child.js"]',
+      env,
+      flags,
+      entry: 'child.js',
+    }),
+    node({
+      ...at,
+      form: 'dockerfile-healthcheck',
+      line: 7,
+      command: 'node h.js',
+      env,
+      entry: 'h.js',
+    }),
+  ]);
+});
+
+test('a compose command is words and not a shell line, in both forms, with the environment of its service', async (t) => {
+  const rows = await readRows(t.signal, {
+    'compose.dev.yml': `services:
+  api:
+    entrypoint: node --watch
+    command: ["x.js", "$$HOME", "\${PORT}"]
+    environment:
+      NODE_NO_WARNINGS: 1
+      TOKEN:
+    env_file:
+      - .env
+      - path: .env.local
+  web:
+    command: node 'a b.js'
+    environment:
+      - MODE=dev
+      - TOKEN
+    env_file: web.env
+  bad:
+    command: node a.js && node b.js
+  image:
+    image: redis
+`,
+  });
+
+  const at = { file: 'compose.dev.yml', form: 'compose' };
+  assert.deepEqual(rows, [
+    node({
+      ...at,
+      name: 'api',
+      line: 3,
+      command: 'node --watch\n["x.js", "$$HOME", "${PORT}"]',
+      flags: [flag('--watch', 'cli:--watch')],
+      env: [
+        { name: 'NODE_NO_WARNINGS', value: '1', from: 'service', node: true },
+        { name: 'TOKEN', value: null, from: 'service', node: false },
+      ],
+      envFiles: ['.env', '.env.local'],
+      entry: 'x.js',
+      arguments: ['$HOME', '${PORT}'],
+      unknown: ['${PORT}'],
+    }),
+    node({
+      ...at,
+      name: 'web',
+      line: 12,
+      command: "node 'a b.js'",
+      env: [
+        { name: 'MODE', value: 'dev', from: 'service', node: false },
+        { name: 'TOKEN', value: null, from: 'service', node: false },
+      ],
+      envFiles: ['web.env'],
+      entry: 'a b.js',
+    }),
+    unread({
+      ...at,
+      name: 'bad',
+      line: 18,
+      command: 'node a.js && node b.js',
+      reason: '`command` is more than words, and Compose runs no shell',
+    }),
+  ]);
+});
+
+test('a compose command that a merge key brings in is at the place of its own text, not of the service', async (t) => {
+  const rows = await readRows(t.signal, {
+    'compose.yml': `x-node: &node
+  command: ["sh", "-c", "exec node $$ENTRY"]
+services:
+  api:
+    <<: *node
+`,
+  });
+
+  const at = { file: 'compose.yml', form: 'compose', name: 'api', line: 2 };
+  assert.deepEqual(rows, [
+    node({
+      ...at,
+      command: 'exec node $ENTRY',
+      wrappers: [{ name: 'exec', words: [] }],
+      entry: '$ENTRY',
+      unknown: ['$ENTRY'],
+    }),
+  ]);
+});
+
+test('a file that does not parse, or is not there, is an unread row and stops no other file', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    {
+      'a/project.json': '{ "targets": ',
+      'b.compose.yml': 'services:\n  a: [\n',
+      'c/package.json': '{ "scripts": { "a": "node x.js", "b": 1 } }',
+      'd/package.json': '{ "scripts": [] }',
+    },
+    { missing: ['gone.sh'] },
+  );
+
+  assert.deepEqual(rows, [
+    unread({
+      file: 'a/project.json',
+      form: 'nx-target',
+      line: 1,
+      reason: 'not JSON: Unexpected end of JSON input',
+    }),
+    unread({
+      file: 'b.compose.yml',
+      form: 'compose',
+      line: 3,
+      reason:
+        'not YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 3, column 1:',
+    }),
+    node({
+      ...script('a', 1, 'node x.js'),
+      file: 'c/package.json',
+      cwd: 'c',
+      entry: 'x.js',
+    }),
+    unread({
+      file: 'c/package.json',
+      form: 'package-script',
+      name: 'b',
+      line: 1,
+      command: '1',
+      reason: 'the script is not a string',
+    }),
+    unread({
+      file: 'd/package.json',
+      form: 'package-script',
+      line: 1,
+      command: '[]',
+      reason: '`scripts` is not an object',
+    }),
+    unread({
+      file: 'gone.sh',
+      form: 'shell-script',
+      line: 1,
+      reason: 'the file cannot be read: ENOENT',
+    }),
+  ]);
+});
+
+test('a tracked symbolic link is not followed, so no text outside the repository is read', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    { 'a.sh': 'node a.js\n' },
+    { links: { 'link.sh': 'a.sh' } },
+  );
+
+  assert.deepEqual(
+    rows.map(({ file }) => file),
+    ['a.sh'],
+  );
+});
+
+// Breaks when a flag of a shape that the reader does not know gives rows with a wrong entry.
+void test.each(
+  [
+    {
+      entry: { kind: 'flag', value: 'maybe' },
+      says: 'has the value "maybe", not true, "optional" or "unknown"',
+    },
+    {
+      entry: { kind: 'flag', aliases: '-x' },
+      says: 'has aliases that are not a list of strings',
+    },
+    {
+      entry: { kind: 'method' },
+      says: 'has the kind "method", not flag or env',
+    },
+    { entry: null, says: 'is not an object' },
+  ],
+  ({ entry, says }) =>
+    test(`a surface whose flag ${says} stops the run and names the flag`, async (t) => {
+      await using dir = await new TemporaryFiles().directory('starts-');
+      const repo = join(dir.path, 'repo');
+      await repoWith(repo, scripts({ a: 'node x.js' }));
+
+      const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+        apis: { 'cli:--odd': entry },
+      });
+
+      assert.deepEqual(
+        { status, stderr, json },
+        {
+          status: 2,
+          stderr: `inventory: the surface entry cli:--odd ${says}\n`,
+          json: null,
+        },
+      );
+    }),
+);

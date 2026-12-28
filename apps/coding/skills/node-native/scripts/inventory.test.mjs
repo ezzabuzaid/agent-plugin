@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { readFile, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
 
+import {
+  findWorkspace,
+  gitEnv,
+  listen,
+  repoWith,
+  runInventory,
+  scan as runScan,
+  script,
+  write,
+} from './testing/inventory.mjs';
 import { RELEASE, nodeMirror } from './testing/node-mirror.mjs';
-
-const script = fileURLToPath(new URL('./src/inventory.mjs', import.meta.url));
 
 // Captured from https://unpkg.com/module-replacements@3.4.0/manifests/ and
 // trimmed to the entries these tests read (`engines` and `webFeatureId` left
@@ -214,90 +219,9 @@ const E18E = {
   },
 };
 
-// git with none of the developer's config.
-const gitEnv = (home) => ({
-  PATH: process.env.PATH,
-  HOME: home,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-});
-
-async function write(path, content) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, content);
-}
-
-async function repoWith(dir, files) {
-  for (const [path, content] of Object.entries(files))
-    await write(join(dir, path), content);
-  await promisify(execFile)('git', ['init', '-q', dir], { env: gitEnv(dir) });
-}
-
-async function inventory(signal, repo, args, home) {
-  const child = spawn(process.execPath, [script, repo, ...args], {
-    env: gitEnv(home),
-    signal,
-    killSignal: 'SIGKILL',
-  });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (chunk) => (stdout += chunk));
-  child.stderr.on('data', (chunk) => (stderr += chunk));
-  const [status] = await once(child, 'close');
-  return { status, stderr, json: stdout ? JSON.parse(stdout) : null };
-}
-
-async function listen(handler) {
-  const server = createServer(handler);
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return server;
-}
-
-// A run as a user makes it: a surface snapshot (on this Node unless a test
-// says otherwise), a catalog directory, and e18e manifests served over HTTP.
-async function scan(
-  signal,
-  dir,
-  repo,
-  { node = process.version, apis = {}, entries = {}, manifests = E18E } = {},
-) {
-  await write(join(dir, 'surface.json'), JSON.stringify({ node, apis }));
-  await mkdir(join(dir, 'catalog'), { recursive: true });
-  for (const [id, source] of Object.entries(entries))
-    await write(join(dir, 'catalog', `${id}.mjs`), source);
-  const server = await listen((request, response) => {
-    const body =
-      manifests[request.url.match(/^\/manifests\/([\w-]+)\.json$/)?.[1]];
-    if (!body) return response.writeHead(404).end();
-    response
-      .writeHead(200, { 'content-type': 'application/json' })
-      .end(JSON.stringify(body));
-  });
-  try {
-    const e18e = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/manifests`;
-    const args = [
-      '--surface',
-      join(dir, 'surface.json'),
-      '--catalog',
-      join(dir, 'catalog'),
-      '--e18e',
-      e18e,
-    ];
-    return await inventory(signal, repo, args, dir);
-  } finally {
-    server.close();
-  }
-}
-
-function workspace(json, path) {
-  const found = json.workspaces.find((item) => item.path === path);
-  assert.ok(
-    found,
-    `no workspace ${path} in ${json.workspaces.map((item) => item.path).join(', ')}`,
-  );
-  return found;
-}
+// A run whose e18e is the manifests above, unless a test gives others.
+const scan = (signal, dir, repo, options = {}) =>
+  runScan(signal, dir, repo, { manifests: E18E, ...options });
 
 test('a target that is not a git work tree is refused instead of reporting nothing to replace', async (t) => {
   await using dir = await new TemporaryFiles().directory('inventory-');
@@ -329,7 +253,7 @@ test('a run on a Node other than the surface snapshot’s runs again on the snap
   await write(surface, JSON.stringify({ node: RELEASE, apis: {} }));
   const args = ['--surface', surface, '--node-mirror', mirror.url];
 
-  const { status, stderr, json } = await inventory(
+  const { status, stderr, json } = await runInventory(
     t.signal,
     repo,
     args,
@@ -366,13 +290,13 @@ test('e18e manifests that cannot be fetched stop the run and name the URL, wheth
   try {
     const base = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (erring.address()).port}/manifests`;
 
-    const errs = await inventory(
+    const errs = await runInventory(
       t.signal,
       join(dir.path, 'repo'),
       args(base),
       dir.path,
     );
-    const silent = await inventory(
+    const silent = await runInventory(
       t.signal,
       join(dir.path, 'repo'),
       args(`http://127.0.0.1:${closedPort}/manifests`),
@@ -431,8 +355,8 @@ test('a nested workspace dependency is listed with every import site and the nam
   );
 
   assert.equal(status, 0);
-  assert.deepEqual(workspace(json, '.').dependencies, []);
-  const [chalk] = workspace(json, 'packages/x').dependencies;
+  assert.deepEqual(findWorkspace(json, '.').dependencies, []);
+  const [chalk] = findWorkspace(json, 'packages/x').dependencies;
   assert.deepEqual(
     { package: chalk.package, entries: chalk.entries, e18e: chalk.e18e },
     { package: 'chalk', entries: ['style-text'], e18e: ['util.styleText'] },
@@ -532,7 +456,9 @@ test('only dependencies a workspace declares are listed, devDependencies include
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies.map((dependency) => dependency.package),
+    findWorkspace(json, '.').dependencies.map(
+      (dependency) => dependency.package,
+    ),
     ['chalk'],
   );
 });
@@ -577,7 +503,7 @@ test('a site splits the names it uses into those the catalog maps and those that
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies.map(
+    findWorkspace(json, '.').dependencies.map(
       ({ package: name, entries, sites }) => ({
         name,
         entries,
@@ -653,7 +579,7 @@ test('a name counts as mapped only through a mapping row, carries the gaps prove
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies.map(({ package: name, sites }) => ({
+    findWorkspace(json, '.').dependencies.map(({ package: name, sites }) => ({
       name,
       sites: sites.map(({ specifier, mapped, unmapped, gaps }) => ({
         specifier,
@@ -726,7 +652,7 @@ test('every name in a member chain counts as used, so a gap or an unmapped name 
   );
 
   assert.equal(status, 0);
-  const [site] = workspace(json, '.').dependencies[0].sites;
+  const [site] = findWorkspace(json, '.').dependencies[0].sites;
   assert.deepEqual(
     {
       members: site.members,
@@ -779,7 +705,7 @@ test('a name whose rows say Node does better counts as mapped, and its site list
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies.map(({ package: name, sites }) => ({
+    findWorkspace(json, '.').dependencies.map(({ package: name, sites }) => ({
       name,
       sites: sites.map(({ mapped, unmapped, gaps, improvements }) => ({
         mapped,
@@ -854,7 +780,7 @@ test('a workspace whose package.json is deleted from the working tree but still 
     ['.'],
   );
   assert.deepEqual(
-    workspace(json, '.').dependencies[0].sites.map((site) => site.file),
+    findWorkspace(json, '.').dependencies[0].sites.map((site) => site.file),
     ['tools/gone/index.ts'],
   );
 });
@@ -890,8 +816,8 @@ test('a deleted but tracked tsconfig is skipped while the workspace keeps the si
   assert.equal(status, 0, stderr);
   assert.deepEqual(
     {
-      runtime: workspace(json, 'packages/y').runtime,
-      signals: workspace(json, 'packages/y').signals,
+      runtime: findWorkspace(json, 'packages/y').runtime,
+      signals: findWorkspace(json, 'packages/y').signals,
     },
     { runtime: 'browser', signals: ['tsconfig.app.json lib has DOM'] },
   );
@@ -937,7 +863,7 @@ test('files git ignores are not scanned, and a new file git would track is', asy
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies[0].sites.map((site) => site.file),
+    findWorkspace(json, '.').dependencies[0].sites.map((site) => site.file),
     ['src/new.ts'],
   );
 });
@@ -988,7 +914,7 @@ test('calls to APIs Node deprecated or made legacy are found through the file’
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.')
+    findWorkspace(json, '.')
       .deprecated.map(({ file, line, api }) => `${file}:${line} ${api}`)
       .sort(),
     [
@@ -1001,8 +927,9 @@ test('calls to APIs Node deprecated or made legacy are found through the file’
     ],
   );
   assert.deepEqual(
-    workspace(json, '.').deprecated.find((hit) => hit.file === 'src/named.ts')
-      .guidance,
+    findWorkspace(json, '.').deprecated.find(
+      (hit) => hit.file === 'src/named.ts',
+    ).guidance,
     urlGuidance,
   );
 });
@@ -1029,7 +956,7 @@ test('a catalog idiom’s seed lists where to look, by file and line', async (t)
   );
 
   assert.equal(status, 0);
-  assert.deepEqual(workspace(json, '.').seeds, [
+  assert.deepEqual(findWorkspace(json, '.').seeds, [
     {
       file: 'src/deferred.ts',
       line: 3,
@@ -1097,7 +1024,7 @@ test('an e18e replacement counts only when Node ships it', async (t) => {
 
   assert.equal(status, 0);
   assert.deepEqual(
-    workspace(json, '.').dependencies.map(
+    findWorkspace(json, '.').dependencies.map(
       ({ package: name, e18e, removal }) => ({
         name,
         e18e,
@@ -1214,9 +1141,307 @@ test('a scan writes nothing into the repository, lists files in path order, and 
 
   assert.equal(first.status, 0);
   assert.deepEqual(
-    workspace(first.json, '.').dependencies[0].sites.map((site) => site.file),
+    findWorkspace(first.json, '.').dependencies[0].sites.map(
+      (site) => site.file,
+    ),
     ['src/a.ts', 'src/b.ts'],
   );
   assert.deepEqual(second.json.workspaces, first.json.workspaces);
   assert.deepEqual(await contents(repo), before);
 });
+
+const NODE_FLAGS = {
+  'cli:--require': { kind: 'flag', value: true, aliases: ['-r'] },
+  'cli:--import': { kind: 'flag', value: true },
+  'cli:--experimental-loader': {
+    kind: 'flag',
+    value: true,
+    aliases: ['--loader'],
+  },
+  'cli:NODE_OPTIONS': { kind: 'env' },
+};
+
+// Breaks when a start is lost because no workspace holds its file, when it goes to the outer of two
+// workspaces, or when a program that no dependency brings is listed.
+test('each start is in the deepest workspace that holds its file, and a program is there only when a dependency brings it', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    '.gitignore': 'node_modules\n',
+    'run.sh': 'node top.js\nrimraf dist\n',
+    'apps/x/package.json': JSON.stringify({
+      scripts: { a: 'node a.js && rimraf dist && make', b: '"$TOOL" x' },
+      devDependencies: { rimraf: '6.0.0' },
+    }),
+    'apps/x/node_modules/rimraf/package.json':
+      '{ "name": "rimraf", "bin": "./bin.js" }',
+    'apps/x/lib/package.json': '{ "scripts": { "c": "node c.js" } }',
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo);
+
+  assert.equal(status, 0, stderr);
+  const summary = ({ starts }) =>
+    starts.map((row) => [
+      row.kind,
+      row.command,
+      row.package ?? row.entry ?? row.reason,
+    ]);
+  assert.deepEqual(summary(json), [['node', 'node top.js', 'top.js']]);
+  assert.deepEqual(summary(findWorkspace(json, 'apps/x')), [
+    ['node', 'node a.js', 'a.js'],
+    ['program', 'rimraf dist', 'rimraf'],
+    [
+      'unread',
+      '"$TOOL" x',
+      'the program is a word whose value the text does not give',
+    ],
+  ]);
+  assert.deepEqual(summary(findWorkspace(json, 'apps/x/lib')), [
+    ['node', 'node c.js', 'c.js'],
+  ]);
+});
+
+// Breaks when a bin is taken from the name of the package, from another workspace's version, or
+// from a package that is not installed.
+test('the bins of a dependency come from the package that its workspace resolves, and one that is not installed is named once', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  const uses = (dependencies) =>
+    JSON.stringify({
+      scripts: {
+        a: 'old x',
+        b: 'new x',
+        c: './node_modules/.bin/tool x',
+        d: 'gone x',
+        e: 'plain x',
+      },
+      dependencies,
+    });
+  await repoWith(repo, {
+    '.gitignore': 'node_modules\n',
+    'package.json': JSON.stringify({
+      devDependencies: { '@scope/tool': '1.0.0', gone: '1.0.0' },
+    }),
+    'a/package.json': uses({ multi: '1.0.0', gone: '1.0.0', plain: '1.0.0' }),
+    'b/package.json': uses({ multi: '2.0.0' }),
+    'node_modules/@scope/tool/package.json':
+      '{ "name": "@scope/tool", "bin": "./t.js", "exports": {} }',
+    'node_modules/plain/package.json': '{ "name": "plain" }',
+    'node_modules/multi/package.json':
+      '{ "name": "multi", "bin": { "old": "./o.js" } }',
+    'b/node_modules/multi/package.json':
+      '{ "name": "multi", "bin": { "new": "./n.js" } }',
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo);
+
+  assert.equal(status, 0, stderr);
+  const programs = (path) =>
+    findWorkspace(json, path).starts.map((row) => [row.program, row.package]);
+  assert.deepEqual(programs('a'), [
+    ['old', 'multi'],
+    ['./node_modules/.bin/tool', '@scope/tool'],
+  ]);
+  assert.deepEqual(programs('b'), [
+    ['new', 'multi'],
+    ['./node_modules/.bin/tool', '@scope/tool'],
+  ]);
+  assert.deepEqual(json.notInstalled, ['gone']);
+});
+
+// Breaks when an installed manifest that has no meaning is read as one that brings no program.
+void test.each(
+  [
+    { shape: 'a number', manifest: { name: 'odd', bin: 1 } },
+    { shape: 'a list', manifest: { name: 'odd', bin: ['./a.js'] } },
+    {
+      shape: 'a map to something else than paths',
+      manifest: { name: 'odd', bin: { odd: null } },
+    },
+    { shape: 'a path with no name', manifest: { bin: './a.js' } },
+  ],
+  ({ shape, manifest }) =>
+    test(`a \`bin\` that is ${shape} stops the run and names the file`, async (t) => {
+      await using dir = await new TemporaryFiles().directory('inventory-');
+      const repo = join(dir.path, 'repo');
+      await repoWith(repo, {
+        '.gitignore': 'node_modules\n',
+        'package.json': '{ "dependencies": { "odd": "1.0.0" } }',
+        'node_modules/odd/package.json': JSON.stringify(manifest),
+      });
+
+      const { status, stderr, json } = await scan(t.signal, dir.path, repo);
+
+      assert.deepEqual(
+        { status, stderr, json },
+        {
+          status: 2,
+          stderr: `inventory: ${join(repo, 'node_modules/odd/package.json')}: \`bin\` is not a path, with a \`name\` beside it, or a map of names to paths\n`,
+          json: null,
+        },
+      );
+    }),
+);
+
+// Breaks when a dependency that only a command uses looks unused, when a path, a URL or a built-in
+// is taken for a package, or when a start changes which dependencies are listed.
+test('a covered dependency has the starts that run its program or load its module as sites, in the workspace that declares it', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    '.gitignore': 'node_modules\n',
+    'package.json': `{
+  "scripts": {
+    "clean": "rimraf dist",
+    "start": "node -r dotenv/config --import=./dotenv.mjs --import node:dotenv a.js",
+    "other": "uncovered"
+  },
+  "devDependencies": { "dotenv": "1.0.0", "rimraf": "1.0.0", "uncovered": "1.0.0" }
+}
+`,
+    'a.js': "import 'dotenv/config';\n",
+    'lib/package.json': `{
+  "scripts": {
+    "clean": "rimraf out",
+    "start": "NODE_OPTIONS='--loader dotenv' node b.js"
+  }
+}
+`,
+    'node_modules/rimraf/package.json':
+      '{ "name": "rimraf", "bin": "./bin.js" }',
+    'node_modules/dotenv/package.json': '{ "name": "dotenv" }',
+    'node_modules/uncovered/package.json':
+      '{ "name": "uncovered", "bin": "./bin.js" }',
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+    apis: NODE_FLAGS,
+  });
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    findWorkspace(json, '.').dependencies.map(({ package: name, sites }) => ({
+      name,
+      sites,
+    })),
+    [
+      {
+        name: 'dotenv',
+        sites: [
+          {
+            file: 'a.js',
+            line: 1,
+            specifier: 'dotenv/config',
+            typeOnly: false,
+            imports: [],
+            members: [],
+          },
+          {
+            file: 'lib/package.json',
+            line: 4,
+            start: true,
+            specifier: 'dotenv',
+            flag: '--loader',
+          },
+          {
+            file: 'package.json',
+            line: 4,
+            start: true,
+            specifier: 'dotenv/config',
+            flag: '-r',
+          },
+        ],
+      },
+      {
+        name: 'rimraf',
+        sites: [
+          {
+            file: 'lib/package.json',
+            line: 3,
+            start: true,
+            command: 'rimraf out',
+            program: 'rimraf',
+          },
+          {
+            file: 'package.json',
+            line: 3,
+            start: true,
+            command: 'rimraf dist',
+            program: 'rimraf',
+          },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(findWorkspace(json, 'lib').dependencies, []);
+});
+
+// Breaks when an import that does reach the package counts as one that loads the built-in, or when
+// a package that Node ships only as `node:<name>` counts as shadowed.
+test('a declared dependency named like a built-in module is shadowed, with the imports that load the built-in apart from those that reach the package', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    'package.json':
+      '{ "dependencies": { "buffer": "6.0.3", "util": "0.12.5", "sqlite": "5.1.1", "chalk": "5.6.0" } }',
+    'a.ts': `import { Buffer } from 'buffer';
+import type { X } from 'buffer';
+import { Buffer as Own } from 'buffer/';
+import { Buffer as Core } from 'node:buffer';
+import { open } from 'sqlite';
+`,
+    'b.cjs': "const types = require('util/types');\nrequire('util/util.js');\n",
+  });
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo);
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(findWorkspace(json, '.').shadowed, [
+    {
+      package: 'buffer',
+      sites: [
+        { file: 'a.ts', line: 1, specifier: 'buffer', typeOnly: false },
+        { file: 'a.ts', line: 2, specifier: 'buffer', typeOnly: true },
+      ],
+      pathSites: [
+        { file: 'a.ts', line: 3, specifier: 'buffer/', typeOnly: false },
+      ],
+    },
+    {
+      package: 'util',
+      sites: [
+        { file: 'b.cjs', line: 1, specifier: 'util/types', typeOnly: false },
+      ],
+      pathSites: [
+        { file: 'b.cjs', line: 2, specifier: 'util/util.js', typeOnly: false },
+      ],
+    },
+  ]);
+});
+
+// Breaks when a manifest of the repository that has no meaning is read as one with no dependency.
+void test.each(
+  [
+    { text: '[]', says: 'is not an object' },
+    {
+      text: '{ "dependencies": "chalk" }',
+      says: '`dependencies` is not an object',
+    },
+  ],
+  ({ text, says }) =>
+    test(`a package.json with the text ${text} stops the run and names the file`, async (t) => {
+      await using dir = await new TemporaryFiles().directory('inventory-');
+      const repo = join(dir.path, 'repo');
+      await repoWith(repo, { 'package.json': text });
+
+      const { status, stderr } = await scan(t.signal, dir.path, repo);
+
+      assert.equal(status, 2);
+      assert.ok(
+        stderr.startsWith(`inventory: ${join(repo, 'package.json')}`),
+        stderr,
+      );
+      assert.ok(stderr.endsWith(`${says}\n`), stderr);
+    }),
+);

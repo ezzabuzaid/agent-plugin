@@ -38,7 +38,8 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   parseSpec,
   readCatalog
-} from "./chunks/chunk-JAXP6OKZ.mjs";
+} from "./chunks/chunk-77MTGHQ7.mjs";
+import "./chunks/chunk-GSDM2C27.mjs";
 
 // scripts/src/rules.mjs
 import { readFile } from "node:fs/promises";

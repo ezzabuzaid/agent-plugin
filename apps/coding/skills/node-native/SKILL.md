@@ -68,9 +68,23 @@ node scripts/dist/inventory.mjs <repo>
 
 It lists, per workspace: covered dependencies with their import sites (`mapped`
 / `unmapped` names per site when a catalog entry covers the package),
-deprecated and legacy calls, and idiom seed hits. Skip workspaces whose
-`runtime` is `browser` and list them in the report. A workspace with both DOM
-and node signals is mixed: judge only its Node-run files.
+deprecated and legacy calls, idiom seed hits, and:
+
+- `starts`: the commands in the workspace's own files (scripts, Nx targets,
+  workflows, Dockerfiles, compose files, shell scripts) that start `node`, with
+  its flags, variables and entry, or a program that a dependency brings
+  (`package`). An `unread` start gives its `reason`: read that line yourself.
+  The `starts` beside `workspaces` are in no workspace.
+- `shadowed`: declared dependencies named like a Node built-in (`buffer`,
+  `punycode`). Node loads the built-in at each of the `sites`; only
+  `pathSites` (`buffer/`) reach the package.
+
+`notInstalled` lists declared dependencies whose programs are unknown, so their
+starts may be missing: name them in the report.
+
+Skip workspaces whose `runtime` is `browser` and list them in the report. A
+workspace with both DOM and node signals is mixed: judge only its Node-run
+files.
 
 Above 40 sites or 5 workspaces with findings, judge one workspace per read-only
 subagent, quoting steps 4–6 of this file and the Contract to each verbatim.
@@ -78,7 +92,9 @@ subagent, quoting steps 4–6 of this file and the Contract to each verbatim.
 ### 4. Judge each dependency site
 
 For each site of a covered dependency, read the site (its `specifier` shows a
-subpath import such as `lodash/groupBy`) and decide:
+subpath import such as `lodash/groupBy`; one with `start: true` is a start
+command that runs the package or loads it with a flag, read like an import
+site) and decide:
 
 - **Replace**: every used name is `mapped`, no gap applies to the site, and
   the probes cover the rest. Deleting the dependency is the point: name the

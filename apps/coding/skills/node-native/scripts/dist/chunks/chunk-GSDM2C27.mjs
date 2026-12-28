@@ -12,12 +12,24 @@ var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require
   if (typeof require !== "undefined") return require.apply(this, arguments);
   throw Error('Dynamic require of "' + x + '" is not supported');
 });
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
 var __commonJS = (cb, mod) => function __require2() {
   try {
     return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   } catch (e) {
     throw mod = 0, e;
   }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -35,50 +47,13 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
   mod
 ));
-
-// scripts/src/catalog.mjs
-import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
-var SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d[^/\s]*))?(\/\S+)?$/;
-function parseSpec(spec) {
-  const match = SPEC.exec(spec);
-  return match ? { name: match[1], version: match[2], subpath: match[3] } : null;
-}
-var memberOf = (key) => key.split(": ")[0];
-var pinnedSpecs = (entry) => ({
-  replaces: Object.keys(entry.replaces ?? {}),
-  commands: Object.keys(entry.commands ?? {}),
-  lint: Object.values(entry.lint ?? {}).flatMap((row) => [
-    `eslint@${row.eslint}`,
-    row.plugin
-  ])
-});
-async function readCatalog(directory, ids) {
-  let files;
-  try {
-    files = await readdir(directory);
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-  const entries = [];
-  for (const file of files.filter((name) => name.endsWith(".mjs")).sort()) {
-    const id = basename(file, ".mjs");
-    if (ids && !ids.includes(id)) continue;
-    const url = pathToFileURL(join(directory, file)).href;
-    const { default: entry } = await import(url);
-    entries.push({ id, url, entry });
-  }
-  return entries;
-}
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 export {
   __require,
+  __esm,
   __commonJS,
+  __export,
   __toESM,
-  parseSpec,
-  memberOf,
-  pinnedSpecs,
-  readCatalog
+  __toCommonJS
 };

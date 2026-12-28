@@ -12,7 +12,14 @@
 //     found through the file's own import of the module, or as `new X(` and
 //     `X.member(` for a global such as Buffer;
 //   - lines that match a catalog idiom's `seed` (a place to look, never proof
-//     that the idiom is there or that nothing else is).
+//     that the idiom is there or that nothing else is);
+//   - the start commands of the workspace's own files (package.json scripts, Nx
+//     targets, workflows, Dockerfiles, compose files, shell scripts, shebangs):
+//     every start of `node`, and each start of a program that a dependency of
+//     the workspace, or of the repository's root, brings as a `bin`. Every
+//     start whose program could not be read is listed too, with the reason;
+//   - declared dependencies that Node shadows: a bare name such as `buffer` or
+//     `punycode` always loads Node's built-in module, never the package.
 // It reads the files git tracks or would track, so .gitignore applies, and
 // writes nothing there. Like the probe, it runs itself on the Node the surface
 // was built on (`--surface`), because what "Node ships" means is that Node.
@@ -46,13 +53,36 @@
 // 'node'. `signals` say what was seen.
 //
 // Stdout is one JSON document:
-//   { repo, e18e, workspaces: [{ path, runtime, signals,
-//       dependencies: [{ package, entries, e18e, removal?,
-//         sites: [{ file, line, specifier, typeOnly, imports, members, mapped?, unmapped?, gaps?, improvements? }] }],
+//   { repo, e18e, notInstalled, starts, workspaces: [{ path, runtime, signals,
+//       dependencies: [{ package, entries, e18e, removal?, sites: [
+//         { file, line, specifier, typeOnly, imports, members, mapped?, unmapped?, gaps?, improvements? }
+//         | { file, line, start: true, command, program }
+//         | { file, line, start: true, specifier, flag }] }],
+//       shadowed: [{ package, sites, pathSites }],
+//       starts: [<start>],
 //       deprecated: [{ file, line, api, guidance }],
 //       seeds: [{ file, line, entry, idiom }] }] }
+// A site with `start: true` is a start command: one that runs the dependency's
+// `program`, or one that loads its module with a `flag` of Node (`--import
+// dotenv/config`; `--require` and `--experimental-loader` too, by any spelling,
+// also in NODE_OPTIONS). It is in the workspace that declares the dependency,
+// which is the root's when the file's own workspace does not declare it.
+//
+// `shadowed` has a declared dependency that is named like a built-in module.
+// `sites` are its imports that load the built-in. `pathSites` are those that
+// do reach the package, by a path (`punycode/`). Both are
+// [{ file, line, specifier, typeOnly }].
+//
+// A <start> is a row of starts.mjs, whose header has every field: of the kind
+// `node` or `unread`, or of the kind `program` with `package`, the dependency
+// that brings the program. A start is in the deepest workspace that holds its
+// file; the `starts` beside `workspaces` has those of files outside them all.
+//
+// `notInstalled` names, once, each declared dependency that has no installed
+// package: what it brings as `bin` is not known, so its starts are missing.
 // Exit 0: listed. Exit 2: not a git work tree, e18e unreachable, the
-// surface's Node could not be fetched, or a read failed; reason on stderr.
+// surface's Node could not be fetched, or a read failed (also: a package.json
+// or a surface entry of a shape that has no meaning); reason on stderr.
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
@@ -61,6 +91,10 @@ import { parseArgs, promisify } from 'node:util';
 
 import { memberOf, parseSpec, readCatalog } from './catalog.mjs';
 import { runOn } from './on-node.mjs';
+import { readStarts } from './starts.mjs';
+import { WorkspaceBins } from './starts/bins.mjs';
+import { readNodeNames } from './starts/node-names.mjs';
+import { isRecord } from './starts/tree.mjs';
 
 const skill = join(import.meta.dirname, '..', '..');
 const E18E = '3.4.0';
@@ -74,6 +108,17 @@ const DEPENDENCY_FIELDS = [
 const BUILTINS = new Set(
   builtinModules.map((name) => name.replace(/^node:/, '')),
 );
+// The modules that a bare name loads. Node lists those it gives only behind the
+// scheme (`node:sqlite`) with the scheme: `sqlite` is a package.
+const BARE_BUILTINS = new Set(
+  builtinModules.filter((name) => !name.startsWith('node:')),
+);
+// The flags whose value is a module that Node loads before the entry.
+const LOADING_FLAGS = new Set([
+  'cli:--require',
+  'cli:--import',
+  'cli:--experimental-loader',
+]);
 const CLAUSE_IMPORTS = [
   /\bimport\s([\w$*{}\s,]+)\sfrom\s*['"]([^'"]+)['"]/g,
   /\bexport\s([\w$*{}\s,]+)\sfrom\s*['"]([^'"]+)['"]/g,
@@ -84,19 +129,25 @@ const BARE_IMPORT = /\bimport\s*['"]([^'"]+)['"]/g;
 const DYNAMIC_IMPORT =
   /(?:\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*)?(?:await\s+)?\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
-const packageOf = (specifier) => {
+const toPackageName = (specifier) => {
   if (specifier.startsWith('node:') || BUILTINS.has(specifier))
     return specifier.replace(/^node:/, '');
   const parts = specifier.split('/');
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 };
 
+// The package that a flag's value loads; null for a path, a URL or a built-in.
+const readLoadedPackage = (value) =>
+  /^[./#]/.test(value) || URL.canParse(value) || BARE_BUILTINS.has(value)
+    ? null
+    : toPackageName(value);
+
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 
 // What a clause binds: the names it imports, the local name of each
 // (`{ parse as parseUrl }`, `{ parse: parseUrl }`), and local names for the
 // whole module (a default, a namespace, or a `default:` out of a dynamic import).
-function bindingsOf(clause) {
+function readBindings(clause) {
   const imports = [];
   const locals = [];
   const aliases = {};
@@ -139,12 +190,12 @@ function importsIn(text) {
       add(
         index,
         specifier,
-        bindingsOf(clause.replace(TYPE_MODIFIER, '')),
+        readBindings(clause.replace(TYPE_MODIFIER, '')),
         TYPE_MODIFIER.test(clause),
       );
   }
   for (const { index, 1: specifier } of text.matchAll(BARE_IMPORT))
-    add(index, specifier, bindingsOf(''), false);
+    add(index, specifier, readBindings(''), false);
   for (const { index, 1: clause = '', 2: specifier } of text.matchAll(
     DYNAMIC_IMPORT,
   ))
@@ -153,7 +204,7 @@ function importsIn(text) {
       specifier,
       /^[\w$]+$/.test(clause)
         ? { imports: ['default'], locals: [clause], aliases: {} }
-        : bindingsOf(clause),
+        : readBindings(clause),
       false,
     );
   return found;
@@ -239,7 +290,8 @@ function deprecatedIn(file, text, imports, targets) {
       continue;
     }
     for (const site of imports.filter(
-      (item) => packageOf(item.specifier) === target.module && !item.typeOnly,
+      (item) =>
+        toPackageName(item.specifier) === target.module && !item.typeOnly,
     )) {
       const local = site.aliases[target.member];
       const patterns = [
@@ -285,8 +337,13 @@ async function readIfPresent(path) {
   }
 }
 
-async function runtimeOf(directory, files) {
-  const manifest = await readJson(join(directory, 'package.json'));
+async function describeWorkspace(directory, files) {
+  const path = join(directory, 'package.json');
+  const manifest = await readJson(path);
+  if (!isRecord(manifest)) throw new Error(`${path} is not an object`);
+  for (const field of DEPENDENCY_FIELDS)
+    if (manifest[field] !== undefined && !isRecord(manifest[field]))
+      throw new Error(`${path}: \`${field}\` is not an object`);
   const signals = manifest.browser ? ['package.json has a browser field'] : [];
   let dom = false;
   let node = false;
@@ -399,7 +456,58 @@ async function e18eNative(source, surface) {
   return byPackage;
 }
 
-async function filesOf(repo) {
+// Lists each start in its workspace, and as a site of the dependency that it
+// runs or loads. A dependency of the root is there for every workspace.
+async function addStarts(rows, { repo, workspaces, declared, findWorkspace }) {
+  const bins = new Map();
+  for (const [root, names] of declared)
+    bins.set(root, await WorkspaceBins.read(join(repo, root), names));
+  const outside = [];
+  const addSite = (owner, name, site) =>
+    workspaces
+      .get(owner)
+      .dependencies.find((dependency) => dependency.package === name)
+      ?.sites.push(site);
+
+  for (const row of rows) {
+    const root = findWorkspace(row.file);
+    const owners = root === undefined ? [] : [...new Set([root, '.'])];
+    const { starts } = workspaces.get(root) ?? { starts: outside };
+    const { file, line } = row;
+    if (row.kind === 'program') {
+      const owner = owners.find((at) => bins.get(at)?.findPackage(row.program));
+      if (owner === undefined) continue;
+      const name = bins.get(owner).findPackage(row.program);
+      const { command, program } = row;
+      starts.push({ ...row, package: name });
+      addSite(owner, name, { file, line, start: true, command, program });
+      continue;
+    }
+    starts.push(row);
+    if (row.kind === 'unread') continue;
+    for (const { flag, id, value } of row.flags) {
+      if (!LOADING_FLAGS.has(id) || !value) continue;
+      const name = readLoadedPackage(value);
+      const owner = owners.find((at) => declared.get(at)?.includes(name));
+      if (owner !== undefined)
+        addSite(owner, name, {
+          file,
+          line,
+          start: true,
+          specifier: value,
+          flag,
+        });
+    }
+  }
+  return {
+    starts: outside,
+    notInstalled: [
+      ...new Set(bins.values().flatMap(({ missing }) => missing)),
+    ].sort(),
+  };
+}
+
+async function listFiles(repo) {
   const { stdout } = await promisify(execFile)(
     'git',
     [
@@ -436,7 +544,8 @@ async function main() {
   const repo = resolve(target);
   const surface = await readJson(values.surface);
   await runOn(surface.node, { mirror: values['node-mirror'] });
-  const files = await filesOf(repo);
+  const nodeNames = readNodeNames(surface);
+  const files = await listFiles(repo);
   const [catalog, e18e] = await Promise.all([
     readCatalog(values.catalog),
     e18eNative(values.e18e, surface),
@@ -463,7 +572,7 @@ async function main() {
     ),
     ({ name }) => name,
   );
-  const mapOf = (name) => {
+  const readMap = (name) => {
     const rows = (entriesByPackage.get(name) ?? []).flatMap(
       (covered) => covered.rows,
     );
@@ -496,6 +605,8 @@ async function main() {
     .filter((file) => file === 'package.json' || file.endsWith('/package.json'))
     .map((file) => dirname(file));
   const workspaces = new Map();
+  /** @type {Map<string, string[]>} */
+  const declaredIn = new Map();
   for (const root of manifests) {
     const tsconfigs = files
       .filter(
@@ -506,18 +617,23 @@ async function main() {
       .map((file) => basename(file));
     let described;
     try {
-      described = await runtimeOf(join(repo, root), tsconfigs);
+      described = await describeWorkspace(join(repo, root), tsconfigs);
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
     }
     const { runtime, signals, manifest } = described;
-    const declared = new Set(
-      DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {})),
+    const declared = [
+      ...new Set(
+        DEPENDENCY_FIELDS.flatMap((field) =>
+          Object.keys(manifest[field] ?? {}),
+        ),
+      ),
+    ].sort();
+    declaredIn.set(root, declared);
+    const covered = declared.filter(
+      (name) => entriesByPackage.has(name) || e18e.has(name),
     );
-    const covered = [...declared]
-      .filter((name) => entriesByPackage.has(name) || e18e.has(name))
-      .sort();
     workspaces.set(root, {
       path: root,
       runtime,
@@ -529,12 +645,16 @@ async function main() {
         ...(e18e.get(name)?.removal && { removal: e18e.get(name).removal }),
         sites: [],
       })),
+      shadowed: declared
+        .filter((name) => BARE_BUILTINS.has(name))
+        .map((name) => ({ package: name, sites: [], pathSites: [] })),
+      starts: [],
       deprecated: [],
       seeds: [],
     });
   }
   const roots = [...workspaces.keys()];
-  const workspaceOf = (file) =>
+  const findWorkspace = (file) =>
     roots
       .filter((root) => root === '.' || file.startsWith(`${root}/`))
       .sort((a, b) => b.length - a.length)[0];
@@ -542,16 +662,16 @@ async function main() {
   for (const file of files.filter(
     (name) => SOURCE.test(name) && !name.endsWith('.d.ts'),
   )) {
-    const root = workspaceOf(file);
+    const root = findWorkspace(file);
     if (root === undefined) continue;
     const text = await readIfPresent(join(repo, file));
     if (text === null) continue;
     const workspace = workspaces.get(root);
     const imports = importsIn(text);
     for (const dependency of workspace.dependencies) {
-      const map = mapOf(dependency.package);
+      const map = readMap(dependency.package);
       for (const site of imports.filter(
-        (item) => packageOf(item.specifier) === dependency.package,
+        (item) => toPackageName(item.specifier) === dependency.package,
       )) {
         const members = membersUsed(text, site.locals);
         const used = [
@@ -589,6 +709,13 @@ async function main() {
         });
       }
     }
+    for (const { package: name, sites, pathSites } of workspace.shadowed)
+      for (const { line, specifier, typeOnly } of imports) {
+        const site = { file, line, specifier, typeOnly };
+        if (specifier === name) sites.push(site);
+        else if (specifier.startsWith(`${name}/`))
+          (BARE_BUILTINS.has(specifier) ? sites : pathSites).push(site);
+      }
     workspace.deprecated.push(...deprecatedIn(file, text, imports, targets));
     for (const seed of seeds) {
       for (const line of linesMatching(text, seed.pattern))
@@ -601,8 +728,12 @@ async function main() {
     }
   }
 
+  const { starts, notInstalled } = await addStarts(
+    await readStarts({ repo, files, ...nodeNames }),
+    { repo, workspaces, declared: declaredIn, findWorkspace },
+  );
   process.stdout.write(
-    `${JSON.stringify({ repo, e18e: values.e18e, workspaces: [...workspaces.values()] }, null, 2)}\n`,
+    `${JSON.stringify({ repo, e18e: values.e18e, notInstalled, starts, workspaces: [...workspaces.values()] }, null, 2)}\n`,
   );
   return 0;
 }
