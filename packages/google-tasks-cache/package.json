@@ -8,22 +8,22 @@
   },
   "dependencies": {
     "@ai-sdk/provider-utils": "5.0.99",
-    "@eltjs/elt": "0.24.109",
-    "@eltjs/elt-sqlite": "0.24.109",
-    "@eltjs/vectorizer": "0.24.109",
+    "@eltjs/elt": "0.24.110",
+    "@eltjs/elt-sqlite": "0.24.110",
+    "@eltjs/vectorizer": "0.24.110",
     "@openrouter/ai-sdk-provider": "^3.1.0",
-    "@zukhruf/async": "^0.8.862",
-    "@zukhruf/keyring": "^0.8.862",
-    "@zukhruf/model-middleware": "^0.8.862",
-    "@zukhruf/retrieval": "^0.8.862",
-    "@zukhruf/sqlite-open": "^0.8.862",
-    "@zukhruf/sqlite-transaction": "^0.8.862",
+    "@zukhruf/async": "^0.8.865",
+    "@zukhruf/keyring": "^0.8.865",
+    "@zukhruf/model-middleware": "^0.8.865",
+    "@zukhruf/retrieval": "^0.8.865",
+    "@zukhruf/sqlite-open": "^0.8.865",
+    "@zukhruf/sqlite-transaction": "^0.8.865",
     "ai": "^7.0.187"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.862",
-    "@zukhruf/testing": "^0.8.862",
+    "@zukhruf/fs": "^0.8.865",
+    "@zukhruf/testing": "^0.8.865",
     "msw": "^3.0.8"
   }
 }

@@ -7,16 +7,16 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@eltjs/sdk-web-article": "0.24.109",
-    "@eltjs/sdk-web-crawler": "0.24.109",
-    "@zukhruf/shutdown": "^0.8.862",
+    "@eltjs/sdk-web-article": "0.24.110",
+    "@eltjs/sdk-web-crawler": "0.24.110",
+    "@zukhruf/shutdown": "^0.8.865",
     "got": "16.1.0",
     "yaml": "2.9.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.862",
-    "@zukhruf/net": "^0.8.862",
-    "@zukhruf/parameterized-test": "^0.8.862"
+    "@zukhruf/fs": "^0.8.865",
+    "@zukhruf/net": "^0.8.865",
+    "@zukhruf/parameterized-test": "^0.8.865"
   }
 }

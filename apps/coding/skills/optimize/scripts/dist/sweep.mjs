@@ -2058,6 +2058,7 @@ function synchronous(value2) {
 
 // node_modules/@zukhruf/shutdown/dist/shutdown.js
 import { convertProcessSignalToExitCode } from "node:util";
+import { isMainThread } from "node:worker_threads";
 var terminationSignals = [
   "SIGINT",
   "SIGTERM",
@@ -2070,6 +2071,25 @@ var TerminationSignalReceived = class extends DOMException {
     this.terminationSignal = terminationSignal;
   }
 };
+var isPidOne = isMainThread && process.pid === 1;
+var execveRefused = /* @__PURE__ */ new Set([
+  "ENOENT",
+  "EACCES",
+  "ERR_ACCESS_DENIED"
+]);
+function endWithoutTheThreadPool() {
+  try {
+    process.execve?.("/bin/sh", ["sh", "-c", `exit ${Number(process.exitCode) & 255}`], {});
+  } catch (error) {
+    if (!Error.isError(error) || !("code" in error) || !execveRefused.has(error.code)) {
+      throw error;
+    }
+  }
+}
+function endAtSecondCrash(error) {
+  console.error(error);
+  process.exit(1);
+}
 var Shutdown = class {
   #controller = new AbortController();
   // A second termination signal gets the default action (ADR 0002). The
@@ -2090,6 +2110,10 @@ var Shutdown = class {
     }
     this.#stopListeningForSignals();
     this.#stopListeningForCrashes();
+    if (isPidOne) {
+      process.on("uncaughtException", endAtSecondCrash);
+      process.on("unhandledRejection", endAtSecondCrash);
+    }
     this.#controller.abort(error);
   };
   // After the cleanup, the process dies by the termination signal that caused
@@ -2107,6 +2131,9 @@ var Shutdown = class {
       const { exitCode } = process;
       if (exitCode === void 0 || exitCode === null || exitCode === 0)
         process.exitCode = 1;
+    }
+    if (isPidOne && this.#controller.signal.aborted) {
+      endWithoutTheThreadPool();
     }
   };
   constructor() {

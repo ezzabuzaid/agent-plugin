@@ -8,22 +8,22 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "4.0.40",
-    "@eltjs/chunking": "0.24.109",
-    "@eltjs/elt": "0.24.109",
-    "@eltjs/elt-sqlite": "0.24.109",
-    "@eltjs/vectorizer": "0.24.109",
+    "@eltjs/chunking": "0.24.110",
+    "@eltjs/elt": "0.24.110",
+    "@eltjs/elt-sqlite": "0.24.110",
+    "@eltjs/vectorizer": "0.24.110",
     "@huggingface/transformers": "4.3.2",
-    "@zukhruf/async": "^0.8.862",
-    "@zukhruf/retrieval": "^0.8.862",
-    "@zukhruf/single-flight": "^0.8.862",
-    "@zukhruf/sql": "^0.8.862",
-    "@zukhruf/sqlite-open": "^0.8.862",
+    "@zukhruf/async": "^0.8.865",
+    "@zukhruf/retrieval": "^0.8.865",
+    "@zukhruf/single-flight": "^0.8.865",
+    "@zukhruf/sql": "^0.8.865",
+    "@zukhruf/sqlite-open": "^0.8.865",
     "ai": "7.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.862",
-    "@zukhruf/parameterized-test": "^0.8.862"
+    "@zukhruf/fs": "^0.8.865",
+    "@zukhruf/parameterized-test": "^0.8.865"
   }
 }
