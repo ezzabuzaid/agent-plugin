@@ -89,8 +89,8 @@ In before-done and close-out mode the chat reply answers what the user asks next
 - **Not proven:** each gap, one line each. "Nothing" is a claim: the Proven lines must carry it.
 - **Pushed:** `<repo> <sha>` with the state of its CI, or "not pushed: <reason>".
 - **Filed:** `#id` and five words, one line each, at most 5; then "+<n> in #<the tracking item>".
-- **Friction:** the two that cost you most, the worst first, each in one line with its cost and its `#id` or "fixed"; with none, "none" and what you checked.
-- **Remaining:** what runs and who gets its result; what is the user's, asked in the dialog.
+- **Friction:** the two that cost you most, the worst first, each with what happened, its cost and its `#id` or "fixed"; with none, "none" and what you checked.
+- **Remaining:** what runs and who gets its result; what is next, in order, each with what it waits on (a ready follow-up that you filed is one of these); what is the user's, asked in the dialog. When the queue is longer than the lines left, name its next 3 and "+<n> in #<the tracking item>".
 
 The chat names each line of the duty list that you marked open, with its item or reason, and one count line "Marked: <n> of <m>, open <k>". What you updated, closed and cleaned up, and the done marks, go to the item that tracks the work, not to the chat. A task with no such item writes them nowhere else: the transcript holds them.
 
