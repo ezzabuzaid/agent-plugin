@@ -96710,8 +96710,7 @@ function buildCommands() {
 // memory/model-cache.ts
 import { homedir } from "node:os";
 import { join as join14 } from "node:path";
-var xdgCacheHome = process.env.XDG_CACHE_HOME;
-var CACHE_HOME = xdgCacheHome === void 0 || xdgCacheHome === "" ? join14(homedir(), ".cache") : xdgCacheHome;
+var CACHE_HOME = process.env.XDG_CACHE_HOME === void 0 || process.env.XDG_CACHE_HOME === "" ? join14(homedir(), ".cache") : process.env.XDG_CACHE_HOME;
 var MODEL_CACHE_DIR = join14(
   CACHE_HOME,
   "memory-curator",

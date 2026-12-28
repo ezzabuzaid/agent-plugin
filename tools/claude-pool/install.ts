@@ -33,11 +33,11 @@ function absolute(path: string): AbsolutePath {
  * The folder is a copy of @deepagents/trajectory's claudeCodeRoot (docs/copied-code.md C20).
  */
 function settingsPath(): string {
-  const configured = process.env.CLAUDE_CONFIG_DIR;
   return join(
-    configured === undefined || configured === ''
+    process.env.CLAUDE_CONFIG_DIR === undefined ||
+      process.env.CLAUDE_CONFIG_DIR === ''
       ? join(homedir(), '.claude')
-      : configured,
+      : process.env.CLAUDE_CONFIG_DIR,
     'settings.json',
   );
 }

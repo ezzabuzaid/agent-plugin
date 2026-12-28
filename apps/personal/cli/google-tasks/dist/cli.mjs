@@ -10,12 +10,12 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-function nativeSet(data2) {
+function nativeSet(data) {
   const installer = fileURLToPath(
     new URL("../../../hooks/native-deps/install.ts", import.meta.url)
   );
   try {
-    return execFileSync(process.execPath, [installer, "ensure", data2], {
+    return execFileSync(process.execPath, [installer, "ensure", data], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "inherit"]
     }).trim();
@@ -25,9 +25,8 @@ function nativeSet(data2) {
     throw error;
   }
 }
-var data = process.env.CLAUDE_PLUGIN_DATA;
-if (data !== void 0 && data !== "") {
-  const folder = nativeSet(data);
+if (process.env.CLAUDE_PLUGIN_DATA !== void 0 && process.env.CLAUDE_PLUGIN_DATA !== "") {
+  const folder = nativeSet(process.env.CLAUDE_PLUGIN_DATA);
   const { dependencies } = external_exports.object({ dependencies: external_exports.record(external_exports.string(), external_exports.string()) }).parse(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")));
   const names = Object.keys(dependencies);
   const parentURL = pathToFileURL(join(folder, "package.json")).href;
@@ -44,7 +43,7 @@ if (data !== void 0 && data !== "") {
 try {
   await import("./main.mjs");
 } catch (error) {
-  if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
+  if (process.env.CLAUDE_PLUGIN_DATA !== void 0 && process.env.CLAUDE_PLUGIN_DATA !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;
   process.stderr.write(
     `${error.message}

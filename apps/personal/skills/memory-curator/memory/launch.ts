@@ -36,9 +36,11 @@ function nativeSet(data: string): string {
   }
 }
 
-const data = process.env.CLAUDE_PLUGIN_DATA;
-if (data !== undefined && data !== '') {
-  const folder = nativeSet(data);
+if (
+  process.env.CLAUDE_PLUGIN_DATA !== undefined &&
+  process.env.CLAUDE_PLUGIN_DATA !== ''
+) {
+  const folder = nativeSet(process.env.CLAUDE_PLUGIN_DATA);
   const { dependencies } = z
     .object({ dependencies: z.record(z.string(), z.string()) })
     .parse(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')));
@@ -65,7 +67,8 @@ try {
   await import('./cli.ts');
 } catch (error) {
   if (
-    (data !== undefined && data !== '') ||
+    (process.env.CLAUDE_PLUGIN_DATA !== undefined &&
+      process.env.CLAUDE_PLUGIN_DATA !== '') ||
     !(Error.isError(error) && 'code' in error) ||
     error.code !== 'ERR_MODULE_NOT_FOUND'
   )
