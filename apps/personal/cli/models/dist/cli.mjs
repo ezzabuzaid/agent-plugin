@@ -21377,6 +21377,12 @@ var init_patiently = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var init_pending_file_warning = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js"() {
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/replace-file.js
 var init_replace_file = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/replace-file.js"() {
@@ -21384,11 +21390,21 @@ var init_replace_file = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+var init_pending_file = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/pending-file.js"() {
+    init_draft();
+    init_errno();
+    init_patiently();
+    init_pending_file_warning();
+    init_replace_file();
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
 var init_atomic_write = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/atomic-write.js"() {
-    init_draft();
-    init_replace_file();
+    init_pending_file();
   }
 });
 
@@ -21425,17 +21441,24 @@ var init_invalid_argument = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/walk-dir.js
+var init_walk_dir = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/walk-dir.js"() {
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
 var bufferBytes;
 var init_directory_hash = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/directory-hash.js"() {
     init_invalid_argument();
+    init_walk_dir();
     bufferBytes = 1024 * 1024;
   }
 });
 
 // ../../../../node_modules/@zukhruf/errors/dist/index.js
-var operational, ErrorScope;
+var operational, ErrorScope, afterCode, secretShapes, anySecret;
 var init_dist2 = __esm({
   "../../../../node_modules/@zukhruf/errors/dist/index.js"() {
     operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
@@ -21489,6 +21512,17 @@ var init_dist2 = __esm({
         });
       }
     };
+    afterCode = new RegExp("(?<=\\[[\\d;]*m|\\\\[bfnrtv]|\\\\x\\p{AHex}{2}|\\\\u\\p{AHex}{4}|%\\p{AHex}{2})", "u").source;
+    secretShapes = [
+      new RegExp(String.raw`(?<=(?:(?<![a-z0-9])|${afterCode})api[ _-]?key['"]? ?[:=] ?['"]?)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}(?![\w*])`, "iu"),
+      /(?<=[?&](?:api[_-]?key|key|access_token|token|sig)=)[^\s&'"]+/iu,
+      new RegExp(String.raw`(?<=(?:\b|${afterCode})Bearer )(?=[\w.~+/-]*\d|[\w.~+/-]{20})[\w.~+/-]{10,}=*`, "iu"),
+      new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})(?:sk[-_]|csk-|gsk_|xai-|hf_|dapi|AIza|AQ\.|vck_|pplx-|nvapi-|r8_|fw_|pa-)[\w-]{16,}`, "u"),
+      new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})ya29\.[\w.~+/-]{20,}`, "u"),
+      new RegExp(String.raw`(?:\b|${afterCode})(?:AKIA|ASIA)[0-9A-Z]{16}\b`, "u"),
+      new RegExp(String.raw`(?:(?<![\w-])|${afterCode})eyJ[\w-]{10,}\.[\w-]+\.[\w-]*`, "u")
+    ];
+    anySecret = new RegExp(secretShapes.map(({ source: source4, ignoreCase }) => ignoreCase ? `(?i:${source4})` : source4).join("|"), "gu");
   }
 });
 
@@ -21565,8 +21599,7 @@ var init_sync_directory = __esm({
 // ../../../../node_modules/@zukhruf/fs/dist/durable-write.js
 var init_durable_write = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/durable-write.js"() {
-    init_draft();
-    init_replace_file();
+    init_pending_file();
     init_sync_directory();
   }
 });
@@ -21721,6 +21754,37 @@ var init_presence_group = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js
+var UnexpectedEndOfFileError;
+var init_unexpected_end_of_file_error = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js"() {
+    init_errors3();
+    UnexpectedEndOfFileError = class extends Error {
+      name = "UnexpectedEndOfFileError";
+      static {
+        errors.brandOperational(this, "UnexpectedEndOfFileError");
+      }
+      /** The name of the file that the reader was given. */
+      path;
+      /** `available` is how many bytes of the range, from `start`, the file has. */
+      constructor(path10, range) {
+        super(range.start === range.end ? `${path10} gave no bytes at ${range.start}: the range starts past the end that the reader was given, so if the file was cut, get the whole file again` : `${path10} gave ${range.available} of the ${range.end - range.start} bytes at ${range.start}: the file ends there, so get the whole file again`);
+        this.path = path10;
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/fs/dist/random-access-file.js
+var READ_LENGTH;
+var init_random_access_file = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/random-access-file.js"() {
+    init_invalid_argument();
+    init_unexpected_end_of_file_error();
+    READ_LENGTH = 2 ** 30;
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/safe-file-name.js
 var init_safe_file_name = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/safe-file-name.js"() {
@@ -21754,11 +21818,17 @@ var init_dist4 = __esm({
     init_local_directory();
     init_network_directory_error();
     init_patiently();
+    init_pending_file();
+    init_pending_file_warning();
     init_presence();
     init_presence_group();
+    init_random_access_file();
     init_safe_file_name();
     init_sync_directory();
     init_temporary_files();
+    init_unexpected_end_of_file_error();
+    init_valid_name();
+    init_walk_dir();
   }
 });
 

@@ -303,6 +303,17 @@ var ErrorScope = class {
     });
   }
 };
+var afterCode = new RegExp("(?<=\\[[\\d;]*m|\\\\[bfnrtv]|\\\\x\\p{AHex}{2}|\\\\u\\p{AHex}{4}|%\\p{AHex}{2})", "u").source;
+var secretShapes = [
+  new RegExp(String.raw`(?<=(?:(?<![a-z0-9])|${afterCode})api[ _-]?key['"]? ?[:=] ?['"]?)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}(?![\w*])`, "iu"),
+  /(?<=[?&](?:api[_-]?key|key|access_token|token|sig)=)[^\s&'"]+/iu,
+  new RegExp(String.raw`(?<=(?:\b|${afterCode})Bearer )(?=[\w.~+/-]*\d|[\w.~+/-]{20})[\w.~+/-]{10,}=*`, "iu"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})(?:sk[-_]|csk-|gsk_|xai-|hf_|dapi|AIza|AQ\.|vck_|pplx-|nvapi-|r8_|fw_|pa-)[\w-]{16,}`, "u"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})ya29\.[\w.~+/-]{20,}`, "u"),
+  new RegExp(String.raw`(?:\b|${afterCode})(?:AKIA|ASIA)[0-9A-Z]{16}\b`, "u"),
+  new RegExp(String.raw`(?:(?<![\w-])|${afterCode})eyJ[\w-]{10,}\.[\w-]+\.[\w-]*`, "u")
+];
+var anySecret = new RegExp(secretShapes.map(({ source, ignoreCase }) => ignoreCase ? `(?i:${source})` : source).join("|"), "gu");
 
 // ../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
@@ -331,11 +342,14 @@ var FileNotFoundError = class extends Error {
 
 // ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
 function assertValidName(name) {
-  if (!isValidName(name))
-    throw invalidName(name, 'is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element');
+  if (!isValidName(name) || isRefusedByWindows(name))
+    throw invalidName(name, 'is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders, no empty, "." or ".." element and no lone surrogate');
 }
 function isValidName(name) {
-  return name.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name));
+  return name.isWellFormed() && name.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+function isRefusedByWindows(name) {
+  return process.platform === "win32" && /[\\:]/.test(name);
 }
 function invalidName(name, reason) {
   return invalidArgument(`The name ${JSON.stringify(name)} ${reason}`);
@@ -365,6 +379,24 @@ var NetworkDirectoryError = class extends Error {
     this.fileSystem = fileSystem;
   }
 };
+
+// ../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js
+var UnexpectedEndOfFileError = class extends Error {
+  name = "UnexpectedEndOfFileError";
+  static {
+    errors.brandOperational(this, "UnexpectedEndOfFileError");
+  }
+  /** The name of the file that the reader was given. */
+  path;
+  /** `available` is how many bytes of the range, from `start`, the file has. */
+  constructor(path, range) {
+    super(range.start === range.end ? `${path} gave no bytes at ${range.start}: the range starts past the end that the reader was given, so if the file was cut, get the whole file again` : `${path} gave ${range.available} of the ${range.end - range.start} bytes at ${range.start}: the file ends there, so get the whole file again`);
+    this.path = path;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/random-access-file.js
+var READ_LENGTH = 2 ** 30;
 
 // ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";

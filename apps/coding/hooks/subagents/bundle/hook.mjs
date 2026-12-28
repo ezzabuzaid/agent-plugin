@@ -9,8 +9,8 @@ var rulesOf = {
       { implementerGuards, implementerReminders },
       { implementerFeedback }
     ] = await Promise.all([
-      import("./chunks/checks-LOGJVHRH.mjs"),
-      import("./chunks/feedback-F2SY2ING.mjs")
+      import("./chunks/checks-D2V77QCQ.mjs"),
+      import("./chunks/feedback-OSLG6BB4.mjs")
     ]);
     return {
       guards: implementerGuards,
@@ -18,11 +18,11 @@ var rulesOf = {
     };
   },
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-L5UINGJE.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-VDQOKHVA.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {
-    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-4ZMWSVRB.mjs");
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-UBHYFYSJ.mjs");
     return { guards: reviewerGuards, reminders: reviewerReminders };
   }
 };
@@ -33,7 +33,7 @@ if (raw.trim().length !== 0) {
   const rules = isHookInput(input) ? rulesOf[input.agent_type ?? ""] : void 0;
   if (isHookInput(input) && rules) {
     const [{ evaluateReminderHook, writeOutput }, { guards, reminders }] = await Promise.all([
-      import("./chunks/coding-agent-reminders-DZ6NPO3Z.mjs"),
+      import("./chunks/coding-agent-reminders-JLYYKXJ3.mjs"),
       rules()
     ]);
     const output = await evaluateReminderHook(input, { reminders, guards });

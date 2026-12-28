@@ -18011,15 +18011,23 @@ import { dirname, isAbsolute as isAbsolute2, join as join3 } from "node:path";
 import { parseArgs } from "node:util";
 
 // ../../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
-import { chmod, rm, writeFile } from "node:fs/promises";
+import { chmod, writeFile } from "node:fs/promises";
+
+// ../../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+import { lstat, unlink } from "node:fs/promises";
 
 // ../../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
 var draftOf = (path10) => `${path10}.${randomUUID()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
-// ../../../../../node_modules/@zukhruf/fs/dist/replace-file.js
-import { rename } from "node:fs/promises";
+// ../../../../../node_modules/@zukhruf/fs/dist/errno.js
+function isErrno(error, code) {
+  return Error.isError(error) && "code" in error && error.code === code;
+}
+function isMissingFileError(error) {
+  return isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR");
+}
 
 // ../../../../../node_modules/@zukhruf/async/dist/backoff.js
 var Backoff = class {
@@ -18305,11 +18313,6 @@ var RefCount = class {
   }
 };
 
-// ../../../../../node_modules/@zukhruf/fs/dist/errno.js
-function isErrno(error, code) {
-  return Error.isError(error) && "code" in error && error.code === code;
-}
-
 // ../../../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE = 1e3;
 var PATIENCE_BACKOFF = new Backoff({
@@ -18337,23 +18340,68 @@ async function patiently(operation, { clock }) {
   }
 }
 
+// ../../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var PendingFileWarning = class extends Error {
+  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.name = "PendingFileWarning";
+    this.detail = `draft: ${draft}`;
+  }
+};
+
 // ../../../../../node_modules/@zukhruf/fs/dist/replace-file.js
+import { rename } from "node:fs/promises";
 function replaceFile(draft, path10, clock) {
   return patiently(() => rename(draft, path10), { clock });
 }
 
+// ../../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+var PendingFile = class {
+  /** The path of the draft, beside `path`, which the caller writes. */
+  draft;
+  #path;
+  #clock;
+  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
+  constructor(path10, { clock }) {
+    this.draft = draftOf(path10);
+    this.#path = path10;
+    this.#clock = clock;
+  }
+  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
+  async replace() {
+    await replaceFile(this.draft, this.#path, this.#clock);
+  }
+  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
+  async [Symbol.asyncDispose]() {
+    try {
+      await patiently(() => unlink(this.draft), { clock: this.#clock });
+    } catch (error) {
+      if (!saysNoDraft(error) && await mayBeThere(this.draft))
+        process.emitWarning(new PendingFileWarning(error, { draft: this.draft }));
+    }
+  }
+};
+async function mayBeThere(draft) {
+  try {
+    await lstat(draft);
+    return true;
+  } catch (error) {
+    return !saysNoDraft(error);
+  }
+}
+function saysNoDraft(error) {
+  return isMissingFileError(error) || isErrno(error, "ENAMETOOLONG") || isErrno(error, "ELOOP") || isErrno(error, "ERR_INVALID_ARG_VALUE");
+}
+
 // ../../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
 async function atomicWrite(path10, content, { clock, mode }) {
-  const draft = draftOf(path10);
-  try {
-    await writeFile(draft, content, { mode });
-    if (mode !== void 0)
-      await chmod(draft, mode);
-    await replaceFile(draft, path10, clock);
-  } catch (error) {
-    await rm(draft, { force: true });
-    throw error;
-  }
+  await using pending = new PendingFile(path10, { clock });
+  await writeFile(pending.draft, content, { mode });
+  if (mode !== void 0)
+    await chmod(pending.draft, mode);
+  await pending.replace();
 }
 
 // ../../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
@@ -18415,6 +18463,17 @@ var maxQuotedCharacters = 128;
 function quote(text) {
   return text.length <= maxQuotedCharacters ? JSON.stringify(text) : `${JSON.stringify(text.slice(0, maxQuotedCharacters))}...`;
 }
+var afterCode = new RegExp("(?<=\\[[\\d;]*m|\\\\[bfnrtv]|\\\\x\\p{AHex}{2}|\\\\u\\p{AHex}{4}|%\\p{AHex}{2})", "u").source;
+var secretShapes = [
+  new RegExp(String.raw`(?<=(?:(?<![a-z0-9])|${afterCode})api[ _-]?key['"]? ?[:=] ?['"]?)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}(?![\w*])`, "iu"),
+  /(?<=[?&](?:api[_-]?key|key|access_token|token|sig)=)[^\s&'"]+/iu,
+  new RegExp(String.raw`(?<=(?:\b|${afterCode})Bearer )(?=[\w.~+/-]*\d|[\w.~+/-]{20})[\w.~+/-]{10,}=*`, "iu"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})(?:sk[-_]|csk-|gsk_|xai-|hf_|dapi|AIza|AQ\.|vck_|pplx-|nvapi-|r8_|fw_|pa-)[\w-]{16,}`, "u"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})ya29\.[\w.~+/-]{20,}`, "u"),
+  new RegExp(String.raw`(?:\b|${afterCode})(?:AKIA|ASIA)[0-9A-Z]{16}\b`, "u"),
+  new RegExp(String.raw`(?:(?<![\w-])|${afterCode})eyJ[\w-]{10,}\.[\w-]+\.[\w-]*`, "u")
+];
+var anySecret = new RegExp(secretShapes.map(({ source, ignoreCase }) => ignoreCase ? `(?i:${source})` : source).join("|"), "gu");
 
 // ../../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
@@ -18465,6 +18524,24 @@ var NetworkDirectoryError = class extends Error {
     this.fileSystem = fileSystem;
   }
 };
+
+// ../../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js
+var UnexpectedEndOfFileError = class extends Error {
+  name = "UnexpectedEndOfFileError";
+  static {
+    errors.brandOperational(this, "UnexpectedEndOfFileError");
+  }
+  /** The name of the file that the reader was given. */
+  path;
+  /** `available` is how many bytes of the range, from `start`, the file has. */
+  constructor(path10, range) {
+    super(range.start === range.end ? `${path10} gave no bytes at ${range.start}: the range starts past the end that the reader was given, so if the file was cut, get the whole file again` : `${path10} gave ${range.available} of the ${range.end - range.start} bytes at ${range.start}: the file ends there, so get the whole file again`);
+    this.path = path10;
+  }
+};
+
+// ../../../../../node_modules/@zukhruf/fs/dist/random-access-file.js
+var READ_LENGTH = 2 ** 30;
 
 // ../../../../../node_modules/@zukhruf/launchd/dist/errors.js
 var errors2 = new ErrorScope("@zukhruf/launchd");
@@ -18524,7 +18601,7 @@ import { homedir, userInfo } from "node:os";
 import { join as join2 } from "node:path";
 
 // ../../../../../node_modules/@zukhruf/launchd/dist/job/job-file.js
-import { mkdir, readFile as readFile2, readdir, rm as rm2 } from "node:fs/promises";
+import { mkdir, readFile as readFile2, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 // ../../../../../node_modules/plist/dist/parse.js
@@ -18657,7 +18734,7 @@ var JobFile = class _JobFile {
   /** Removes the file. No file: nothing to do. */
   async remove() {
     try {
-      await rm2(this.path, { force: true });
+      await rm(this.path, { force: true });
     } catch (error) {
       throw _JobFile.#denied(error);
     }

@@ -324,9 +324,11 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
+try {
+  await main();
+} catch (error: unknown) {
   process.stderr.write(
     `${Error.isError(error) ? error.message : String(error)}\n`,
   );
   process.exitCode = 1;
-});
+}

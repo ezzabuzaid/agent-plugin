@@ -20547,6 +20547,17 @@ var ErrorScope = class {
     });
   }
 };
+var afterCode = new RegExp("(?<=\\[[\\d;]*m|\\\\[bfnrtv]|\\\\x\\p{AHex}{2}|\\\\u\\p{AHex}{4}|%\\p{AHex}{2})", "u").source;
+var secretShapes = [
+  new RegExp(String.raw`(?<=(?:(?<![a-z0-9])|${afterCode})api[ _-]?key['"]? ?[:=] ?['"]?)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}(?![\w*])`, "iu"),
+  /(?<=[?&](?:api[_-]?key|key|access_token|token|sig)=)[^\s&'"]+/iu,
+  new RegExp(String.raw`(?<=(?:\b|${afterCode})Bearer )(?=[\w.~+/-]*\d|[\w.~+/-]{20})[\w.~+/-]{10,}=*`, "iu"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})(?:sk[-_]|csk-|gsk_|xai-|hf_|dapi|AIza|AQ\.|vck_|pplx-|nvapi-|r8_|fw_|pa-)[\w-]{16,}`, "u"),
+  new RegExp(String.raw`(?:(?<![A-Za-z0-9])|${afterCode})ya29\.[\w.~+/-]{20,}`, "u"),
+  new RegExp(String.raw`(?:\b|${afterCode})(?:AKIA|ASIA)[0-9A-Z]{16}\b`, "u"),
+  new RegExp(String.raw`(?:(?<![\w-])|${afterCode})eyJ[\w-]{10,}\.[\w-]+\.[\w-]*`, "u")
+];
+var anySecret = new RegExp(secretShapes.map(({ source: source4, ignoreCase }) => ignoreCase ? `(?i:${source4})` : source4).join("|"), "gu");
 
 // ../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
@@ -20597,6 +20608,24 @@ var NetworkDirectoryError = class extends Error {
     this.fileSystem = fileSystem;
   }
 };
+
+// ../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js
+var UnexpectedEndOfFileError = class extends Error {
+  name = "UnexpectedEndOfFileError";
+  static {
+    errors.brandOperational(this, "UnexpectedEndOfFileError");
+  }
+  /** The name of the file that the reader was given. */
+  path;
+  /** `available` is how many bytes of the range, from `start`, the file has. */
+  constructor(path10, range) {
+    super(range.start === range.end ? `${path10} gave no bytes at ${range.start}: the range starts past the end that the reader was given, so if the file was cut, get the whole file again` : `${path10} gave ${range.available} of the ${range.end - range.start} bytes at ${range.start}: the file ends there, so get the whole file again`);
+    this.path = path10;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/random-access-file.js
+var READ_LENGTH = 2 ** 30;
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/classify.js
 import { open as open4, readdir, realpath, stat as stat2 } from "node:fs/promises";

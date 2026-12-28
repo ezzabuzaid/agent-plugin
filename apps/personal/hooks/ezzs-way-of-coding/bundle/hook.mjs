@@ -4,15 +4,15 @@ import {
   evaluateReminderHook,
   readStdin,
   writeOutput
-} from "./chunks/chunk-J4AG7TI5.mjs";
-import "./chunks/chunk-SFO62EIO.mjs";
+} from "./chunks/chunk-HN3W4B67.mjs";
+import "./chunks/chunk-Q5HFSO4K.mjs";
 import "./chunks/chunk-2UR44S2X.mjs";
 
 // hook.ts
 import { parseArgs } from "node:util";
 async function rulesConfig() {
   try {
-    return (await import("./chunks/rules-MH3QS4UY.mjs")).ezzsWayOfCodingConfig;
+    return (await import("./chunks/rules-FIXPY6ME.mjs")).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}
