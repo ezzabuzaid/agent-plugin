@@ -588,6 +588,113 @@ test("a scheduled workflow's runs on the pushed branch since the first push are 
   );
 });
 
+test('a scheduled workflow is named by its top-level name as the file writes it, a number too, not by the name of a step', () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/nightly.yml':
+      "on:\n  schedule:\n    - cron: '17 3 * * *'\njobs:\n  a:\n    steps:\n      - name: Step\n        run: ls\nname: 1.10\n",
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  s.standIn('gh', { [ghKey(c.sha)]: green, 'run list --workflow *': '[]' });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  assert.match(
+    section(r.stdout, 'Pushes'),
+    /^ {4}CHECK 1\.10: no scheduled run since the push \(cron 17 3 \* \* \*\)$/m,
+  );
+});
+
+test('a schedule written in flow style is read as a scheduled workflow', () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/nightly.yml':
+      "name: Nightly\non:\n  schedule: [{ cron: '0 0 * * *' }]\n",
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  s.standIn('gh', { [ghKey(c.sha)]: green, 'run list --workflow *': '[]' });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  assert.match(
+    section(r.stdout, 'Pushes'),
+    /^ {4}CHECK Nightly: no scheduled run since the push \(cron 0 0 \* \* \*\)$/m,
+  );
+});
+
+test("a workflow that is not valid YAML is open with its file and the parser's message, and the other workflows are still read", () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/broken.yml': 'name: [Broken\non: push\n',
+    '.github/workflows/draft.yml': 'name: Draft\n',
+    '.github/workflows/empty.yml': '',
+    '.github/workflows/nightly.yml':
+      "name: Nightly\non:\n  schedule:\n    - cron: '17 3 * * *'\n",
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  s.standIn('gh', { [ghKey(c.sha)]: green, 'run list --workflow *': '[]' });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  const pushes = section(r.stdout, 'Pushes');
+  assert.ok(
+    pushes.includes(
+      `\n  OPEN could not read .github/workflows/broken.yml of ${s.work} at ${c.sha.slice(0, 12)}: Flow sequence in block collection must be sufficiently indented`,
+    ),
+    pushes,
+  );
+  assert.match(pushes, /^ {4}CHECK Nightly: no scheduled run since the push/m);
+  assert.doesNotMatch(pushes, /draft|empty/i);
+  assert.equal(r.status, 1);
+});
+
+test('a workflow whose schedule list is empty is no scheduled workflow', () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/none.yml': 'name: None\non:\n  schedule: []\n',
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  s.standIn('gh', { [ghKey(c.sha)]: green, 'run list --workflow *': '[]' });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  assert.doesNotMatch(section(r.stdout, 'Pushes'), /None|scheduled/);
+});
+
+test('a workflow whose schedule is not a list of cron entries is open with its file, and the other workflows are still read', () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/map.yml':
+      "name: Map\non:\n  schedule:\n    cron: '0 0 * * *'\n",
+    '.github/workflows/nightly.yml':
+      "name: Nightly\non:\n  schedule:\n    - cron: '17 3 * * *'\n",
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  s.standIn('gh', { [ghKey(c.sha)]: green, 'run list --workflow *': '[]' });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  const pushes = section(r.stdout, 'Pushes');
+  assert.ok(
+    pushes.includes(
+      `\n  OPEN could not read .github/workflows/map.yml of ${s.work} at ${c.sha.slice(0, 12)}: on.schedule is not a list of cron entries`,
+    ),
+    pushes,
+  );
+  assert.match(pushes, /^ {4}CHECK Nightly: no scheduled run since the push/m);
+  assert.equal(r.status, 1);
+});
+
 test('a scheduled run read that hits the REST rate limit is read through gh api graphql, from the check suites of the branch', () => {
   using s = sandbox();
   const c = s.commitFiles({

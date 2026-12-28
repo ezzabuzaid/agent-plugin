@@ -51,8 +51,8 @@
 //                GraphQL's own quota) for a github.com remote; only a failed GraphQL read is open (#7598).
 //                Scheduled runs: a nightly run on a later head can break on the session's change (R20, #7514). For
 //                each repo (that still exists) and branch pushed, the workflows at its last pushed head
-//                (`git ls-tree` of .github/workflows, each .yml or .yaml whose text has a `cron:` entry, named by its
-//                top-level `name:` or else its file name), each read with `gh run list --workflow <file> --branch
+//                (`git ls-tree` of .github/workflows, each .yml or .yaml with an `on.schedule`, parsed as YAML, named by
+//                its top-level `name` or else its file name), each read with `gh run list --workflow <file> --branch
 //                <branch> --event schedule --created >=<first push there, from the ledger line's at> --json
 //                name,status,conclusion,url,headSha`, under one line `<repo> <branch>: scheduled workflows since
 //                <time>`: a run that is not completed + success is open, with its head; a workflow with no run yet is
@@ -60,7 +60,9 @@
 //                pushed head, but for a remote on disk, which prints nothing more. On the REST rate limit, the runs
 //                come from `gh api graphql`: the check suites of the branch's newest 30 commits whose run has event
 //                schedule, the workflow's file and a start since the push (#7601). A head whose workflows git cannot
-//                list is open; a repo with no scheduled workflow prints nothing.
+//                list is open, and so is a workflow that is not valid YAML (with its file and the parser's message)
+//                or whose `on.schedule` is not a list of cron entries; a repo with no scheduled workflow prints nothing
+//                more.
 //                Coverage, from the ledger's own record (session.mjs sessionLedger): the ledger records every
 //                commit and push of a session that began after <config>/ledger/installed-at (one ISO 8601 UTC line
 //                that the personal plugin's git-hooks installer writes), while both hook keys stay registered (git config --global
@@ -7478,7 +7480,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse(src, reviver, options) {
+    function parse2(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -7519,7 +7521,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse;
+    exports.parse = parse2;
     exports.parseAllDocuments = parseAllDocuments;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify;
@@ -9515,6 +9517,9 @@ var ROLLOUT_FILE_NAME = new RegExp(
   `^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-(${UUID})(?:_(${UUID}))?\\.jsonl$`
 );
 
+// src/close-check.mjs
+var import_yaml2 = __toESM(require_dist(), 1);
+
 // src/session.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -10379,31 +10384,36 @@ function isLocalPath(url) {
 var isGreen = (run) => run.status === "completed" && run.conclusion === "success";
 var runLine = (run) => `${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ""} ${run.url}`;
 var iso2 = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-function scalarText(line) {
-  const quote2 = line[0];
-  if (quote2 === '"' || quote2 === "'") {
-    for (let end = line.indexOf(quote2, 2); end !== -1; end = line.indexOf(quote2, end + 1))
-      if (/^\s*(?:#|$)/.test(line.slice(end + 1))) return line.slice(1, end);
-  }
-  const comment = line.indexOf("#", 1);
-  return (comment === -1 ? line : line.slice(0, comment)).trimEnd();
-}
-function scalarValues(text, pattern) {
-  return [...text.matchAll(pattern)].map(
-    ([, space, line]) => line === void 0 ? space.match(/./g)?.at(-1) : scalarText(line)
-  ).filter((value) => value !== void 0);
-}
 function scheduledWorkflows(repo, sha) {
   const files = git(repo, ["ls-tree", "--name-only", sha, ".github/workflows/"]).split("\n").filter((file) => /\.ya?ml$/.test(file));
-  const found = [];
+  const scheduled = [];
+  const invalid = [];
   for (const file of files) {
     const text = git(repo, ["show", `${sha}:${file}`]);
-    const crons = scalarValues(text, /^\s*(?:-\s*)?cron:(\s*)(\S.*)?/gm);
-    if (crons.length === 0) continue;
-    const name = scalarValues(text, /^name:(\s*)(\S.*)?/gm)[0] ?? basename3(file);
-    found.push({ file: basename3(file), name, crons });
+    let workflow;
+    try {
+      workflow = (0, import_yaml2.parse)(text, { schema: "failsafe" });
+    } catch (error) {
+      invalid.push({ file, error });
+      continue;
+    }
+    const schedule = workflow?.on?.schedule;
+    if (!schedule) continue;
+    if (!Array.isArray(schedule) || !schedule.every((entry) => typeof entry?.cron === "string")) {
+      invalid.push({
+        file,
+        error: new Error("on.schedule is not a list of cron entries")
+      });
+      continue;
+    }
+    if (schedule.length === 0) continue;
+    scheduled.push({
+      file: basename3(file),
+      name: workflow.name || basename3(file),
+      crons: schedule.map(({ cron }) => cron)
+    });
   }
-  return found;
+  return { scheduled, invalid };
 }
 function scheduledRuns(pushes) {
   const lines = [];
@@ -10426,7 +10436,12 @@ function scheduledRuns(pushes) {
       });
       continue;
     }
-    if (workflows.length === 0) continue;
+    for (const { file, error } of workflows.invalid)
+      lines.push({
+        text: `could not read ${file} of ${head2.repo} at ${head2.sha.slice(0, 12)}: ${firstLine(error)}`,
+        mark: "open"
+      });
+    if (workflows.scheduled.length === 0) continue;
     const title = `${head2.repo} ${head2.branch}: scheduled workflows`;
     if (!Number.isFinite(since)) {
       lines.push({
@@ -10436,7 +10451,7 @@ function scheduledRuns(pushes) {
       continue;
     }
     const block = [];
-    for (const workflow of workflows) {
+    for (const workflow of workflows.scheduled) {
       let runs;
       try {
         runs = JSON.parse(
