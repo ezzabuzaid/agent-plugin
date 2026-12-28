@@ -27,7 +27,7 @@ A plugin installs from git with no `node_modules`, so a script that needs npm pa
 committed esbuild bundle. [`tools/coding-bundle/src/bundle.ts`](../../tools/coding-bundle/src/bundle.ts) makes its options,
 writes it, and lists its stale files; its `bundleCommand` is the program of a build file, which
 writes the bundles, or with `--check` writes nothing and fails with the list of stale files. Each project's build script uses `bundle.ts`
-(update-docs, write-test, node-native's probe, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding).
+(update-docs, write-test, node-native's four scripts, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding).
 Every bundle is checked for staleness by its project's `bundle:check` target, which the pre-push runs. Each project keeps its own test that the
 bundle runs alone. These packages are npm workspaces of the repository root: one `npm install` at
 the root installs them, and none has a lockfile of its own.
@@ -80,7 +80,7 @@ repository only (it loads in a session of this checkout, not with the plugin), r
 start it, after a new LTS ships. It rebuilds the surface snapshot (every API the LTS ships)
 and runs every probe again, so a gap that Node has closed shows up as `gap-closed`.
 
-The scripts have their own tests: `npx nx run node-native-skill:test` (the probe runs from its bundle, `scripts/dist/probe.mjs`, built from `scripts/src/probe.mjs` by `npx nx run node-native-skill:build`).
+The scripts have their own tests: `npx nx run node-native-skill:test` (the skill runs each script from its bundle in `scripts/dist`, built from `scripts/src` by `npx nx run node-native-skill:build`; a script whose Node is not the snapshot's fetches that Node and runs itself on it).
 
 ## lib-creator skill
 

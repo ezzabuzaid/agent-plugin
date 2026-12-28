@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { memberOf, parseSpec, readCatalog } from './scripts/catalog.mjs';
+import { memberOf, parseSpec, readCatalog } from './scripts/src/catalog.mjs';
 
 const skill = import.meta.dirname;
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;

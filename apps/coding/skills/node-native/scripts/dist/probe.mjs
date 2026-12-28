@@ -49,9 +49,12 @@
 //     by its bare name) is a `loads` probe-error: key a file of the package.
 // Rows of an entry with `flags` or `env` carry them, so a report can name them.
 //
-// Probes judge the Node they run on, so every run is refused unless that Node
-// is the one the surface snapshot was built on (`--surface`, default
-// surface.json in this script's skill directory): the current LTS.
+// Probes judge the Node they run on, so the script runs itself on the Node the
+// surface snapshot was built on (`--surface`, default surface.json in this
+// script's skill directory): the current LTS. When the machine's Node is
+// another version, that Node is downloaded once, with a checksum, into
+// get-node's cache folder. `--node-mirror <url>`, in both forms below, is the
+// base URL it is downloaded from (default: get-node's rule, see on-node.mjs).
 //
 //   node scripts/dist/probe.mjs [--catalog <dir>] [--entry <id>]...
 //     Installs every `<package>@<version>` the selected entries name into one
@@ -72,17 +75,26 @@
 //
 // Stdout is one JSON document: { rows: [{ entry, group, member, claim, verdict,
 // native, other }] }. Exit 0: every row holds. Exit 1: a row does not hold.
-// Exit 2: the run failed (install, import, timeout), reason on stderr.
+// Exit 2: the run failed (fetch of Node, install, import, timeout), reason on
+// stderr.
 //
-// Built from src/probe.mjs by build.ts: edit the source, then run `npm run build`.
+// Built from scripts/src by build.ts: edit the source, then run `npm run build`.
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
+import {
+  runOn
+} from "./chunks/chunk-6JMM7TA4.mjs";
+import {
+  parseSpec,
+  readCatalog
+} from "./chunks/chunk-42OH4VEX.mjs";
 
 // scripts/src/probe.mjs
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
-import { basename as basename2, join as join3, resolve } from "node:path";
+import { basename, join as join2, resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { pathToFileURL as pathToFileURL2 } from "node:url";
+import { pathToFileURL } from "node:url";
 import { inspect, isDeepStrictEqual, parseArgs, promisify } from "node:util";
 
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
@@ -361,37 +373,9 @@ function validFiles(files) {
   return entries;
 }
 
-// scripts/catalog.mjs
-import { readdir } from "node:fs/promises";
-import { basename, join as join2 } from "node:path";
-import { pathToFileURL } from "node:url";
-var SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d[^/\s]*))?(\/\S+)?$/;
-function parseSpec(spec) {
-  const match = SPEC.exec(spec);
-  return match ? { name: match[1], version: match[2], subpath: match[3] } : null;
-}
-async function readCatalog(directory, ids) {
-  let files;
-  try {
-    files = await readdir(directory);
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-  const entries = [];
-  for (const file of files.filter((name) => name.endsWith(".mjs")).sort()) {
-    const id = basename(file, ".mjs");
-    if (ids && !ids.includes(id)) continue;
-    const url = pathToFileURL(join2(directory, file)).href;
-    const { default: entry } = await import(url);
-    entries.push({ id, url, entry });
-  }
-  return entries;
-}
-
 // scripts/src/probe.mjs
 var self = import.meta.filename;
-var skill = join3(import.meta.dirname, "..", "..");
+var skill = join2(import.meta.dirname, "..", "..");
 async function settle(run) {
   try {
     return { value: await run() };
@@ -492,7 +476,7 @@ async function lint(row, load, configs, cwd) {
 async function child() {
   const job = JSON.parse(await text(process.stdin));
   const { default: entry } = await import(job.module);
-  const parent = pathToFileURL2(join3(job.from, "package.json")).href;
+  const parent = pathToFileURL(join2(job.from, "package.json")).href;
   const resolveSpec = (spec) => {
     const parsed = parseSpec(spec);
     if (!parsed)
@@ -605,7 +589,7 @@ function installsOf(entry) {
   return [...Object.keys(entry.replaces ?? {}), ...lint2].map(installSpec);
 }
 async function lintConfigs(directory) {
-  const { default: configs } = await import(pathToFileURL2(join3(directory, "support", "lint-configs.mjs")).href);
+  const { default: configs } = await import(pathToFileURL(join2(directory, "support", "lint-configs.mjs")).href);
   return configs;
 }
 async function install(directory, specs) {
@@ -615,7 +599,7 @@ async function install(directory, specs) {
     throw new Error(
       `the catalog probes two versions of one package: ${conflicts.join("; ")}`
     );
-  await writeFile2(join3(directory, "package.json"), '{ "private": true }\n');
+  await writeFile2(join2(directory, "package.json"), '{ "private": true }\n');
   try {
     await promisify(execFile)(
       "npm",
@@ -640,10 +624,9 @@ async function install(directory, specs) {
     );
   }
 }
-async function refuseOffSurface(path) {
-  let surface;
+async function readSurface(path) {
   try {
-    surface = JSON.parse(await readFile2(path, "utf8"));
+    return JSON.parse(await readFile2(path, "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") {
       throw new Error(
@@ -653,20 +636,16 @@ async function refuseOffSurface(path) {
     }
     throw error;
   }
-  if (surface.node !== process.version) {
-    throw new Error(
-      `the surface is ${surface.node} but this is Node ${process.version}; probe on ${surface.node}`
-    );
-  }
 }
 async function main() {
   const { values } = parseArgs({
     options: {
-      catalog: { type: "string", default: join3(skill, "catalog") },
-      surface: { type: "string", default: join3(skill, "surface.json") },
+      catalog: { type: "string", default: join2(skill, "catalog") },
+      surface: { type: "string", default: join2(skill, "surface.json") },
       entry: { type: "string", multiple: true },
       site: { type: "string" },
       from: { type: "string" },
+      "node-mirror": { type: "string" },
       child: { type: "boolean", default: false }
     }
   });
@@ -674,14 +653,15 @@ async function main() {
     await child();
     return 0;
   }
-  await refuseOffSurface(values.surface);
+  const surface = await readSurface(values.surface);
+  await runOn(surface.node, { mirror: values["node-mirror"] });
   let rows;
   if (values.site) {
     if (!values.from) throw new Error("--site needs --from <workspace>");
-    const url = pathToFileURL2(resolve(values.site)).href;
+    const url = pathToFileURL(resolve(values.site)).href;
     const { default: entry } = await import(url);
     rows = await runEntry(
-      runnable({ id: basename2(values.site, ".mjs"), url, entry }),
+      runnable({ id: basename(values.site, ".mjs"), url, entry }),
       resolve(values.from)
     );
   } else {

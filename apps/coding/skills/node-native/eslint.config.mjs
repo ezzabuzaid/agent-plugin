@@ -8,7 +8,7 @@ export default defineConfig(
   ...baseConfig,
   // The catalog probes are Node API samples the skill runs one by one, not the skill's code.
   { ignores: ['catalog/**'] },
-  // The committed bundle that build.ts makes of scripts/src/probe.mjs.
+  // The committed bundles that build.ts makes of the four scripts in scripts/src.
   { ignores: ['scripts/dist/**'] },
   {
     files: ['**/*.mjs'],

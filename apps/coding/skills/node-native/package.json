@@ -8,7 +8,12 @@
     "catalog:check": "node check-catalog.mjs"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.857"
+    "@zukhruf/fs": "^0.8.857",
+    "@zukhruf/shell": "^0.8.857",
+    "dockerfile-ast": "^0.7.1",
+    "get-node": "^15.0.4",
+    "sh-syntax": "0.8.7",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",

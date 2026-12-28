@@ -36,19 +36,19 @@ description: >
   Node can replace. Only a rule that a repo has on protects that code on each
   lint run. The report names the findings that can become a rule (step 7).
 
-All scripts live in `scripts/` next to this file; run them as
-`node <this skill's directory>/scripts/<name>.mjs`, and the probe as
-`scripts/dist/probe.mjs`. Each script's header comment
-is its full contract. They run only on the Node the surface snapshot was built
-on (`surface.json` → `node`). If the running Node differs, stop and say which
-Node to use.
+All scripts live in `scripts/dist/` next to this file; run them as
+`node <this skill's directory>/scripts/dist/<name>.mjs`. Each script's header
+comment is its full contract. Any Node can start them: a script whose result
+depends on the Node runs itself on the one the surface snapshot was built on
+(`surface.json` → `node`). When the machine's Node differs, the script
+downloads that Node once, with a checksum.
 
 ## Procedure
 
 ### 1. Check the catalog against the LTS
 
 ```
-node scripts/surface.mjs --check
+node scripts/dist/surface.mjs --check
 ```
 
 Exit 1 means the LTS moved past the snapshot: the catalog has not reviewed the
@@ -63,7 +63,7 @@ purpose; the lint check in step 4 finds bans that live in shared lint configs.
 ### 3. Inventory
 
 ```
-node scripts/inventory.mjs <repo>
+node scripts/dist/inventory.mjs <repo>
 ```
 
 It lists, per workspace: covered dependencies with their import sites (`mapped`
@@ -182,7 +182,7 @@ each Replace, Partial and Deprecated in Node line.
   deprecated call is an `api` item, also when an idiom seed found it.
 
 ```
-node scripts/rules.mjs <scratchpad>/findings.json
+node scripts/dist/rules.mjs <scratchpad>/findings.json
 ```
 
 It puts each subject into one group, with its site count:

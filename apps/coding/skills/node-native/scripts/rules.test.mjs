@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const script = fileURLToPath(new URL('./rules.mjs', import.meta.url));
+const script = fileURLToPath(new URL('./src/rules.mjs', import.meta.url));
 
 // Runs rules.mjs on findings, with a catalog of the given entries and a surface
 // of the given APIs, all written into `dir`. Resolves to { code, stdout, stderr }.

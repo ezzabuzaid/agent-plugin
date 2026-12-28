@@ -49,9 +49,12 @@
 //     by its bare name) is a `loads` probe-error: key a file of the package.
 // Rows of an entry with `flags` or `env` carry them, so a report can name them.
 //
-// Probes judge the Node they run on, so every run is refused unless that Node
-// is the one the surface snapshot was built on (`--surface`, default
-// surface.json in this script's skill directory): the current LTS.
+// Probes judge the Node they run on, so the script runs itself on the Node the
+// surface snapshot was built on (`--surface`, default surface.json in this
+// script's skill directory): the current LTS. When the machine's Node is
+// another version, that Node is downloaded once, with a checksum, into
+// get-node's cache folder. `--node-mirror <url>`, in both forms below, is the
+// base URL it is downloaded from (default: get-node's rule, see on-node.mjs).
 //
 //   node scripts/dist/probe.mjs [--catalog <dir>] [--entry <id>]...
 //     Installs every `<package>@<version>` the selected entries name into one
@@ -72,7 +75,8 @@
 //
 // Stdout is one JSON document: { rows: [{ entry, group, member, claim, verdict,
 // native, other }] }. Exit 0: every row holds. Exit 1: a row does not hold.
-// Exit 2: the run failed (install, import, timeout), reason on stderr.
+// Exit 2: the run failed (fetch of Node, install, import, timeout), reason on
+// stderr.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -83,7 +87,8 @@ import { inspect, isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { parseSpec, readCatalog } from '../catalog.mjs';
+import { parseSpec, readCatalog } from './catalog.mjs';
+import { runOn } from './on-node.mjs';
 
 // The source in scripts/src and its bundle in scripts/dist sit at the same depth, so both find
 // the skill directory two levels up.
@@ -374,10 +379,9 @@ async function install(directory, specs) {
   }
 }
 
-async function refuseOffSurface(path) {
-  let surface;
+async function readSurface(path) {
   try {
-    surface = JSON.parse(await readFile(path, 'utf8'));
+    return JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') {
       throw new Error(
@@ -386,11 +390,6 @@ async function refuseOffSurface(path) {
       );
     }
     throw error;
-  }
-  if (surface.node !== process.version) {
-    throw new Error(
-      `the surface is ${surface.node} but this is Node ${process.version}; probe on ${surface.node}`,
-    );
   }
 }
 
@@ -402,6 +401,7 @@ async function main() {
       entry: { type: 'string', multiple: true },
       site: { type: 'string' },
       from: { type: 'string' },
+      'node-mirror': { type: 'string' },
       child: { type: 'boolean', default: false },
     },
   });
@@ -409,7 +409,8 @@ async function main() {
     await child();
     return 0;
   }
-  await refuseOffSurface(values.surface);
+  const surface = await readSurface(values.surface);
+  await runOn(surface.node, { mirror: values['node-mirror'] });
 
   let rows;
   if (values.site) {

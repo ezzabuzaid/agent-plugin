@@ -13,16 +13,22 @@
 // what the docs record in shapes the walk cannot read. Events are left out:
 // they are behavior of a class that is already in the surface.
 //
-//   node scripts/surface.mjs [--check | --write]
+//   node scripts/dist/surface.mjs [--check | --write]
 //     [--index <path|url>] [--docs <path|url>] [--surface <path>] [--catalog <path>]
+//     [--node-mirror <url>]
 //
 //   --check  compares the LTS in index.json with the snapshot's `node`. Nothing
 //            else is fetched or built.
 //   default  builds the surface and prints its drift from the snapshot and the
 //            catalog.
 //   --write  also replaces the snapshot, one api per line sorted by id, so a
-//            refresh reads as a line diff. Building is refused unless the
-//            running Node is the LTS, because the `js:` members come from it.
+//            refresh reads as a line diff.
+//
+// A build runs itself on the LTS, because the `js:` members come from the
+// running Node. When the machine's Node is another version, the LTS is
+// downloaded once, with a checksum, into get-node's cache folder.
+// `--node-mirror` is the base URL it is downloaded from (default: get-node's
+// rule, see on-node.mjs). `--check` runs on any Node.
 //
 // The catalog is a directory with one module per entry, `<id>.mjs`, whose
 // default export carries at least `apis` (surface ids) and `reviewedAt` (the
@@ -39,17 +45,17 @@
 // `changedSinceReview` lists each doc change that reached the LTS line after
 // the catalog entry's `reviewedAt`; `dangling` lists catalog api ids the
 // surface does not have.
-// Exit 0: no drift. Exit 1: drift. Exit 2: refused or failed, reason on stderr.
+// Exit 0: no drift. Exit 1: drift. Exit 2: failed, reason on stderr.
 import { readFile, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
 import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { readCatalog } from './catalog.mjs';
+import { runOn } from './on-node.mjs';
 
-const skill = fileURLToPath(new URL('..', import.meta.url));
+const skill = join(import.meta.dirname, '..', '..');
 
 const API_TYPES = new Set([
   'class',
@@ -367,6 +373,7 @@ async function main() {
       docs: { type: 'string' },
       surface: { type: 'string', default: join(skill, 'surface.json') },
       catalog: { type: 'string', default: join(skill, 'catalog') },
+      'node-mirror': { type: 'string' },
     },
   });
   if (values.check && values.write)
@@ -387,11 +394,7 @@ async function main() {
     return lts === snapshot.node ? 0 : 1;
   }
 
-  if (process.version !== lts) {
-    throw new Error(
-      `the LTS is ${lts} but this is Node ${process.version}; run the build on ${lts}`,
-    );
-  }
+  await runOn(lts, { mirror: values['node-mirror'] });
   const docs = await load(
     values.docs ?? `https://nodejs.org/docs/${lts}/api/all.json`,
   );

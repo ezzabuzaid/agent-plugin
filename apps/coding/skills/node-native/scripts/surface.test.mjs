@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const script = fileURLToPath(new URL('./surface.mjs', import.meta.url));
+import { RELEASE, nodeMirror } from './testing/node-mirror.mjs';
+
+const script = fileURLToPath(new URL('./src/surface.mjs', import.meta.url));
 
 async function surface(
   signal,
@@ -31,7 +33,11 @@ async function surface(
       join(dir, 'catalog'),
       ...args,
     ],
-    { env: { PATH: process.env.PATH }, signal, killSignal: 'SIGKILL' },
+    {
+      env: { PATH: process.env.PATH, HOME: dir },
+      signal,
+      killSignal: 'SIGKILL',
+    },
   );
   let stdout = '';
   let stderr = '';
@@ -89,8 +95,9 @@ const styleText = {
   },
 };
 
-test('a build on a Node that is not the LTS exits 2 and leaves the snapshot as it was', async (t) => {
+test('a build on a Node that is not the LTS runs again on the LTS, with its arguments and exit code, and leaves the snapshot to that run', async (t) => {
   await using dir = await new TemporaryFiles().directory('surface-');
+  await using mirror = await nodeMirror({ ends: 'process.exitCode = 7;' });
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
@@ -98,20 +105,31 @@ test('a build on a Node that is not the LTS exits 2 and leaves the snapshot as i
   await surface(t.signal, dir.path, ['--write']);
   const before = await readFile(join(dir.path, 'surface.json'), 'utf8');
   await writeJson(join(dir.path, 'index.json'), [
-    { version: 'v0.0.1', lts: 'Elsewhere' },
+    { version: RELEASE, lts: 'Elsewhere' },
     { version: process.version, lts: false },
   ]);
 
   const { status, stderr, json } = await surface(t.signal, dir.path, [
     '--write',
+    '--node-mirror',
+    mirror.url,
   ]);
 
-  assert.equal(status, 2);
-  assert.ok(
-    stderr.includes(`the LTS is v0.0.1 but this is Node ${process.version}`),
-    stderr,
-  );
-  assert.equal(json, null);
+  assert.equal(status, 7, stderr);
+  assert.deepEqual(json, [
+    script,
+    '--index',
+    join(dir.path, 'index.json'),
+    '--docs',
+    join(dir.path, 'all.json'),
+    '--surface',
+    join(dir.path, 'surface.json'),
+    '--catalog',
+    join(dir.path, 'catalog'),
+    '--write',
+    '--node-mirror',
+    mirror.url,
+  ]);
   assert.equal(await readFile(join(dir.path, 'surface.json'), 'utf8'), before);
 });
 

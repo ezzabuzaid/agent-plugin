@@ -5,8 +5,8 @@ description: >
   surface snapshot, reviews every API that is new or changed since the last
   review, writes or updates catalog entries with their probes, and re-runs every
   probe so a gap the LTS closed turns into a mapping. Run inside the
-  agent-plugin repository, on the LTS Node, when `node-native` reports that the
-  catalog lags the LTS, or to build the catalog the first time.
+  agent-plugin repository when `node-native` reports that the catalog lags the
+  LTS, or to build the catalog the first time.
 disable-model-invocation: true
 ---
 
@@ -14,20 +14,19 @@ disable-model-invocation: true
 
 The skill this refreshes is `apps/coding/skills/node-native/` of the
 agent-plugin repository: the catalog is its `catalog/`, one module per entry;
-the snapshot is its `surface.json`; the scripts are its `scripts/`. Each
-script's header comment is its full contract. Run each command below in that
-folder, on the Node that `index.json` names as LTS.
+the snapshot is its `surface.json`; the scripts are its `scripts/dist/`, built
+from `scripts/src/`. Each script's header comment is its full contract. Run each
+command below in that folder.
 
 ## Procedure
 
 ### 1. Rebuild the snapshot
 
 ```
-node scripts/surface.mjs --write
+node scripts/dist/surface.mjs --write
 ```
 
-Exit 2 means this Node is not the LTS: switch, and run again. Exit 1 prints the
-drift:
+Exit 1 prints the drift:
 
 - `new`: APIs the last review did not see (all of them on the first build).
 - `changedSinceReview`: doc changes that reached the LTS line after an entry's

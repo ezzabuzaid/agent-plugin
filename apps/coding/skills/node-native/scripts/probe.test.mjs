@@ -11,6 +11,8 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { RELEASE, nodeMirror } from './testing/node-mirror.mjs';
+
 const script = fileURLToPath(new URL('./src/probe.mjs', import.meta.url));
 
 // Every run names a surface snapshot; `node` is the Node it claims to be built
@@ -86,23 +88,30 @@ const leftoverScratch = async (dir) =>
     name.startsWith('node-native-probe-'),
   );
 
-test('a run on a Node other than the one the surface was built on is refused before anything is probed', async (t) => {
+test('a run on a Node other than the one the surface was built on probes nothing itself and runs again on that Node, with its arguments and exit code', async (t) => {
   await using dir = await new TemporaryFiles().directory('probe-');
+  await using mirror = await nodeMirror({ ends: 'process.exitCode = 7;' });
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: { greet: { native: () => 'Hello, Ada!', package: (greeter) => greeter.greet('Ada') } } } };\n`,
   );
 
-  const offSurface = await probe(t.signal, dir.path, args, { node: 'v0.0.1' });
-
-  assert.equal(offSurface.status, 2);
-  assert.ok(
-    offSurface.stderr.includes(
-      `the surface is v0.0.1 but this is Node ${process.version}; probe on v0.0.1`,
-    ),
-    offSurface.stderr,
+  const { status, stderr, json } = await probe(
+    t.signal,
+    dir.path,
+    [...args, '--node-mirror', mirror.url],
+    { node: RELEASE, env: { HOME: dir.path } },
   );
-  assert.equal(offSurface.json, null);
+
+  assert.equal(status, 7, stderr);
+  assert.deepEqual(json, [
+    script,
+    '--surface',
+    join(dir.path, 'surface.json'),
+    ...args,
+    '--node-mirror',
+    mirror.url,
+  ]);
 });
 
 test('a mapping whose native side differs from the package, or throws, is reported broken', async (t) => {

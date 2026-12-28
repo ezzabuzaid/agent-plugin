@@ -10,7 +10,9 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const script = fileURLToPath(new URL('./inventory.mjs', import.meta.url));
+import { RELEASE, nodeMirror } from './testing/node-mirror.mjs';
+
+const script = fileURLToPath(new URL('./src/inventory.mjs', import.meta.url));
 
 // Captured from https://unpkg.com/module-replacements@3.4.0/manifests/ and
 // trimmed to the entries these tests read (`engines` and `webFeatureId` left
@@ -318,23 +320,24 @@ test('a target that is not a git work tree is refused instead of reporting nothi
   assert.equal(json, null);
 });
 
-test('a run on a Node other than the surface snapshot’s is refused', async (t) => {
+test('a run on a Node other than the surface snapshot’s runs again on the snapshot’s, with its arguments and exit code', async (t) => {
   await using dir = await new TemporaryFiles().directory('inventory-');
-  await repoWith(join(dir.path, 'repo'), { 'package.json': '{}' });
+  await using mirror = await nodeMirror({ ends: 'process.exitCode = 7;' });
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, { 'package.json': '{}' });
+  const surface = join(dir.path, 'surface.json');
+  await write(surface, JSON.stringify({ node: RELEASE, apis: {} }));
+  const args = ['--surface', surface, '--node-mirror', mirror.url];
 
-  const { status, stderr, json } = await scan(
+  const { status, stderr, json } = await inventory(
     t.signal,
+    repo,
+    args,
     dir.path,
-    join(dir.path, 'repo'),
-    { node: 'v0.0.1' },
   );
 
-  assert.equal(status, 2);
-  assert.ok(
-    stderr.includes(`is v0.0.1 but this is Node ${process.version}`),
-    stderr,
-  );
-  assert.equal(json, null);
+  assert.equal(status, 7, stderr);
+  assert.deepEqual(json, [script, repo, ...args]);
 });
 
 test('e18e manifests that cannot be fetched stop the run and name the URL, whether the server errs or nothing answers', async (t) => {

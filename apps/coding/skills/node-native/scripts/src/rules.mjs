@@ -2,7 +2,7 @@
 // knows for it, so the report can name the rule candidates. It reads the
 // catalog and the run's findings, and builds and measures nothing.
 //
-//   node scripts/rules.mjs <findings.json> [--catalog <dir>] [--surface <path>]
+//   node scripts/dist/rules.mjs <findings.json> [--catalog <dir>] [--surface <path>]
 //
 // <findings.json> is an array with one finding per site that the run reports
 // under Replace, Partial or Deprecated in Node:
@@ -34,12 +34,11 @@
 // not have, or a read failed; reason on stderr.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseSpec, readCatalog } from './catalog.mjs';
 
-const skill = fileURLToPath(new URL('..', import.meta.url));
+const skill = join(import.meta.dirname, '..', '..');
 const KINDS = ['idiom', 'dependency', 'api'];
 const STATES = ['on', 'unmeasured', 'failed', 'off'];
 

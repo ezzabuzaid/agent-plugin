@@ -26,7 +26,7 @@ apps/coding/hooks/subagents/bundle/
 apps/coding/skills/*
 !apps/coding/skills/harness-experiment-builder/
 !apps/coding/skills/node-native/
-# The committed bundle that node-native's build.ts makes of scripts/src/probe.mjs.
+# The committed bundles that node-native's build.ts makes of the four scripts in scripts/src.
 apps/coding/skills/node-native/scripts/dist/
 # Catalog entries: a test matches each idiom seed against its idiom()'s source text, so a reformat changes what an entry claims (its eslint config ignores them too).
 apps/coding/skills/node-native/catalog/
