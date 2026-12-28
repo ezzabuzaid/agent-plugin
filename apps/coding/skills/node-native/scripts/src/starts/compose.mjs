@@ -1,6 +1,8 @@
 // The services of a compose file.
+import { ShellSyntaxError } from '@zukhruf/shell';
+
 import { argvText } from './commands.mjs';
-import { Tree, isRecord, refuser } from './tree.mjs';
+import { Tree, UnreadableText, isRecord, refuser } from './tree.mjs';
 
 const form = 'compose';
 // `$$` is a dollar sign; `$NAME` and `${NAME…}` are values of the environment Compose runs in.
@@ -54,8 +56,13 @@ export async function composeRows(context, file, text) {
       let words = null;
       let reason = `\`${key}\` is not a string or a list of strings`;
       if (typeof value === 'string') {
-        words = await splitString(reader, value);
         reason = `\`${key}\` is more than words, and Compose runs no shell`;
+        try {
+          words = await reader.splitWords(value);
+        } catch (error) {
+          if (error instanceof UnreadableText) reason = error.message;
+          else if (!(error instanceof ShellSyntaxError)) throw error;
+        }
       } else if (Array.isArray(value) && value.every(isScalarValue))
         words = value.map(String);
       if (words === null) {
@@ -88,15 +95,6 @@ export async function composeRows(context, file, text) {
     );
   }
   return rows;
-}
-
-async function splitString(reader, text) {
-  try {
-    return await reader.splitWords(text);
-  } catch (error) {
-    if (error.name === 'ShellSyntaxError') return null;
-    throw error;
-  }
 }
 
 // A map (`A: 1`) or a list (`- A=1`). A name with no value takes the value of the environment

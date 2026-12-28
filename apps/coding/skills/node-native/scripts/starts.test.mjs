@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { rm, symlink } from 'node:fs/promises';
+import { mkdir, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -29,19 +29,27 @@ const APIS = {
   }),
   'cli:--inspect': flagEntry({ value: 'optional' }),
   'cli:--stack-trace-limit': flagEntry({ value: 'unknown' }),
+  'cli:--interactive': flagEntry({ aliases: ['-i'] }),
+  'cli:--build-sea': flagEntry({ value: true }),
+  'cli:--prof-process': flagEntry({}),
   'cli:NODE_OPTIONS': { kind: 'env' },
   'cli:NODE_NO_WARNINGS': { kind: 'env' },
 };
 
 /**
  * The starts that the inventory lists for a repository that holds `files` (path → text) and
- * `links` (path → target), and tracks the paths of `missing` too, which are not on the disk.
+ * `links` (path → target), and tracks the paths of `missing` too, which are not on the disk, and
+ * those of `submodules`, each a folder.
  *
  * @param {AbortSignal} signal
  * @param {Record<string, string>} files
- * @param {{ links?: Record<string, string>, missing?: string[] }} [also]
+ * @param {{ links?: Record<string, string>, missing?: string[], submodules?: string[] }} [also]
  */
-async function readRows(signal, files, { links = {}, missing = [] } = {}) {
+async function readRows(
+  signal,
+  files,
+  { links = {}, missing = [], submodules = [] } = {},
+) {
   await using dir = await new TemporaryFiles().directory('starts-');
   const repo = join(dir.path, 'repo');
   const gone = Object.fromEntries(missing.map((path) => [path, '']));
@@ -53,6 +61,21 @@ async function readRows(signal, files, { links = {}, missing = [] } = {}) {
       env: gitEnv(dir.path),
     });
     await rm(join(repo, path));
+  }
+  for (const path of submodules) {
+    await mkdir(join(repo, path), { recursive: true });
+    await promisify(execFile)(
+      'git',
+      [
+        '-C',
+        repo,
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `160000,${'1'.repeat(40)},${path}`,
+      ],
+      { env: gitEnv(dir.path) },
+    );
   }
   const { status, stderr, json } = await scan(signal, dir.path, repo, {
     apis: APIS,
@@ -258,6 +281,49 @@ void test.each(
     { command: 'node - a', mode: 'stdin', arguments: ['a'] },
     { command: 'node < x.js', mode: 'stdin' },
     { command: 'node', mode: 'repl' },
+    {
+      command: 'node -i',
+      flags: [flag('-i', 'cli:--interactive')],
+      mode: 'repl',
+    },
+    {
+      command: 'node --interactive < x.js',
+      flags: [flag('--interactive', 'cli:--interactive')],
+      mode: 'repl',
+    },
+    {
+      command: 'node --build-sea sea.json',
+      flags: [flag('--build-sea', 'cli:--build-sea', 'sea.json')],
+      mode: 'sea',
+    },
+    {
+      command: 'node --prof-process --watch isolate.log',
+      flags: [flag('--prof-process', 'cli:--prof-process')],
+      mode: 'info',
+      arguments: ['--watch', 'isolate.log'],
+    },
+    {
+      command: 'node inspect localhost:9229',
+      mode: 'inspect',
+      arguments: ['localhost:9229'],
+    },
+    {
+      command: 'node inspect -p 42',
+      mode: 'inspect',
+      arguments: ['-p', '42'],
+    },
+    {
+      command: 'node inspect --probe x.js:1 --expr a x.js',
+      mode: 'inspect',
+      arguments: ['--probe', 'x.js:1', '--expr', 'a', 'x.js'],
+    },
+    { command: 'node inspect', mode: 'inspect' },
+    {
+      command: 'node --run inspect inspect x.js',
+      flags: [flag('--run', 'cli:--run', 'inspect')],
+      mode: 'run',
+      arguments: ['inspect', 'x.js'],
+    },
   ],
   ({ command, ...fields }) =>
     test(`\`${command}\` has no entry file, and the mode ${fields.mode}`, async (t) => {
@@ -324,6 +390,10 @@ void test.each(
       flags: [flag('--inspect', 'cli:--inspect', '0')],
     },
     {
+      command: 'node -i x.js',
+      flags: [flag('-i', 'cli:--interactive')],
+    },
+    {
       command: 'node --stack-trace-limit --watch x.js',
       flags: [
         flag('--stack-trace-limit', 'cli:--stack-trace-limit'),
@@ -340,6 +410,51 @@ void test.each(
       ]);
     }),
 );
+
+// Breaks when the word `inspect` is given as the file that Node runs.
+void test.each(
+  [
+    { command: 'node inspect x.js a', arguments: ['a'] },
+    { command: 'node inspect --port=9230 x.js' },
+    {
+      command: 'node --watch inspect --import=./a.mjs x.js',
+      flags: [
+        flag('--watch', 'cli:--watch'),
+        flag('--import', 'cli:--import', './a.mjs'),
+      ],
+    },
+    {
+      command: 'node --test inspect x.js',
+      flags: [flag('--test', 'cli:--test')],
+    },
+  ],
+  ({ command, ...fields }) =>
+    test(`\`${command}\` debugs the entry x.js, in the mode inspect`, async (t) => {
+      const rows = await readRows(t.signal, scripts({ a: command }));
+
+      assert.deepEqual(rows, [
+        node({
+          ...script('a', 3, command),
+          mode: 'inspect',
+          entry: 'x.js',
+          ...fields,
+        }),
+      ]);
+    }),
+);
+
+test('a file with the path `./inspect` is an entry like any other', async (t) => {
+  const command = 'node ./inspect x.js';
+  const rows = await readRows(t.signal, scripts({ a: command }));
+
+  assert.deepEqual(rows, [
+    node({
+      ...script('a', 3, command),
+      entry: './inspect',
+      arguments: ['x.js'],
+    }),
+  ]);
+});
 
 test('a word after a flag that may take a value is unknown, since it may be the entry or the value', async (t) => {
   const command = 'node --stack-trace-limit 5 x.js';
@@ -412,6 +527,138 @@ test('a NODE_OPTIONS that Node refuses is an unread row beside the start, not lo
       reason: 'NODE_OPTIONS has a quote that does not end',
     }),
   ]);
+});
+
+// Breaks when a flag beside an expansion is lost, or when an expansion is dropped with no trace.
+void test.each(
+  [
+    {
+      command: 'NODE_OPTIONS="$NODE_OPTIONS --import=x" node x.js',
+      flags: [flag('--import', 'cli:--import', 'x', 'NODE_OPTIONS')],
+      unknown: ['$NODE_OPTIONS'],
+    },
+    {
+      command: `NODE_OPTIONS="--import \\"a b\\" $A"' --watch' node x.js`,
+      flags: [
+        flag('--import', 'cli:--import', 'a b', 'NODE_OPTIONS'),
+        flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS'),
+      ],
+      unknown: ['$A'],
+    },
+    {
+      command: 'NODE_OPTIONS="--watch --import=$A/b" node x.js',
+      flags: [flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS')],
+      unknown: ['--import=$A/b'],
+    },
+    {
+      command: 'NODE_OPTIONS="$A b --watch" node x.js',
+      flags: [flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS')],
+      unknown: ['$A', 'b'],
+    },
+    {
+      command: 'NODE_OPTIONS=$A node x.js $B',
+      arguments: ['$B'],
+      unknown: ['$B', '$A'],
+    },
+    {
+      command: 'env NODE_OPTIONS="$NODE_OPTIONS --watch" node x.js',
+      wrappers: [
+        { name: 'env', words: ['NODE_OPTIONS=$NODE_OPTIONS --watch'] },
+      ],
+      flags: [flag('--watch', 'cli:--watch', undefined, 'NODE_OPTIONS')],
+      unknown: ['NODE_OPTIONS=$NODE_OPTIONS --watch', '$NODE_OPTIONS'],
+    },
+  ],
+  ({ command, ...fields }) =>
+    test(`\`${command}\` keeps the flags that the text gives, and its expansion is unknown`, async (t) => {
+      const rows = await readRows(t.signal, scripts({ a: command }));
+
+      assert.deepEqual(rows, [
+        node({
+          ...script('a', 3, command),
+          env: [
+            { name: 'NODE_OPTIONS', value: null, from: 'command', node: true },
+          ],
+          entry: 'x.js',
+          ...fields,
+        }),
+      ]);
+    }),
+);
+
+// Breaks when a NODE_OPTIONS whose text is not beside the command disappears from the row.
+test('a NODE_OPTIONS that is set elsewhere to a value the text does not give is unknown by its name', async (t) => {
+  const rows = await readRows(t.signal, {
+    'a.sh': 'export NODE_OPTIONS="$NODE_OPTIONS --watch"; node x.js\n',
+    'compose.yml': `services:
+  api:
+    command: node x.js
+    environment: [NODE_OPTIONS]
+`,
+    Dockerfile:
+      'FROM node:26\nENV NODE_OPTIONS="$X --watch"\nCMD ["node", "x.js"]\n',
+    '.github/workflows/ci.yml': `jobs:
+  a:
+    steps:
+      - run: NODE_OPTIONS="\${{ env.A }} --watch" node x.js
+`,
+  });
+
+  assert.deepEqual(
+    rows.map(({ file, flags, unknown }) => ({ file, flags, unknown })),
+    ['.github/workflows/ci.yml', 'Dockerfile', 'a.sh', 'compose.yml'].map(
+      (file) => ({ file, flags: [], unknown: ['NODE_OPTIONS'] }),
+    ),
+  );
+});
+
+// Breaks when a start is merged into another one of the same words, or when a loop repeats it.
+test('two statements of the same words are two starts, and a statement that a loop or a function runs again is one', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    scripts({
+      folders: 'cd a && node b.js && cd ../b && node b.js',
+      env: 'export M=1; node b.js; M=2 node b.js; node b.js',
+      nested: "sh -c 'node b.js'; sh -c 'node b.js'",
+      loop: `for i in 1 2; do node b.js; sh -c 'node c.js'; eval 'node "d.js"'; done`,
+      function: 'f() { node b.js; }; f; f',
+      unread: 'eval "$A"; eval "$A"; for i in 1 2; do eval "$B"; done',
+    }),
+  );
+
+  assert.deepEqual(
+    rows.map(({ name, kind, entry }) => [name, kind, entry]),
+    [
+      ['folders', 'node', 'b.js'],
+      ['folders', 'node', 'b.js'],
+      ['env', 'node', 'b.js'],
+      ['env', 'node', 'b.js'],
+      ['env', 'node', 'b.js'],
+      ['nested', 'node', 'b.js'],
+      ['nested', 'node', 'b.js'],
+      ['loop', 'node', 'b.js'],
+      ['loop', 'node', 'c.js'],
+      ['loop', 'node', 'd.js'],
+      ['function', 'node', 'b.js'],
+      ['unread', 'unread', undefined],
+      ['unread', 'unread', undefined],
+      ['unread', 'unread', undefined],
+    ],
+  );
+});
+
+test('a start in a folder outside the repository has the absolute path of that folder', async (t) => {
+  const rows = await readRows(t.signal, {
+    'project.json': `{
+  "targets": { "a": { "command": "node x.js", "options": { "cwd": "/srv/app" } } }
+}
+`,
+  });
+
+  assert.deepEqual(
+    rows.map(({ cwd, entry }) => ({ cwd, entry })),
+    [{ cwd: '/srv/app', entry: 'x.js' }],
+  );
 });
 
 test('each simple command of a script has a row, wrappers come off, and cross-env stays a program', async (t) => {
@@ -834,6 +1081,193 @@ test('a step in a shell other than bash or sh is unread and names the shell, als
   ]);
 });
 
+test('the `defaults.run` of a workflow and of a job give the shell and the folder of a step, the nearest first', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.github/workflows/ci.yml': `defaults:
+  run:
+    shell: pwsh
+    working-directory: all
+jobs:
+  own:
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: node a.js
+      - run: node b.js
+        working-directory: step
+  none:
+    steps:
+      - run: node c.js
+`,
+  });
+
+  assert.deepEqual(
+    rows.map(({ name, cwd, entry, reason }) => ({ name, cwd, entry, reason })),
+    [
+      { name: 'own[0]', cwd: 'all', entry: 'a.js', reason: undefined },
+      { name: 'own[1]', cwd: 'step', entry: 'b.js', reason: undefined },
+      {
+        name: 'none[0]',
+        cwd: undefined,
+        entry: undefined,
+        reason: 'the shell is pwsh, not bash or sh',
+      },
+    ],
+  );
+});
+
+// Breaks when a value of a wrong type is used as text or ignored with no row.
+test('a `name`, `working-directory` or `defaults` of a wrong type in a workflow is unread, and the start is still there', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.github/workflows/ci.yml': `defaults: 3
+jobs:
+  a:
+    defaults:
+      run: [bash]
+    steps:
+      - name: { a: 1 }
+        id: build
+        run: node a.js
+      - run: node b.js
+        working-directory: { a: 1 }
+  b:
+    defaults:
+      run:
+        working-directory: [x]
+    steps:
+      - name: 7
+        run: node c.js
+`,
+  });
+
+  const at = { file: '.github/workflows/ci.yml', form: 'workflow-step' };
+  assert.deepEqual(rows, [
+    unread({
+      ...at,
+      line: 1,
+      command: '3',
+      reason: 'the `defaults` of the workflow is not a map',
+    }),
+    unread({
+      ...at,
+      name: 'a',
+      line: 5,
+      command: '[bash]',
+      reason: 'the `defaults.run` of the job is not a map',
+    }),
+    unread({
+      ...at,
+      name: 'build',
+      line: 7,
+      command: '{ a: 1 }',
+      reason: '`name` is not a string',
+    }),
+    node({
+      ...at,
+      name: 'build',
+      line: 9,
+      command: 'node a.js',
+      cwd: '.',
+      entry: 'a.js',
+    }),
+    node({
+      ...at,
+      name: 'a[1]',
+      line: 10,
+      command: 'node b.js',
+      entry: 'b.js',
+    }),
+    unread({
+      ...at,
+      name: 'a[1]',
+      line: 11,
+      command: '{ a: 1 }',
+      reason: '`working-directory` is not a string',
+    }),
+    unread({
+      ...at,
+      name: 'b',
+      line: 15,
+      command: '[x]',
+      reason: '`working-directory` is not a string',
+    }),
+    node({
+      ...at,
+      name: '7',
+      line: 18,
+      command: 'node c.js',
+      entry: 'c.js',
+    }),
+  ]);
+});
+
+// Breaks when a shell that is not text is read as the text "[object Object]".
+test('a `shell` of a wrong type in a workflow is unread by its own name, a step with one gives no start, and a default with one falls back', async (t) => {
+  const rows = await readRows(t.signal, {
+    '.github/workflows/ci.yml': `jobs:
+  a:
+    steps:
+      - name: build
+        shell: { a: 1 }
+        run: node a.js
+  b:
+    defaults:
+      run:
+        shell: [pwsh]
+    steps:
+      - name: check
+        run: node b.js
+`,
+  });
+
+  const at = { file: '.github/workflows/ci.yml', form: 'workflow-step' };
+  assert.deepEqual(rows, [
+    unread({
+      ...at,
+      name: 'build',
+      line: 5,
+      command: '{ a: 1 }',
+      reason: '`shell` is not a string',
+    }),
+    unread({
+      ...at,
+      name: 'b',
+      line: 10,
+      command: '[pwsh]',
+      reason: '`shell` is not a string',
+    }),
+    node({
+      ...at,
+      name: 'check',
+      line: 13,
+      command: 'node b.js',
+      cwd: '.',
+      entry: 'b.js',
+    }),
+  ]);
+});
+
+// Pins a limit, so that it is seen when it ends: the start is on line 4. Breaks when the row of
+// such a command gets another line or goes missing.
+test('a command whose words come from a variable has the line where the words are written, since the walk names no statement for it (zukhruf #11813)', async (t) => {
+  const rows = await readRows(t.signal, {
+    'a.sh': 'x="node a.js"\n\n\n$x z\n',
+  });
+
+  assert.deepEqual(rows, [
+    node({
+      file: 'a.sh',
+      form: 'shell-script',
+      name: 'a.sh',
+      line: 1,
+      command: "'node' 'a.js' z",
+      entry: 'a.js',
+      arguments: ['z'],
+    }),
+  ]);
+});
+
 test('a shell script has a row per command on its own line, and a shebang decides which files are scripts', async (t) => {
   const rows = await readRows(t.signal, {
     'a.sh': 'set -e\n\nnode a.js\n',
@@ -912,6 +1346,110 @@ CMD node y.js
       entry: 'y.js',
     }),
   ]);
+});
+
+// Breaks when a stage loses what the stage it is made from has set, or keeps what Docker resets.
+test('a stage made from an earlier one starts with its ENTRYPOINT, CMD, SHELL and ENV, and a new ENTRYPOINT drops the CMD of the earlier one', async (t) => {
+  const rows = await readRows(t.signal, {
+    Containerfile: `FROM node:26 AS Base
+SHELL ["/bin/bash", "-c"]
+ENV A=1
+ENTRYPOINT ["node"]
+CMD ["base.js"]
+FROM base AS cmd
+CMD ["cmd.js"]
+FROM base AS entrypoint
+ENTRYPOINT ["node", "own.js"]
+FROM base AS both
+CMD ["kept.js"]
+ENTRYPOINT ["node", "--watch"]
+FROM base AS shell
+RUN [[ -f x ]] && node bash.js
+FROM base-not AS other
+CMD ["node", "other.js"]
+`,
+  });
+
+  assert.deepEqual(
+    rows.map(({ name, line, entry, env, arguments: words }) => ({
+      name,
+      line,
+      entry,
+      words,
+      env: env.map((variable) => variable.name),
+    })),
+    [
+      { name: 'Base', line: 4, entry: 'base.js', words: [], env: ['A'] },
+      { name: 'cmd', line: 4, entry: 'cmd.js', words: [], env: ['A'] },
+      { name: 'shell', line: 4, entry: 'base.js', words: [], env: ['A'] },
+      { name: 'entrypoint', line: 9, entry: 'own.js', words: [], env: ['A'] },
+      { name: 'both', line: 12, entry: 'kept.js', words: [], env: ['A'] },
+      { name: 'shell', line: 14, entry: 'bash.js', words: [], env: ['A'] },
+      { name: 'other', line: 16, entry: 'other.js', words: [], env: [] },
+    ],
+  );
+});
+
+// Breaks when an instruction is read in the shell of a later SHELL, which Docker does not do.
+test('a CMD runs in the SHELL that is set above it, not in one below it', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: `FROM node:26 AS a
+SHELL ["pwsh", "-Command"]
+CMD node a.js
+SHELL ["/bin/sh", "-c"]
+RUN node b.js
+FROM a
+SHELL ["/bin/bash", "-c"]
+`,
+  });
+
+  const at = {
+    file: 'Dockerfile',
+    form: 'dockerfile',
+    line: 3,
+    command: 'CMD node a.js',
+    reason: 'the shell is pwsh, which no parser here reads',
+  };
+  assert.deepEqual(rows, [
+    unread({ ...at, name: 'a' }),
+    unread({ ...at, name: '1' }),
+    node({
+      file: 'Dockerfile',
+      form: 'dockerfile-run',
+      name: 'a',
+      line: 5,
+      command: 'node b.js',
+      entry: 'b.js',
+    }),
+  ]);
+});
+
+// Breaks when brackets alone make an exec form, or when a JSON escape loses its meaning.
+test('only a JSON list of strings is the exec form of an instruction, also over several lines, and any other text is a shell line', async (t) => {
+  const rows = await readRows(t.signal, {
+    Dockerfile: `FROM node:26
+RUN --mount=type=cache,target=/x ["node", "-e", "a\\nfoo\\u0026"]
+RUN ["node", \\
+  # why
+  "b.js"]
+RUN [ "node", "c.js" ] && node d.js
+RUN ["node", 1] || node e.js
+`,
+  });
+
+  assert.deepEqual(
+    rows.map(({ line, entry, flags }) => ({
+      line,
+      entry,
+      code: flags[0]?.value,
+    })),
+    [
+      { line: 2, entry: undefined, code: 'a\nfoo&' },
+      { line: 3, entry: 'b.js', code: undefined },
+      { line: 6, entry: 'd.js', code: undefined },
+      { line: 7, entry: 'e.js', code: undefined },
+    ],
+  );
 });
 
 test('a RUN here-document is the script itself, not a command with no program', async (t) => {
@@ -1184,6 +1722,129 @@ test('a file that does not parse, or is not there, is an unread row and stops no
       reason: 'the file cannot be read: ENOENT',
     }),
   ]);
+});
+
+// Breaks when the YAML reader's own errors end the run in place of one row.
+void test.each(
+  [{ merged: 'foo' }, { merged: '5' }, { merged: '' }],
+  ({ merged }) =>
+    test(`a YAML file with the merge key \`<<: ${merged}\` is one unread row and stops no other file`, async (t) => {
+      const rows = await readRows(t.signal, {
+        '.github/workflows/ci.yml': `jobs:\n  a:\n    <<: ${merged}\n`,
+        'a.sh': 'node a.js\n',
+        'compose.yml': `services:\n  a:\n    <<: ${merged}\n`,
+      });
+
+      const reason = 'not YAML: Merge sources must be maps or map aliases';
+      assert.deepEqual(rows, [
+        unread({
+          file: '.github/workflows/ci.yml',
+          form: 'workflow-step',
+          line: 1,
+          reason,
+        }),
+        node({
+          file: 'a.sh',
+          form: 'shell-script',
+          name: 'a.sh',
+          line: 1,
+          command: 'node a.js',
+          entry: 'a.js',
+        }),
+        unread({ file: 'compose.yml', form: 'compose', line: 1, reason }),
+      ]);
+    }),
+);
+
+// Breaks when a text that the parser or the walk cannot hold ends the run, or takes other starts
+// with it. The parser refuses more than 10,000 levels by itself; below that, the walk ends its
+// stack (zukhruf #11783). Each size is far from the depth where that starts: near it, the same
+// text passes in one run and fails in the next.
+const TOO_DEEP =
+  'not in the language of the shell: nesting is deeper than 10000 levels';
+const STACK_ENDED =
+  'too long or too deep for the walk of the shell text: Maximum call stack size exceeded';
+void test.each(
+  [
+    {
+      shape: 'a chain of 20,000 commands',
+      text: Array(20_000).fill('node x.js').join(' && '),
+      reasons: {
+        script: `${TOO_DEEP} (bash)`,
+        // Compose runs no shell, so it is refused before its depth is.
+        compose: '`command` is more than words, and Compose runs no shell',
+        manifest: `${TOO_DEEP} (posix)`,
+      },
+    },
+    {
+      shape: '8,000 nested parentheses',
+      text: `${'('.repeat(8000)}node x.js${')'.repeat(8000)}`,
+      reasons: {
+        script: STACK_ENDED,
+        compose: STACK_ENDED,
+        manifest: STACK_ENDED,
+      },
+    },
+  ],
+  ({ shape, text, reasons }) =>
+    test(`${shape} is one unread row that names the reason, and stops no other start`, async (t) => {
+      const rows = await readRows(t.signal, {
+        'a.sh': `node a.js\n${text}\n`,
+        'compose.yml': `services:\n  a:\n    command: ${text}\n  b:\n    command: node b.js\n`,
+        'package.json': JSON.stringify({
+          scripts: { a: text, b: 'node c.js' },
+        }),
+      });
+
+      assert.deepEqual(
+        rows.map(({ file, name, entry, reason }) => [
+          file,
+          name,
+          entry ?? reason,
+        ]),
+        [
+          ['a.sh', 'a.sh', reasons.script],
+          ['compose.yml', 'a', reasons.compose],
+          ['compose.yml', 'b', 'b.js'],
+          ['package.json', 'a', reasons.manifest],
+          ['package.json', 'b', 'c.js'],
+        ],
+      );
+    }),
+);
+
+test('a compose string that is not in the language of the shell is unread, not fatal', async (t) => {
+  const rows = await readRows(t.signal, {
+    'compose.yml': `services:\n  a:\n    command: node 'a\n`,
+  });
+
+  assert.deepEqual(rows, [
+    unread({
+      file: 'compose.yml',
+      form: 'compose',
+      name: 'a',
+      line: 3,
+      command: "node 'a",
+      reason: '`command` is more than words, and Compose runs no shell',
+    }),
+  ]);
+});
+
+// Breaks when git's entry for a folder or a link is taken for a file that cannot be read.
+test('a submodule and a link to itself hold no text, so they give no row and stop no other file', async (t) => {
+  const rows = await readRows(
+    t.signal,
+    { 'a.sh': 'node a.js\n', 'package.json': '{}' },
+    {
+      links: { 'loop.sh': 'loop.sh', 'loop.js': 'loop.js' },
+      submodules: ['vendor/lib', 'vendor/chart.js', 'tsconfig.json'],
+    },
+  );
+
+  assert.deepEqual(
+    rows.map(({ file, kind }) => [file, kind]),
+    [['a.sh', 'node']],
+  );
 });
 
 test('a tracked symbolic link is not followed, so no text outside the repository is read', async (t) => {

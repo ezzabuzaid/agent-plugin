@@ -1484,6 +1484,79 @@ test('a dependency that a commands row names is covered with no import, and its 
   ]);
 });
 
+// Breaks when a program that a runner names by its package is dropped, or is judged by another bin
+// than the one that npm runs: its only one, else the one with the name of the package.
+test('a start that npx or another runner names by its package is a site of that dependency, judged by the bin that npm runs', async (t) => {
+  await using dir = await new TemporaryFiles().directory('inventory-');
+  const repo = join(dir.path, 'repo');
+  await repoWith(repo, {
+    '.gitignore': 'node_modules\n',
+    'package.json': `{
+  "scripts": {
+    "a": "npx @scope/one check",
+    "b": "npm exec -- @scope/one@1 check",
+    "c": "pnpm dlx multi@^2 x",
+    "d": "pnpx multi@latest",
+    "e": "bunx unclear@1",
+    "f": "npx only",
+    "g": "npx gone@1",
+    "h": "multi@1"
+  },
+  "devDependencies": { "@scope/one": "1.0.0", "multi": "1.0.0", "unclear": "1.0.0" }
+}
+`,
+    'node_modules/@scope/one/package.json':
+      '{ "name": "@scope/one", "bin": { "only": "./o.js", "alias": "./o.js" } }',
+    'node_modules/multi/package.json':
+      '{ "name": "multi", "bin": { "second": "./s.js", "multi": "./m.js" } }',
+    'node_modules/unclear/package.json':
+      '{ "name": "unclear", "bin": { "p": "./p.js", "q": "./q.js" } }',
+  });
+  const sides = 'native: () => 1, package: () => 1';
+
+  const { status, stderr, json } = await scan(t.signal, dir.path, repo, {
+    entries: {
+      start: writeEntry(`commands: {
+        '@scope/one@1.0.0': { only: { ${sides} } },
+        'multi@1.0.0': { multi: { ${sides} } },
+        'unclear@1.0.0': { p: { ${sides} } },
+      }`),
+    },
+  });
+
+  assert.equal(status, 0, stderr);
+  const { starts, dependencies } = findWorkspace(json, '.');
+  assert.deepEqual(
+    starts.map((row) => [row.name, row.program, row.package]),
+    [
+      ['a', '@scope/one', '@scope/one'],
+      ['b', '@scope/one@1', '@scope/one'],
+      ['c', 'multi@^2', 'multi'],
+      ['d', 'multi@latest', 'multi'],
+      ['e', 'unclear@1', 'unclear'],
+      ['f', 'only', '@scope/one'],
+    ],
+  );
+  assert.deepEqual(
+    dependencies.flatMap(({ package: name, sites }) =>
+      sites.map(({ line, mapped, unmapped }) => ({
+        name,
+        line,
+        mapped,
+        unmapped,
+      })),
+    ),
+    [
+      { name: '@scope/one', line: 3, mapped: ['only'], unmapped: [] },
+      { name: '@scope/one', line: 4, mapped: ['only'], unmapped: [] },
+      { name: '@scope/one', line: 8, mapped: ['only'], unmapped: [] },
+      { name: 'multi', line: 5, mapped: ['multi'], unmapped: [] },
+      { name: 'multi', line: 6, mapped: ['multi'], unmapped: [] },
+      { name: 'unclear', line: 7, mapped: [], unmapped: ['unclear@1'] },
+    ],
+  );
+});
+
 const START_FLAGS = {
   ...NODE_FLAGS,
   'cli:--mode': { kind: 'flag', value: true },

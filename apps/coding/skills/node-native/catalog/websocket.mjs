@@ -2,9 +2,8 @@
 // The ws server has no native counterpart, so both sides talk to a minimal
 // RFC 6455 echo server written here on node:http.
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { served } from './support/server.mjs';
+import { refused, served } from './support/server.mjs';
 
 const frame = (opcode, payload) => {
   const body = Buffer.from(payload);
@@ -94,15 +93,6 @@ const firstMessage = (socket) =>
       socket.close();
     });
   });
-// A ws:// URL that refuses connections: a port that was free a moment ago.
-async function refused(call) {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address();
-  server.close();
-  await once(server, 'close');
-  return call(`ws://127.0.0.1:${port}`);
-}
 // What an error event says about a refused connection.
 const refusal = (socket) =>
   new Promise((resolve) => socket.addEventListener('error', (event) => resolve([event.type, event.message || null])));
@@ -145,8 +135,8 @@ export default {
       },
       'WebSocket: connection error': {
         gap: 'ws puts the system error on the error event (message "connect ECONNREFUSED …", error.code); the native error event carries no reason',
-        native: () => refused((url) => refusal(new WebSocket(url))),
-        package: ({ WebSocket }) => refused((url) => refusal(new WebSocket(url))),
+        native: () => refused((url) => refusal(new WebSocket(url)), { scheme: 'ws' }),
+        package: ({ WebSocket }) => refused((url) => refusal(new WebSocket(url)), { scheme: 'ws' }),
       },
     },
     'isomorphic-ws@5.0.0': {

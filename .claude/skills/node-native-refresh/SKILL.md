@@ -217,8 +217,10 @@ Rules:
 - **Build rows in code** when a family maps the same way (every chalk colour).
 - **Shared probe code** lives in `catalog/support/` and is imported by entries
   (`import { inScratch } from './support/scratch.mjs'`); it is never an entry.
-  A probe that needs files runs inside `inScratch(files, run)`. Add a helper
-  there only once three entries need the same code.
+  A probe that needs files runs inside `inScratch(files, run)`; one that needs a
+  target runs in `served(server, call)`, or in `refused(call)` when the target
+  refuses the connection. Add a helper there only once three entries need the
+  same code.
 - **`await using` in a probe:** write `return await …`. A bare `return promise`
   disposes the resource before the promise settles.
 - **Idioms and seeds:** write `idiom()` the way real code is written (rename a
@@ -238,7 +240,8 @@ Rules:
   `@zukhruf/eslint` resolves). Without a parser, `code` that is not JavaScript is
   a `probe-error` that says so. `export` names the plugin when it is not the
   default export of its module (`manifest` of `@zukhruf/eslint/nx`); a config in
-  `catalog/support/lint-configs.mjs` takes the same field.
+  `catalog/support/lint-configs.mjs` takes the same field. `catalog:check`
+  refuses a `file` or an `export` that is empty and a `parser` with no version.
 - **A lint row says one thing about its rule:** `on` (the config that turns the
   rule on), `failed` (why the rule failed on real code), `off` (why the rule is
   off, though it did not fail) or `unmeasured` (why nothing judges it). Take it
@@ -250,7 +253,7 @@ Rules:
   the rows that name it as their plugin. An optional `note` holds a limit of the
   rule.
 - **A lint row names what its `code` is:** `idiom` (an idiom of the entry),
-  `dependency` (a package the entry replaces) or `api` (a deprecated or legacy
+  `dependency` (a package the entry replaces, or names under `commands`) or `api` (a deprecated or legacy
   API, as the surface names it). The row is about that one thing. Two rules for
   one idiom are two rows. rules.mjs reads this to say which findings of a run
   have a rule. `catalog:check` refuses a row with none, a row with two, and a

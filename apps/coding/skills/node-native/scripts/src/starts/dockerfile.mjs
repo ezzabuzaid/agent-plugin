@@ -50,16 +50,26 @@ function continued(text, escape, commentLines) {
     .join('');
 }
 
-// What the instructions of a stage have set so far.
-const startStage = (name) => ({
+/**
+ * An ENTRYPOINT or a CMD, with the SHELL that is set above it: Docker puts the words of that shell
+ * into the image with it, so a later SHELL does not change it.
+ *
+ * @typedef {{ instruction: import('dockerfile-ast').Instruction, shell: string[] }} Startup
+ */
+
+// What the instructions of a stage have set so far. A stage made from an earlier stage of the file
+// starts with what that one ends with.
+const startStage = (name, base) => ({
   name,
-  env: new Map(),
-  shell: 'sh',
-  shellWords: ['/bin/sh', '-c'],
-  /** @type {import('dockerfile-ast').Instruction | null} */
-  entrypoint: null,
-  /** @type {import('dockerfile-ast').Instruction | null} */
-  command: null,
+  env: new Map(base?.env),
+  shell: base?.shell ?? ['/bin/sh', '-c'],
+  /** @type {Startup | null} */
+  entrypoint: base?.entrypoint ?? null,
+  /** @type {Startup | null} */
+  command: base?.command ?? null,
+  // The CMD that the stage has from the one it is made from.
+  /** @type {Startup | null} */
+  inherited: base?.command ?? null,
   // The CMD of the HEALTHCHECK.
   /** @type {import('dockerfile-ast').Instruction | null} */
   healthcheck: null,
@@ -78,12 +88,33 @@ export async function dockerfileRows(context, file, text) {
     .map((comment) => comment.getRange());
   const rows = [];
 
-  // The words of an instruction's exec form (a JSON array); null for its shell form, which Docker
-  // also takes for an array that is not JSON.
-  const execWords = (instruction) =>
-    instruction.getOpeningBracket() && instruction.getClosingBracket()
-      ? instruction.getJSONStrings().map((word) => word.getJSONValue())
+  // The text of an instruction's arguments as Docker gives it to the shell, each byte in its place.
+  function shellInput(range) {
+    const commentLines = new Set(
+      comments
+        .filter((comment) => isWithin(comment, range))
+        .map((comment) => comment.start.line - range.start.line),
+    );
+    return continued(positions.slice(range), escape, commentLines);
+  }
+
+  // The words of an instruction's exec form, a JSON list of strings; null for its shell form, which
+  // is any other text.
+  function execWords(instruction) {
+    const range = instruction.getArgumentsRange();
+    if (!range) return null;
+    let words;
+    try {
+      words = JSON.parse(shellInput(range).replaceAll('\\\n', ''));
+    } catch (error) {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    }
+    return Array.isArray(words) &&
+      words.every((word) => typeof word === 'string')
+      ? words
       : null;
+  }
   const firstLine = (instruction) => instruction.getRange().start.line + 1;
 
   const execRows = (words, instructions, common, env) =>
@@ -98,22 +129,16 @@ export async function dockerfileRows(context, file, text) {
       { common, env },
     );
 
-  async function shellRows(instruction, common, stage) {
+  async function shellRows(instruction, common, { env, shell: shellWords }) {
     const range = instruction.getArgumentsRange();
     if (!range) return [];
     let written = positions.slice(range);
     let first = range.start.line;
-    let { shell } = stage;
+    let shell = basename(shellWords[0]);
     const [heredoc] = instruction.getHeredocs?.() ?? [];
-    let shellInput = written;
-    if (!heredoc) {
-      const commentLines = new Set(
-        comments
-          .filter((comment) => isWithin(comment, range))
-          .map((comment) => comment.start.line - range.start.line),
-      );
-      shellInput = continued(written, escape, commentLines);
-    } else if (
+    let input = written;
+    if (!heredoc) input = shellInput(range);
+    else if (
       written.split('\n')[0].trim() === positions.slice(heredoc.getStartRange())
     ) {
       // `RUN <<EOF` with no command: the here-document is the script, in the shell or in the
@@ -121,7 +146,7 @@ export async function dockerfileRows(context, file, text) {
       const content = heredoc.getContentRange();
       if (!content) return [];
       written = positions.slice(content);
-      shellInput = written;
+      input = written;
       first = content.start.line;
       if (written.startsWith('#!'))
         shell = await reader.readProgram(written.slice(2).split('\n')[0]);
@@ -139,11 +164,11 @@ export async function dockerfileRows(context, file, text) {
     return reader.rows(
       shellText({
         written,
-        text: shellInput,
+        text: input,
         variant,
         lineOf: (index) => first + index + 1,
       }),
-      { common, env: [...stage.env.values()] },
+      { common, env: [...env.values()] },
     );
   }
 
@@ -170,17 +195,16 @@ export async function dockerfileRows(context, file, text) {
     await joinedRows(stage);
     if (stage.triggers.length === 0) return;
     // The other image starts from all that this stage has set.
-    const child = {
-      ...startStage(stage.name),
-      env: new Map(stage.env),
-      shell: stage.shell,
-      shellWords: stage.shellWords,
-      entrypoint: stage.entrypoint,
-    };
+    const child = startStage(stage.name, stage);
     for (const trigger of stage.triggers) await apply(child, trigger);
     // It starts what this stage starts, unless a trigger says otherwise.
-    if (child.entrypoint === stage.entrypoint && !child.command)
+    if (
+      child.entrypoint === stage.entrypoint &&
+      child.command === stage.command
+    ) {
       child.entrypoint = null;
+      child.command = null;
+    }
     await endStage(child);
   }
 
@@ -198,22 +222,28 @@ export async function dockerfileRows(context, file, text) {
     const common = { file, form: 'dockerfile', name: stage.name };
     if (!entrypoint && !command) return;
     const env = [...stage.env.values()];
-    const program = entrypoint && execWords(entrypoint);
+    const startupShellRows = ({ instruction, shell }) =>
+      shellRows(instruction, common, { env: stage.env, shell });
+    const program = entrypoint && execWords(entrypoint.instruction);
     // A shell-form ENTRYPOINT ignores CMD, and one with no words resets it.
     if (entrypoint && !program) {
-      rows.push(...(await shellRows(entrypoint, common, stage)));
+      rows.push(...(await startupShellRows(entrypoint)));
       return;
     }
-    const words = command && execWords(command);
+    const words = command && execWords(command.instruction);
     if (command && !words && !program?.length) {
-      rows.push(...(await shellRows(command, common, stage)));
+      rows.push(...(await startupShellRows(command)));
       return;
     }
-    const instructions = [entrypoint, command].filter(Boolean);
+    const instructions = [entrypoint, command]
+      .filter((startup) => startup !== null)
+      .map(({ instruction }) => instruction);
     const all = [
       ...(program ?? []),
       ...(words ??
-        (command ? [...stage.shellWords, command.getArgumentsContent()] : [])),
+        (command
+          ? [...command.shell, command.instruction.getArgumentsContent()]
+          : [])),
     ].filter((word) => word !== null);
     if (all.length > 0)
       rows.push(...(await execRows(all, instructions, common, env)));
@@ -237,12 +267,15 @@ export async function dockerfileRows(context, file, text) {
         });
     } else if (keyword === 'SHELL') {
       const words = execWords(instruction);
-      if (words?.length) {
-        stage.shell = basename(words[0]);
-        stage.shellWords = words;
-      }
-    } else if (keyword === 'ENTRYPOINT') stage.entrypoint = instruction;
-    else if (keyword === 'CMD') stage.command = instruction;
+      if (words?.length) stage.shell = words;
+    } else if (keyword === 'ENTRYPOINT') {
+      stage.entrypoint = { instruction, shell: stage.shell };
+      // "If CMD is defined from the base image, setting ENTRYPOINT will reset CMD to an empty value"
+      // (docs.docker.com/reference/dockerfile, "Understand how CMD and ENTRYPOINT interact"). A CMD
+      // of the stage itself stays.
+      if (stage.command === stage.inherited) stage.command = null;
+    } else if (keyword === 'CMD')
+      stage.command = { instruction, shell: stage.shell };
     else if (keyword === 'RUN')
       rows.push(
         ...(await commandRows(instruction, stage, {
@@ -276,11 +309,19 @@ export async function dockerfileRows(context, file, text) {
   /** @type {ReturnType<typeof startStage> | null} */
   let stage = null;
   let stages = 0;
+  // The stages that a later FROM can name; Docker does not look at the case of a name.
+  /** @type {Map<string, ReturnType<typeof startStage>>} */
+  const named = new Map();
   for (const instruction of dockerfile.getInstructions()) {
     if (instruction.getKeyword() === 'FROM') {
       if (stage) await endStage(stage);
       const from = /** @type {import('dockerfile-ast').From} */ (instruction);
-      stage = startStage(from.getBuildStage() ?? String(stages));
+      const name = from.getBuildStage();
+      stage = startStage(
+        name ?? String(stages),
+        named.get(from.getImage()?.toLowerCase() ?? ''),
+      );
+      if (name) named.set(name.toLowerCase(), stage);
       stages++;
     } else if (stage) await apply(stage, instruction);
   }

@@ -247,3 +247,93 @@ test('two versions of one package are refused across replaces, commands and lint
     ),
   });
 });
+
+// Breaks when a parser is not a pin of the catalog, so the probe is the first to
+// meet its two versions.
+test('two versions of one parser are refused, between two lint rows and against a replaces key', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = `{ x: { ${native}, package: () => 1 } }`;
+  const lint = (parser) =>
+    `lint: { x: { eslint: '9.0.0', plugin: 'plugged@1.0.0', parser: '${parser}', rule: 'p/r', code: 'c', off: 'noise', dependency: 'waver' } }`;
+
+  const result = await check(t.signal, dir.path, {
+    a: `replaces: { 'waver@1.0.0': ${row} }, ${lint('read@1.0.0/json')}`,
+    b: `replaces: { 'waver@1.0.0': ${row} }, ${lint('read@2.0.0')}`,
+    c: `replaces: { 'waver@1.0.0': ${row} }, ${lint('waver@3.0.0')}`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'the catalog names one version of each package',
+      'waver: 1.0.0 in a, 1.0.0 in b, 1.0.0 in c, 3.0.0 in c',
+      'read: 1.0.0 in a, 2.0.0 in b',
+    ),
+  });
+});
+
+// Breaks when a field that the probe reads can be there and say nothing.
+test('a lint row whose file or export is blank or no string, or whose parser is no pinned package, is refused, and a row with all three passes', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = (fields) =>
+    `{ eslint: '9.0.0', plugin: 'plugged@1.0.0', rule: 'p/r', code: 'c', off: 'noise', dependency: 'waver', ${fields} }`;
+
+  const result = await check(t.signal, dir.path, {
+    a: `replaces: { 'waver@1.0.0': { x: { ${native}, package: () => 1 } } }, lint: {
+      fine: ${row(`file: 'package.json', parser: '@scope/read@1.0.0/json', export: 'manifest'`)},
+      blank: ${row(`file: ' ', parser: '', export: ''`)},
+      typed: ${row(`file: 1, parser: ['read@1.0.0'], export: null`)},
+      unset: ${row('file: undefined, parser: undefined, export: undefined')},
+      bare: ${row(`parser: 'read'`)},
+      ranged: ${row(`parser: 'read@^1.0.0'`)},
+    }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: [
+      report(
+        'the file of a lint row is a name',
+        'a lint blank: file is empty or no string',
+        'a lint typed: file is empty or no string',
+        'a lint unset: file is empty or no string',
+      ),
+      report(
+        'the parser of a lint row is <package>@<version>[/<subpath>]',
+        'a lint blank: parser is not <package>@<version>[/<subpath>]',
+        'a lint typed: parser is not <package>@<version>[/<subpath>]',
+        'a lint unset: parser is not <package>@<version>[/<subpath>]',
+        'a lint bare: parser is not <package>@<version>[/<subpath>]',
+        'a lint ranged: parser is not <package>@<version>[/<subpath>]',
+      ),
+      report(
+        'the export of a lint row is a name',
+        'a lint blank: export is empty or no string',
+        'a lint typed: export is empty or no string',
+        'a lint unset: export is empty or no string',
+      ),
+    ].join(''),
+  });
+});
+
+// Breaks when a rule about a program of a start, such as nodemon, cannot be recorded in the catalog.
+test('a lint row may name a package that its entry runs as a command, and a package the entry does not have is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = (dependency) =>
+    `{ eslint: '9.0.0', plugin: 'plugged@1.0.0', rule: 'p/r', code: 'c', off: 'noise', dependency: '${dependency}' }`;
+
+  const result = await check(t.signal, dir.path, {
+    a: `commands: { 'runner@1.0.0': { runner: { ${native}, package: () => 1 } } }, lint: {
+      command: ${row('runner')},
+      ghost: ${row('ghost')},
+    }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'every lint row names one subject: an idiom of its entry, a package its entry replaces or runs as a command, or a deprecated or legacy API',
+      'a lint ghost: dependency ghost is not one',
+    ),
+  });
+});

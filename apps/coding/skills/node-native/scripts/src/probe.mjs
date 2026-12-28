@@ -7,7 +7,7 @@
 //   replaces  { '<package>@<version>[/<subpath>]': { <member>[: <case>]: { native(), package(module), gap? | improves? } } }
 //   idioms    { <name>: { native(), idiom(), gap? | improves? } }
 //   commands  { '<package>@<version>': { <program>[: <case>]: { native(), package({ bin }), gap? | improves? } } }
-//   spellings { <flag or variable>[: <case>]: { native(), old(), gap? | improves? } }
+//   spellings { <flag or variable>[: <case>]: { now, native(), old(), gap? | improves? } }
 //   features  { <flag or variable>[: <case>]: { effect, on(), off() } }
 //   lint      { <name>: { eslint: '<version>', plugin: '<package>@<version>[/<subpath>]', rule, code,
 //                         file?, parser?, export?,
@@ -38,6 +38,7 @@
 //     program when there is none. The row starts that file itself, with
 //     process.execPath.
 //   spellings  an older way to write a Node start (`--experimental-strip-types`).
+//     `now` is a string, what to write now, or null: delete the old spelling.
 //   features   an opt-in start feature that nothing in userland does
 //     (`--permission`); `effect` says what it changes.
 //
@@ -90,8 +91,8 @@
 // base URL it is downloaded from (default: get-node's rule, see on-node.mjs).
 //
 //   node scripts/dist/probe.mjs [--catalog <dir>] [--entry <id>]...
-//     Installs every `<package>@<version>` the selected entries name into one
-//     scratch directory (removed afterwards) and runs their rows. Packages keep
+//     Installs every `<package>@<version>` the selected entries name into the
+//     scratch directory of the run and runs their rows. Packages keep
 //     their real names, so a plugin finds its peer (eslint-plugin-unicorn needs
 //     `eslint`); the catalog therefore probes one version of each package, and
 //     two versions of one package is refused. With `--entry`, only the selected
@@ -101,17 +102,21 @@
 //     keys are bare package names resolved the way <workspace> resolves them;
 //     nothing is installed and nothing is written into <workspace>.
 //
+// Each run has one scratch directory, removed at its end. The temp folder of the
+// rows (TMPDIR) is in it, so what a killed row leaves there goes with it.
+//
 // Stdout is one JSON document: { rows: [{ entry, group, member, claim, verdict,
 // native, other, package?, flags?, env? }] }. Exit 0: every row holds. Exit 1:
 // a row does not hold.
-// Exit 2: the run failed (fetch of Node, install, import, timeout), reason on
-// stderr.
+// Exit 2: the run failed (fetch of Node, install, import, or the probes of one
+// entry that do not end within 120 seconds: the error names the entry), reason
+// on stderr.
 // SIGINT, SIGTERM or SIGHUP stops the run: npm or the running probe is killed
 // with every program in its process group, the scratch directory is removed, and
 // the script ends by that signal, with nothing on stdout.
 import { spawn } from 'node:child_process';
 import { addAbortListener, once } from 'node:events';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { findPackageJSON } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -437,17 +442,30 @@ async function finish(file, args, { signal, input = '', ...options }) {
   return { stdout, stderr, status };
 }
 
-async function runEntry({ id, module, flags, env }, from, configs, stop) {
+const ENTRY_SECONDS = 120;
+
+async function runEntry(
+  { id, module, flags, env },
+  { from, configs, tmp, stop },
+) {
+  const limit = AbortSignal.timeout(ENTRY_SECONDS * 1000);
   const { stdout, status } = await finish(
     process.execPath,
     ['--experimental-import-meta-resolve', ...flags, self, '--child'],
     {
       stdio: ['pipe', 'pipe', 'inherit'],
-      env: { ...process.env, ...env },
+      env: { ...process.env, TMPDIR: tmp, ...env },
       input: JSON.stringify({ module, from, configs }),
-      signal: AbortSignal.any([stop, AbortSignal.timeout(120_000)]),
+      signal: AbortSignal.any([stop, limit]),
     },
-  );
+  ).catch((error) => {
+    // A stop of the whole run keeps its own error; the limit of one entry names that entry.
+    if (stop.aborted || !limit.aborted) throw error;
+    throw new Error(
+      `the probes of ${id} did not end within ${ENTRY_SECONDS} seconds`,
+      { cause: error },
+    );
+  });
   if (status !== 0) throw new Error(`the probes of ${id} exited ${status}`);
   return JSON.parse(stdout).map((row) => ({
     entry: id,
@@ -496,11 +514,8 @@ function commandSpec(spec) {
 // version install once.
 function installsOf(entry) {
   const { replaces, commands, lint } = pinnedSpecs(entry);
-  const parsers = Object.values(entry.lint ?? {})
-    .map(({ parser }) => parser)
-    .filter((parser) => parser !== undefined);
   return [
-    ...[...replaces, ...lint, ...parsers].map(installSpec),
+    ...[...replaces, ...lint].map(installSpec),
     ...commands.map(commandSpec),
   ];
 }
@@ -579,21 +594,25 @@ async function untilStopped(run) {
 }
 
 async function probeRows(values, stop) {
+  await using scratch = await new TemporaryFiles().directory(
+    'node-native-probe-',
+  );
+  // Beside the install, not in it: Node looks for node_modules and a
+  // package.json in each folder above a file, so a row would find them.
+  const tmp = join(scratch.path, 'tmp');
+  await mkdir(tmp);
   if (values.site) {
     if (!values.from) throw new Error('--site needs --from <workspace>');
     const url = pathToFileURL(resolve(values.site)).href;
     const { default: entry } = await import(url);
     return await runEntry(
       runnable({ id: basename(values.site, '.mjs'), url, entry }),
-      resolve(values.from),
-      undefined,
-      stop,
+      { from: resolve(values.from), configs: undefined, tmp, stop },
     );
   }
   const entries = await entriesIn(values.catalog, values.entry);
-  await using scratch = await new TemporaryFiles().directory(
-    'node-native-probe-',
-  );
+  const from = join(scratch.path, 'install');
+  await mkdir(from);
   const configs = entries.some(({ entry }) => entry.lint)
     ? await lintConfigs(values.catalog)
     : undefined;
@@ -606,10 +625,10 @@ async function probeRows(values, stop) {
       ...configSpecs,
     ]),
   ];
-  if (specs.length > 0) await install(scratch.path, specs, stop);
+  if (specs.length > 0) await install(from, specs, stop);
   const rows = [];
   for (const entry of entries)
-    rows.push(...(await runEntry(entry, scratch.path, configs, stop)));
+    rows.push(...(await runEntry(entry, { from, configs, tmp, stop })));
   return rows;
 }
 

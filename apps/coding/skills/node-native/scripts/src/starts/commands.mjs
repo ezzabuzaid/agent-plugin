@@ -5,12 +5,9 @@ import { isAbsolute, relative } from 'node:path';
 import { ShellParser, ShellSyntaxError } from '@zukhruf/shell';
 import { BinCmdOperator } from 'sh-syntax/sync';
 
-import {
-  readNodeCommand,
-  readOptions,
-  splitNodeOptions,
-} from './node-command.mjs';
+import { readNodeCommand, readNodeOptions } from './node-command.mjs';
 import { wasm } from './sh-wasm.mjs';
+import { UnreadableText } from './tree.mjs';
 
 // The text gives no environment, so every name is unknown. BASH_ENV and ENV name a file that a
 // nested shell reads as it starts: no text of the repository sets them, and left unknown the walk
@@ -43,6 +40,19 @@ const isPipe = (cmd) =>
 
 const count = (text, char) => text.split(char).length - 1;
 
+const NEWLINE = '\n'.charCodeAt(0);
+
+// Where each line of a text starts, in bytes.
+function listLineStarts(bytes) {
+  const starts = [0];
+  let at = bytes.indexOf(NEWLINE);
+  while (at !== -1) {
+    starts.push(at + 1);
+    at = bytes.indexOf(NEWLINE, at + 1);
+  }
+  return starts;
+}
+
 // The place of the nth (from 0) underscore of a text.
 function nthUnderscore(text, nth) {
   let at = text.indexOf('_');
@@ -57,6 +67,7 @@ function nthUnderscore(text, nth) {
 class ShellText {
   #bytes;
   #written;
+  #starts;
   #lineOf;
   #expressions;
   #isGiven;
@@ -73,6 +84,7 @@ class ShellText {
   }) {
     this.variant = variant;
     this.#written = Buffer.from(written);
+    this.#starts = listLineStarts(this.#written);
     this.#lineOf = lineOf;
     this.#isGiven = isGiven;
     this.#expressions = expressions
@@ -101,9 +113,14 @@ class ShellText {
   }
 
   line(offset) {
-    return this.#lineOf(
-      count(this.#written.subarray(0, offset).toString(), '\n'),
-    );
+    // The last line that starts at the offset or before it.
+    let [first, last] = [0, this.#starts.length - 1];
+    while (first < last) {
+      const middle = Math.ceil((first + last) / 2);
+      if (this.#starts[middle] <= offset) first = middle;
+      else last = middle - 1;
+    }
+    return this.#lineOf(first);
   }
 
   command(script, base, stmt) {
@@ -245,8 +262,21 @@ export class CommandReader {
     );
   }
 
-  #walk(text, variant, cwd) {
-    return this.#parser.parse(text, variant).walk({ cwd, environment: START });
+  // The parser and the walk call themselves for each level of a text and each command of a chain
+  // (zukhruf #11783), so one that is long enough ends their stack.
+  async *#walk(text, variant, cwd) {
+    try {
+      yield* this.#parser
+        .parse(text, variant)
+        .walk({ cwd, environment: START });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      throw new UnreadableText(
+        `too long or too deep for the walk of the shell text: ${error.message}`,
+        1,
+        { cause: error },
+      );
+    }
   }
 
   // The base name of the first program of a shell text, such as the `shell:` of a workflow step
@@ -290,18 +320,40 @@ export class CommandReader {
     const seen = new Set();
     // Where the text of each script starts in the source; null when it is not spelled there.
     const bases = new Map();
+    // Each script with a number, the same one when a loop makes the script again: it is the script
+    // with that text that the last command (`sh -c`, `eval`) of the script that holds it runs.
+    const scripts = new Map();
+    const numbers = new Map();
     let last = 0;
-    const unread = (command, line, reason) => {
-      const key = JSON.stringify([line, command, reason]);
+    // A loop or a function called again reaches the same statement again.
+    const add = (statement, words, row) => {
+      const key = JSON.stringify([statement, words]);
       if (seen.has(key)) return;
       seen.add(key);
-      rows.push({ ...common, line, command, kind: 'unread', reason });
+      rows.push(row);
     };
+    const unread = (statement, { command, line, reason }) =>
+      add(statement, reason, {
+        ...common,
+        line,
+        command,
+        kind: 'unread',
+        reason,
+      });
     try {
       for await (const item of this.#walk(source.text, source.variant, cwd)) {
         if (item.kind === 'script') {
-          const parent =
-            'in' in item.source ? (bases.get(item.source.in) ?? null) : 0;
+          const holder = 'in' in item.source ? item.source.in : null;
+          const parent = holder ? (bases.get(holder) ?? null) : 0;
+          const runner = holder && scripts.get(holder);
+          const key = JSON.stringify([
+            item.source.kind,
+            item.text,
+            runner?.number,
+            runner?.last,
+          ]);
+          if (!numbers.has(key)) numbers.set(key, numbers.size);
+          scripts.set(item, { number: numbers.get(key), last: null });
           bases.set(
             item,
             item.source.kind === 'line' || parent === null
@@ -311,6 +363,9 @@ export class CommandReader {
           continue;
         }
         const command = item.kind === 'unwalked' ? item.by : item;
+        const held = scripts.get(command.script);
+        held.last = command.stmt.start;
+        const statement = [held.number, command.stmt.start];
         const base = bases.get(command.script) ?? null;
         if (base !== null) last = base + command.stmt.start;
         const line = source.line(
@@ -322,20 +377,20 @@ export class CommandReader {
           // behind the runner, which has its row.
           if (item.reason === 'npm-environment' && command.wrappers.length > 0)
             continue;
-          unread(
-            spelled,
+          unread(statement, {
+            command: spelled,
             line,
-            `what ${command.name} runs ${UNWALKED[item.reason]} (${item.reason})`,
-          );
+            reason: `what ${command.name} runs ${UNWALKED[item.reason]} (${item.reason})`,
+          });
           continue;
         }
         const program = source.word(command.program, base);
         if (program.unknown) {
-          unread(
-            spelled,
+          unread(statement, {
+            command: spelled,
             line,
-            'the program is a word whose value the text does not give',
-          );
+            reason: 'the program is a word whose value the text does not give',
+          });
           continue;
         }
         const words = command.args.map((word) => source.word(word, base));
@@ -344,10 +399,7 @@ export class CommandReader {
           name: wrapper.name,
           words: wrapper.words.map((word) => source.word(word, base)),
         }));
-        // A loop or a function called again reaches the same statement again.
-        const key = JSON.stringify([line, spelled, program, wrappers, words]);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        const spoken = [program, wrappers, words];
         const start = {
           ...common,
           line,
@@ -368,7 +420,7 @@ export class CommandReader {
           ],
         };
         if (command.name !== 'node') {
-          rows.push({
+          add(statement, spoken, {
             ...start,
             kind: 'program',
             program: program.text,
@@ -377,8 +429,8 @@ export class CommandReader {
           continue;
         }
         const node = readNodeCommand(words, this.#flags, isFed(command));
-        const inherited = this.#nodeOptions(start.env);
-        rows.push({
+        const inherited = this.#nodeOptions(start.env, command, source);
+        add(statement, spoken, {
           ...start,
           kind: 'node',
           flags: [...inherited.options, ...node.options],
@@ -388,19 +440,33 @@ export class CommandReader {
             ...new Set([
               ...start.unknown,
               ...(node.unsure === undefined ? [] : [node.unsure]),
+              ...inherited.unknown,
             ]),
           ],
         });
-        if (inherited.error) unread(spelled, line, inherited.error);
+        if (inherited.error)
+          unread(statement, {
+            command: spelled,
+            line,
+            reason: inherited.error,
+          });
       }
     } catch (error) {
-      if (!(error instanceof ShellSyntaxError)) throw error;
-      const { line, command } = source.broken(error, last);
-      unread(
-        command,
-        line,
-        `not in the language of the shell: ${error.reason} (${error.variant})`,
-      );
+      if (error instanceof ShellSyntaxError)
+        rows.push({
+          ...common,
+          ...source.broken(error, last),
+          kind: 'unread',
+          reason: `not in the language of the shell: ${error.reason} (${error.variant})`,
+        });
+      else if (error instanceof UnreadableText)
+        rows.push({
+          ...common,
+          line: source.line(last),
+          kind: 'unread',
+          reason: error.message,
+        });
+      else throw error;
     }
     return rows;
   }
@@ -449,23 +515,61 @@ export class CommandReader {
     }));
   }
 
-  #nodeOptions(env) {
-    const value = env.find(({ name }) => name === 'NODE_OPTIONS')?.value;
-    if (value == null) return { options: [] };
-    const { words, error } = splitNodeOptions(value);
-    if (!words) return { options: [], error };
-    const { options, rest } = readOptions(
-      words.map((text) => ({ text })),
-      this.#flags,
-      'NODE_OPTIONS',
-    );
-    return {
-      options,
-      ...(rest.length > 0 && {
-        error: `NODE_OPTIONS holds ${rest[0].text}, which is no option`,
-      }),
-    };
+  // The flags of NODE_OPTIONS. A value that the text gives in part is read from its word; where the
+  // command has no such word (`export`, the env of a step), the variable itself is unknown.
+  #nodeOptions(env, command, source) {
+    const variable = env.find(({ name }) => name === 'NODE_OPTIONS');
+    if (!variable) return { options: [], unknown: [] };
+    /** @type {{ text: string, unknown: boolean }[] | null} */
+    let pieces = null;
+    if (variable.value !== null)
+      pieces = [{ text: variable.value, unknown: false }];
+    else if (variable.from === 'command')
+      pieces = splitAssigned(command, source);
+    return pieces
+      ? readNodeOptions(pieces, this.#flags)
+      : { options: [], unknown: ['NODE_OPTIONS'] };
   }
+}
+
+const ASSIGNS_NODE_OPTIONS = 'NODE_OPTIONS=';
+
+// The value that the command itself gives NODE_OPTIONS, as `{ text, unknown }` pieces: each part of
+// its word is read by the shell package as a word of its own, and an expansion is as written. null
+// when the command does not set it, or when it holds a GitHub expression.
+function splitAssigned(command, source) {
+  const wrapped = command.wrappers
+    .flatMap((wrapper) => wrapper.words)
+    .findLast(({ text }) => text.startsWith(ASSIGNS_NODE_OPTIONS));
+  const word =
+    wrapped ??
+    command.assignments.findLast(({ name }) => name === 'NODE_OPTIONS')?.value;
+  if (!word || source.holdsExpression(word.text)) return null;
+  const bytes = Buffer.from(command.script.text);
+  const pieces = word.node.parts
+    .flatMap((part) =>
+      part.type === 'DblQuoted'
+        ? part.parts.map((inner) => ({
+            shell: { ...part, parts: [inner] },
+            spelled: inner,
+          }))
+        : [{ shell: part, spelled: part }],
+    )
+    .map(({ shell, spelled }) => {
+      const read = command.script.word({ ...word.node, parts: [shell] });
+      return read.kind === 'known'
+        ? { text: read.value, unknown: false }
+        : {
+            text: bytes.subarray(spelled.start, spelled.end).toString(),
+            unknown: true,
+          };
+    });
+  if (!wrapped) return pieces;
+  const [first, ...rest] = pieces;
+  return [
+    { ...first, text: first.text.slice(ASSIGNS_NODE_OPTIONS.length) },
+    ...rest,
+  ];
 }
 
 // Whether the command line gives the command a stdin: a pipe, a file or a here-document.

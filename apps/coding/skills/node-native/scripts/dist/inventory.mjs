@@ -21,7 +21,8 @@
 //   - declared dependencies that Node shadows: a bare name such as `buffer` or
 //     `punycode` always loads Node's built-in module, never the package.
 // It reads the files git tracks or would track, so .gitignore applies, and
-// writes nothing there. Like the probe, it runs itself on the Node the surface
+// writes nothing there. A path of git that is a folder (a submodule) or a link to
+// itself has no text and is passed over. Like the probe, it runs itself on the Node the surface
 // was built on (`--surface`), because what "Node ships" means is that Node.
 // When the machine's Node is another version, that Node is downloaded once,
 // with a checksum, into get-node's cache folder.
@@ -46,7 +47,11 @@
 // package (`improves`): a change the migration brings, not a reason to keep it.
 // The `commands` rows split a start site that runs a program the same way, and
 // the one name it uses is that program: `mapped: ['nodemon']`, with the gaps of
-// the rows `'nodemon: <case>'`.
+// the rows `'nodemon: <case>'`. A start that names the package and not a program
+// (`npx @scope/name@1`, also `npm exec`, `pnpm dlx`, `pnpx`, `bunx`) uses the
+// program that npm runs for it: the only one of the package, else the one with
+// the name of the package. Where npm finds none, the name is the word as written,
+// which no row maps.
 //
 // An e18e replacement that the surface marks deprecated or legacy does not
 // count: Node itself says not to use it (util.inherits → class extends).
@@ -114,7 +119,7 @@ import {
   memberOf,
   parseSpec,
   readCatalog
-} from "./chunks/chunk-77MTGHQ7.mjs";
+} from "./chunks/chunk-JBLKECM7.mjs";
 import "./chunks/chunk-ZWO4JSWG.mjs";
 import "./chunks/chunk-Q3YWH4QY.mjs";
 import {
@@ -23386,14 +23391,18 @@ var ShellParser = class _ShellParser {
 };
 
 // scripts/src/starts/node-command.mjs
-var MODES = [
-  ["info", ["--version", "--help", "--v8-options", "--completion-bash"]],
+var INSPECT = "inspect";
+var PROF_PROCESS = "--prof-process";
+var MODES_OVER_INSPECT = [
+  ["info", ["--version", "--v8-options", "--completion-bash", PROF_PROCESS]],
   ["sea", ["--build-sea", "--experimental-sea-config"]],
+  ["run", ["--run"]]
+];
+var MODES = [
+  ["info", ["--help"]],
   ["test", ["--test"]],
-  ["run", ["--run"]],
   ["print", ["--print"]],
-  ["eval", ["--eval"]],
-  ["repl", ["--interactive"]]
+  ["eval", ["--eval"]]
 ];
 var isOption = (text) => text.length > 1 && text.startsWith("-");
 var NEGATION = "--no-";
@@ -23424,6 +23433,14 @@ function readOptions2(words, flags, from) {
   while (at < words.length && isOption(words[at].text)) {
     const { text } = words[at++];
     if (text === "--") break;
+    if (text === PROF_PROCESS) {
+      found.push({
+        flag: text,
+        id: resolveFlag(text, flags)?.id ?? null,
+        from
+      });
+      break;
+    }
     const equals = text.startsWith("--") ? text.indexOf("=") : -1;
     const flag = equals === -1 ? text : text.slice(0, equals);
     const isPair = flag === PRINT_EVAL;
@@ -23447,47 +23464,110 @@ function readOptions2(words, flags, from) {
   }
   return { options: found, rest: words.slice(at), unsure };
 }
+function readInspected(words, flags) {
+  const own = /^--port=\d+$/.test(words[0]?.text ?? "") ? words.slice(1) : words;
+  const { options, rest, unsure } = readOptions2(own, flags, "command");
+  const [entry, ...after] = rest.map(({ text }) => text);
+  const hasEntrylessFlag = options.some(
+    ({ flag }) => ["-p", "-h", "--help", "--probe"].includes(flag)
+  );
+  if (entry === void 0 || hasEntrylessFlag || /^[^:]+:\d+$/.test(words[0].text))
+    return {
+      options: [],
+      target: { mode: INSPECT },
+      arguments: words.map(({ text }) => text)
+    };
+  return {
+    options,
+    unsure,
+    target: { mode: INSPECT, entry },
+    arguments: after
+  };
+}
 function readNodeCommand(words, flags, fed) {
   const { options, rest, unsure } = readOptions2(words, flags, "command");
   const read2 = { options, unsure };
   const ids = new Set(
     options.filter(({ negated }) => !negated).map(({ flag, id }) => id ?? `cli:${flag}`)
   );
-  const mode = MODES.find(
-    ([, spellings]) => spellings.some((spelling) => ids.has(`cli:${spelling}`))
-  )?.[0];
+  const has = (spelling) => ids.has(`cli:${spelling}`);
+  const findMode = (modes) => modes.find(([, spellings]) => spellings.some(has))?.[0];
   const texts = rest.map(({ text }) => text);
+  const strongest = findMode(MODES_OVER_INSPECT);
+  if (!strongest && texts[0] === INSPECT) {
+    const inspected = readInspected(rest.slice(1), flags);
+    return { ...inspected, options: [...options, ...inspected.options] };
+  }
+  const mode = strongest ?? findMode(MODES);
   if (mode) return { ...read2, target: { mode }, arguments: texts };
   const [entry, ...after] = texts;
+  const idle = has("--interactive") ? "repl" : null;
   if (entry === void 0)
-    return { ...read2, target: { mode: fed ? "stdin" : "repl" }, arguments: [] };
+    return {
+      ...read2,
+      target: { mode: idle ?? (fed ? "stdin" : "repl") },
+      arguments: []
+    };
   if (entry === "-")
-    return { ...read2, target: { mode: "stdin" }, arguments: after };
+    return { ...read2, target: { mode: idle ?? "stdin" }, arguments: after };
   return { ...read2, target: { entry }, arguments: after };
 }
-function splitNodeOptions(value) {
+function splitNodeOptions(pieces) {
   const words = [];
   let quoted = false;
   let open2 = false;
-  for (let at = 0; at < value.length; at++) {
-    let char = value[at];
-    if (char === "\\" && quoted) {
-      if (++at === value.length)
-        return { error: "NODE_OPTIONS ends in an escape" };
-      char = value[at];
-    } else if (char === " " && !quoted) {
-      open2 = false;
-      continue;
-    } else if (char === '"') {
-      quoted = !quoted;
-      continue;
-    }
-    if (open2) words.push(words.pop() + char);
-    else words.push(char);
+  const add2 = (text, unknown) => {
+    if (!open2) words.push({ text: "", unknown: false });
     open2 = true;
+    const word = words.at(-1);
+    word.text += text;
+    word.unknown ||= unknown;
+  };
+  const symbols = pieces.flatMap(
+    ({ text, unknown }) => unknown ? [{ text, unknown }] : Array.from(text, (char) => ({ text: char }))
+  );
+  for (let at = 0; at < symbols.length; at++) {
+    const { text, unknown = false } = symbols[at];
+    if (unknown) add2(text, true);
+    else if (text === "\\" && quoted) {
+      if (++at === symbols.length)
+        return { error: "NODE_OPTIONS ends in an escape" };
+      add2(symbols[at].text, symbols[at].unknown ?? false);
+    } else if (text === " " && !quoted) open2 = false;
+    else if (text === '"') quoted = !quoted;
+    else add2(text, false);
   }
   if (quoted) return { error: "NODE_OPTIONS has a quote that does not end" };
   return { words };
+}
+function readNodeOptions(pieces, flags) {
+  const { words, error } = splitNodeOptions(pieces);
+  if (!words) return { options: [], unknown: [], error };
+  const options = [];
+  const unknown = [];
+  let rest = words;
+  let isBehind = false;
+  while (rest.length > 0) {
+    const [first2] = rest;
+    if (first2.unknown || isBehind && !isOption(first2.text)) {
+      unknown.push(first2.text);
+      rest = rest.slice(1);
+      isBehind = true;
+      continue;
+    }
+    const next2 = rest.findIndex((word) => word.unknown);
+    const known = next2 === -1 ? rest : rest.slice(0, next2);
+    const read2 = readOptions2(known, flags, "NODE_OPTIONS");
+    options.push(...read2.options);
+    if (read2.rest.length > 0)
+      return {
+        options,
+        unknown,
+        error: `NODE_OPTIONS holds ${read2.rest[0].text}, which is no option`
+      };
+    rest = next2 === -1 ? [] : rest.slice(next2);
+  }
+  return { options, unknown };
 }
 
 // bundle:sh-wasm.mjs
@@ -23498,6 +23578,116 @@ var main_default = "./main.wasm";
 
 // bundle:sh-wasm.mjs
 var wasm = () => readFileSync(new URL(main_default, import.meta.url));
+
+// scripts/src/starts/tree.mjs
+var import_yaml = __toESM(require_dist(), 1);
+var UnreadableText = class extends Error {
+  constructor(message, line, options) {
+    super(message, options);
+    this.line = line;
+  }
+};
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var refuser = ({ unread: unread3 }, { file, form: form3, tree }) => (path, reason, name) => unread3({
+  file,
+  form: form3,
+  ...name !== void 0 && { name },
+  line: tree.line(path),
+  ...path.length > 0 && { command: tree.source(path) },
+  reason
+});
+var Tree = class _Tree {
+  #document;
+  #lines = new import_yaml.LineCounter();
+  #text;
+  constructor(text) {
+    this.#text = text;
+    this.#document = (0, import_yaml.parseDocument)(text, {
+      lineCounter: this.#lines,
+      merge: true,
+      uniqueKeys: false
+    });
+  }
+  static json(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      throw new UnreadableText(`not JSON: ${error.message}`, 1, {
+        cause: error
+      });
+    }
+    return { data, tree: new _Tree(text) };
+  }
+  static yaml(text) {
+    try {
+      const tree = new _Tree(text);
+      const [error] = tree.#document.errors;
+      if (error) throw error;
+      return { data: tree.#document.toJS(), tree };
+    } catch (cause) {
+      throw new UnreadableText(
+        `not YAML: ${cause.message.split("\n")[0]}`,
+        cause.linePos?.[0].line ?? 1,
+        { cause }
+      );
+    }
+  }
+  #resolve(node) {
+    return (0, import_yaml.isAlias)(node) ? node.resolve(this.#document) : node;
+  }
+  // The pair of a key in a map: its own, or the one that a merge key (`<<: *base`) brings in.
+  #pair(map, key) {
+    const keyed = map.items.filter((item) => (0, import_yaml.isScalar)(item.key));
+    const own = keyed.findLast(
+      (item) => String(item.key.value) === String(key)
+    );
+    if (own) return own;
+    return keyed.filter((item) => item.key.source === "<<").map((item) => this.#resolve(item.value)).flatMap((merged) => (0, import_yaml.isSeq)(merged) ? merged.items : [merged]).map((item) => this.#resolve(item)).filter((item) => (0, import_yaml.isMap)(item)).map((item) => this.#pair(item, key)).find((pair) => pair !== void 0);
+  }
+  // The node at a path of keys and indexes, and the line it starts on: the line of its key in a
+  // map.
+  #find(path) {
+    let node = this.#document.contents;
+    let line = 1;
+    for (const key of path) {
+      const parent = this.#resolve(node);
+      if ((0, import_yaml.isMap)(parent)) {
+        const pair = this.#pair(parent, key);
+        if (!pair) return { node: null, line };
+        line = this.#startLine(pair.key) ?? line;
+        node = pair.value;
+      } else if ((0, import_yaml.isSeq)(parent)) {
+        node = parent.items[key];
+        line = this.#startLine(node) ?? line;
+      } else return { node: null, line };
+    }
+    return { node, line };
+  }
+  #startLine(node) {
+    const start = node?.range?.[0];
+    return start === void 0 ? void 0 : this.#lines.linePos(start).line;
+  }
+  line(path) {
+    return this.#find(path).line;
+  }
+  // The line of each line of a string: a literal block (`|`) keeps the lines of the file, below
+  // its header. Any other string is on the line it starts on.
+  mapLines(path) {
+    const { node, line } = this.#find(path);
+    if ((0, import_yaml.isScalar)(node) && node.type === import_yaml.Scalar.BLOCK_LITERAL) {
+      const header = this.#startLine(node) ?? line;
+      return (index) => header + 1 + index;
+    }
+    return () => line;
+  }
+  // The value as the file writes it.
+  source(path) {
+    const { node } = this.#find(path);
+    const range = node?.range;
+    return range ? this.#text.slice(range[0], range[1]).trimEnd() : "";
+  }
+};
 
 // scripts/src/starts/commands.mjs
 var START = {
@@ -23518,6 +23708,16 @@ var { WebAssembly: WebAssembly2 } = (
 var quote2 = (word) => `'${word.replaceAll("'", String.raw`'\''`)}'`;
 var isPipe = (cmd) => cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll;
 var count = (text, char) => text.split(char).length - 1;
+var NEWLINE = "\n".charCodeAt(0);
+function listLineStarts(bytes) {
+  const starts2 = [0];
+  let at = bytes.indexOf(NEWLINE);
+  while (at !== -1) {
+    starts2.push(at + 1);
+    at = bytes.indexOf(NEWLINE, at + 1);
+  }
+  return starts2;
+}
 function nthUnderscore(text, nth2) {
   let at = text.indexOf("_");
   for (let seen = 0; seen < nth2; seen++) at = text.indexOf("_", at + 1);
@@ -23526,6 +23726,7 @@ function nthUnderscore(text, nth2) {
 var ShellText = class {
   #bytes;
   #written;
+  #starts;
   #lineOf;
   #expressions;
   #isGiven;
@@ -23541,6 +23742,7 @@ var ShellText = class {
   }) {
     this.variant = variant;
     this.#written = Buffer.from(written);
+    this.#starts = listLineStarts(this.#written);
     this.#lineOf = lineOf;
     this.#isGiven = isGiven;
     this.#expressions = expressions ? [...text.matchAll(EXPRESSION)].map((match) => ({
@@ -23564,9 +23766,13 @@ var ShellText = class {
     return null;
   }
   line(offset) {
-    return this.#lineOf(
-      count(this.#written.subarray(0, offset).toString(), "\n")
-    );
+    let [first2, last] = [0, this.#starts.length - 1];
+    while (first2 < last) {
+      const middle = Math.ceil((first2 + last) / 2);
+      if (this.#starts[middle] <= offset) first2 = middle;
+      else last = middle - 1;
+    }
+    return this.#lineOf(first2);
   }
   command(script, base, stmt) {
     const [bytes, at] = base === null ? [Buffer.from(script.text), 0] : [this.#written, base];
@@ -23671,8 +23877,19 @@ var CommandReader = class _CommandReader {
       options
     );
   }
-  #walk(text, variant, cwd) {
-    return this.#parser.parse(text, variant).walk({ cwd, environment: START });
+  // The parser and the walk call themselves for each level of a text and each command of a chain
+  // (zukhruf #11783), so one that is long enough ends their stack.
+  async *#walk(text, variant, cwd) {
+    try {
+      yield* this.#parser.parse(text, variant).walk({ cwd, environment: START });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      throw new UnreadableText(
+        `too long or too deep for the walk of the shell text: ${error.message}`,
+        1,
+        { cause: error }
+      );
+    }
   }
   // The base name of the first program of a shell text, such as the `shell:` of a workflow step
   // or the interpreter of a shebang; null when the text names none.
@@ -23705,17 +23922,36 @@ var CommandReader = class _CommandReader {
     const rows = [];
     const seen = /* @__PURE__ */ new Set();
     const bases = /* @__PURE__ */ new Map();
+    const scripts = /* @__PURE__ */ new Map();
+    const numbers = /* @__PURE__ */ new Map();
     let last = 0;
-    const unread3 = (command3, line, reason) => {
-      const key = JSON.stringify([line, command3, reason]);
+    const add2 = (statement2, words, row) => {
+      const key = JSON.stringify([statement2, words]);
       if (seen.has(key)) return;
       seen.add(key);
-      rows.push({ ...common, line, command: command3, kind: "unread", reason });
+      rows.push(row);
     };
+    const unread3 = (statement2, { command: command3, line, reason }) => add2(statement2, reason, {
+      ...common,
+      line,
+      command: command3,
+      kind: "unread",
+      reason
+    });
     try {
       for await (const item of this.#walk(source.text, source.variant, cwd)) {
         if (item.kind === "script") {
-          const parent = "in" in item.source ? bases.get(item.source.in) ?? null : 0;
+          const holder = "in" in item.source ? item.source.in : null;
+          const parent = holder ? bases.get(holder) ?? null : 0;
+          const runner2 = holder && scripts.get(holder);
+          const key = JSON.stringify([
+            item.source.kind,
+            item.text,
+            runner2?.number,
+            runner2?.last
+          ]);
+          if (!numbers.has(key)) numbers.set(key, numbers.size);
+          scripts.set(item, { number: numbers.get(key), last: null });
           bases.set(
             item,
             item.source.kind === "line" || parent === null ? parent : source.locate(item, parent, last)
@@ -23723,6 +23959,9 @@ var CommandReader = class _CommandReader {
           continue;
         }
         const command3 = item.kind === "unwalked" ? item.by : item;
+        const held = scripts.get(command3.script);
+        held.last = command3.stmt.start;
+        const statement2 = [held.number, command3.stmt.start];
         const base = bases.get(command3.script) ?? null;
         if (base !== null) last = base + command3.stmt.start;
         const line = source.line(
@@ -23732,20 +23971,20 @@ var CommandReader = class _CommandReader {
         if (item.kind === "unwalked") {
           if (item.reason === "npm-environment" && command3.wrappers.length > 0)
             continue;
-          unread3(
-            spelled,
+          unread3(statement2, {
+            command: spelled,
             line,
-            `what ${command3.name} runs ${UNWALKED[item.reason]} (${item.reason})`
-          );
+            reason: `what ${command3.name} runs ${UNWALKED[item.reason]} (${item.reason})`
+          });
           continue;
         }
         const program2 = source.word(command3.program, base);
         if (program2.unknown) {
-          unread3(
-            spelled,
+          unread3(statement2, {
+            command: spelled,
             line,
-            "the program is a word whose value the text does not give"
-          );
+            reason: "the program is a word whose value the text does not give"
+          });
           continue;
         }
         const words = command3.args.map((word) => source.word(word, base));
@@ -23754,9 +23993,7 @@ var CommandReader = class _CommandReader {
           name: wrapper.name,
           words: wrapper.words.map((word) => source.word(word, base))
         }));
-        const key = JSON.stringify([line, spelled, program2, wrappers, words]);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        const spoken = [program2, wrappers, words];
         const start = {
           ...common,
           line,
@@ -23775,7 +24012,7 @@ var CommandReader = class _CommandReader {
           ]
         };
         if (command3.name !== "node") {
-          rows.push({
+          add2(statement2, spoken, {
             ...start,
             kind: "program",
             program: program2.text,
@@ -23784,8 +24021,8 @@ var CommandReader = class _CommandReader {
           continue;
         }
         const node = readNodeCommand(words, this.#flags, isFed2(command3));
-        const inherited = this.#nodeOptions(start.env);
-        rows.push({
+        const inherited = this.#nodeOptions(start.env, command3, source);
+        add2(statement2, spoken, {
           ...start,
           kind: "node",
           flags: [...inherited.options, ...node.options],
@@ -23794,20 +24031,34 @@ var CommandReader = class _CommandReader {
           unknown: [
             .../* @__PURE__ */ new Set([
               ...start.unknown,
-              ...node.unsure === void 0 ? [] : [node.unsure]
+              ...node.unsure === void 0 ? [] : [node.unsure],
+              ...inherited.unknown
             ])
           ]
         });
-        if (inherited.error) unread3(spelled, line, inherited.error);
+        if (inherited.error)
+          unread3(statement2, {
+            command: spelled,
+            line,
+            reason: inherited.error
+          });
       }
     } catch (error) {
-      if (!(error instanceof ShellSyntaxError)) throw error;
-      const { line, command: command3 } = source.broken(error, last);
-      unread3(
-        command3,
-        line,
-        `not in the language of the shell: ${error.reason} (${error.variant})`
-      );
+      if (error instanceof ShellSyntaxError)
+        rows.push({
+          ...common,
+          ...source.broken(error, last),
+          kind: "unread",
+          reason: `not in the language of the shell: ${error.reason} (${error.variant})`
+        });
+      else if (error instanceof UnreadableText)
+        rows.push({
+          ...common,
+          line: source.line(last),
+          kind: "unread",
+          reason: error.message
+        });
+      else throw error;
     }
     return rows;
   }
@@ -23850,140 +24101,47 @@ var CommandReader = class _CommandReader {
       node: this.#variables.has(name)
     }));
   }
-  #nodeOptions(env) {
-    const value = env.find(({ name }) => name === "NODE_OPTIONS")?.value;
-    if (value == null) return { options: [] };
-    const { words, error } = splitNodeOptions(value);
-    if (!words) return { options: [], error };
-    const { options, rest } = readOptions2(
-      words.map((text) => ({ text })),
-      this.#flags,
-      "NODE_OPTIONS"
-    );
-    return {
-      options,
-      ...rest.length > 0 && {
-        error: `NODE_OPTIONS holds ${rest[0].text}, which is no option`
-      }
-    };
+  // The flags of NODE_OPTIONS. A value that the text gives in part is read from its word; where the
+  // command has no such word (`export`, the env of a step), the variable itself is unknown.
+  #nodeOptions(env, command3, source) {
+    const variable = env.find(({ name }) => name === "NODE_OPTIONS");
+    if (!variable) return { options: [], unknown: [] };
+    let pieces = null;
+    if (variable.value !== null)
+      pieces = [{ text: variable.value, unknown: false }];
+    else if (variable.from === "command")
+      pieces = splitAssigned(command3, source);
+    return pieces ? readNodeOptions(pieces, this.#flags) : { options: [], unknown: ["NODE_OPTIONS"] };
   }
 };
+var ASSIGNS_NODE_OPTIONS = "NODE_OPTIONS=";
+function splitAssigned(command3, source) {
+  const wrapped = command3.wrappers.flatMap((wrapper) => wrapper.words).findLast(({ text }) => text.startsWith(ASSIGNS_NODE_OPTIONS));
+  const word = wrapped ?? command3.assignments.findLast(({ name }) => name === "NODE_OPTIONS")?.value;
+  if (!word || source.holdsExpression(word.text)) return null;
+  const bytes = Buffer.from(command3.script.text);
+  const pieces = word.node.parts.flatMap(
+    (part) => part.type === "DblQuoted" ? part.parts.map((inner) => ({
+      shell: { ...part, parts: [inner] },
+      spelled: inner
+    })) : [{ shell: part, spelled: part }]
+  ).map(({ shell, spelled }) => {
+    const read2 = command3.script.word({ ...word.node, parts: [shell] });
+    return read2.kind === "known" ? { text: read2.value, unknown: false } : {
+      text: bytes.subarray(spelled.start, spelled.end).toString(),
+      unknown: true
+    };
+  });
+  if (!wrapped) return pieces;
+  const [first2, ...rest] = pieces;
+  return [
+    { ...first2, text: first2.text.slice(ASSIGNS_NODE_OPTIONS.length) },
+    ...rest
+  ];
+}
 var isFed2 = (command3) => command3.stdin !== null || command3.redirects.some(({ op }) => op === "<") || command3.path.some(
   (frame) => frame.kind === "binary" && frame.side === "y" && isPipe(frame.cmd)
 );
-
-// scripts/src/starts/tree.mjs
-var import_yaml = __toESM(require_dist(), 1);
-var UnreadableText = class extends Error {
-  constructor(message, line, options) {
-    super(message, options);
-    this.line = line;
-  }
-};
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var refuser = ({ unread: unread3 }, { file, form: form3, tree }) => (path, reason, name) => unread3({
-  file,
-  form: form3,
-  ...name !== void 0 && { name },
-  line: tree.line(path),
-  ...path.length > 0 && { command: tree.source(path) },
-  reason
-});
-var Tree = class _Tree {
-  #document;
-  #lines = new import_yaml.LineCounter();
-  #text;
-  constructor(text) {
-    this.#text = text;
-    this.#document = (0, import_yaml.parseDocument)(text, {
-      lineCounter: this.#lines,
-      merge: true,
-      uniqueKeys: false
-    });
-  }
-  static json(text) {
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (error) {
-      throw new UnreadableText(`not JSON: ${error.message}`, 1, {
-        cause: error
-      });
-    }
-    return { data, tree: new _Tree(text) };
-  }
-  static yaml(text) {
-    const tree = new _Tree(text);
-    const [error] = tree.#document.errors;
-    if (error)
-      throw new UnreadableText(
-        `not YAML: ${error.message.split("\n")[0]}`,
-        error.linePos?.[0].line ?? 1,
-        { cause: error }
-      );
-    try {
-      return { data: tree.#document.toJS(), tree };
-    } catch (cause) {
-      if (cause instanceof ReferenceError)
-        throw new UnreadableText(`not YAML: ${cause.message}`, 1, { cause });
-      throw cause;
-    }
-  }
-  #resolve(node) {
-    return (0, import_yaml.isAlias)(node) ? node.resolve(this.#document) : node;
-  }
-  // The pair of a key in a map: its own, or the one that a merge key (`<<: *base`) brings in.
-  #pair(map, key) {
-    const keyed = map.items.filter((item) => (0, import_yaml.isScalar)(item.key));
-    const own = keyed.findLast(
-      (item) => String(item.key.value) === String(key)
-    );
-    if (own) return own;
-    return keyed.filter((item) => item.key.source === "<<").map((item) => this.#resolve(item.value)).flatMap((merged) => (0, import_yaml.isSeq)(merged) ? merged.items : [merged]).map((item) => this.#resolve(item)).filter((item) => (0, import_yaml.isMap)(item)).map((item) => this.#pair(item, key)).find((pair) => pair !== void 0);
-  }
-  // The node at a path of keys and indexes, and the line it starts on: the line of its key in a
-  // map.
-  #find(path) {
-    let node = this.#document.contents;
-    let line = 1;
-    for (const key of path) {
-      const parent = this.#resolve(node);
-      if ((0, import_yaml.isMap)(parent)) {
-        const pair = this.#pair(parent, key);
-        if (!pair) return { node: null, line };
-        line = this.#startLine(pair.key) ?? line;
-        node = pair.value;
-      } else if ((0, import_yaml.isSeq)(parent)) {
-        node = parent.items[key];
-        line = this.#startLine(node) ?? line;
-      } else return { node: null, line };
-    }
-    return { node, line };
-  }
-  #startLine(node) {
-    const start = node?.range?.[0];
-    return start === void 0 ? void 0 : this.#lines.linePos(start).line;
-  }
-  line(path) {
-    return this.#find(path).line;
-  }
-  // The line of each line of a string: a literal block (`|`) keeps the lines of the file, below
-  // its header. Any other string is on the line it starts on.
-  mapLines(path) {
-    const { node, line } = this.#find(path);
-    if ((0, import_yaml.isScalar)(node) && node.type === import_yaml.Scalar.BLOCK_LITERAL) {
-      const header = this.#startLine(node) ?? line;
-      return (index) => header + 1 + index;
-    }
-    return () => line;
-  }
-  // The value as the file writes it.
-  source(path) {
-    const { node } = this.#find(path);
-    const range = node?.range;
-    return range ? this.#text.slice(range[0], range[1]).trimEnd() : "";
-  }
-};
 
 // scripts/src/starts/compose.mjs
 var form = "compose";
@@ -24030,8 +24188,13 @@ async function composeRows(context, file, text) {
       let words = null;
       let reason = `\`${key}\` is not a string or a list of strings`;
       if (typeof value === "string") {
-        words = await splitString(reader, value);
         reason = `\`${key}\` is more than words, and Compose runs no shell`;
+        try {
+          words = await reader.splitWords(value);
+        } catch (error) {
+          if (error instanceof UnreadableText) reason = error.message;
+          else if (!(error instanceof ShellSyntaxError)) throw error;
+        }
       } else if (Array.isArray(value) && value.every(isScalarValue))
         words = value.map(String);
       if (words === null) {
@@ -24065,14 +24228,6 @@ async function composeRows(context, file, text) {
     );
   }
   return rows;
-}
-async function splitString(reader, text) {
-  try {
-    return await reader.splitWords(text);
-  } catch (error) {
-    if (error.name === "ShellSyntaxError") return null;
-    throw error;
-  }
 }
 function readEnvironment(environment, refuse) {
   if (environment === void 0 || environment === null) return [];
@@ -24193,15 +24348,17 @@ function continued(text, escape, commentLines) {
     (line, index, lines) => index > 0 && index < lines.length - 1 && (line.trim() === "" || commentLines.has(index)) ? `${" ".repeat(Buffer.byteLength(line))} ` : line + (index < lines.length - 1 ? "\n" : "")
   ).join("");
 }
-var startStage = (name) => ({
+var startStage = (name, base) => ({
   name,
-  env: /* @__PURE__ */ new Map(),
-  shell: "sh",
-  shellWords: ["/bin/sh", "-c"],
-  /** @type {import('dockerfile-ast').Instruction | null} */
-  entrypoint: null,
-  /** @type {import('dockerfile-ast').Instruction | null} */
-  command: null,
+  env: new Map(base?.env),
+  shell: base?.shell ?? ["/bin/sh", "-c"],
+  /** @type {Startup | null} */
+  entrypoint: base?.entrypoint ?? null,
+  /** @type {Startup | null} */
+  command: base?.command ?? null,
+  // The CMD that the stage has from the one it is made from.
+  /** @type {Startup | null} */
+  inherited: base?.command ?? null,
   // The CMD of the HEALTHCHECK.
   /** @type {import('dockerfile-ast').Instruction | null} */
   healthcheck: null,
@@ -24216,7 +24373,24 @@ async function dockerfileRows(context, file, text) {
   const escape = dockerfile.getEscapeCharacter();
   const comments = dockerfile.getComments().map((comment) => comment.getRange());
   const rows = [];
-  const execWords = (instruction) => instruction.getOpeningBracket() && instruction.getClosingBracket() ? instruction.getJSONStrings().map((word) => word.getJSONValue()) : null;
+  function shellInput(range) {
+    const commentLines = new Set(
+      comments.filter((comment) => isWithin(comment, range)).map((comment) => comment.start.line - range.start.line)
+    );
+    return continued(positions.slice(range), escape, commentLines);
+  }
+  function execWords(instruction) {
+    const range = instruction.getArgumentsRange();
+    if (!range) return null;
+    let words;
+    try {
+      words = JSON.parse(shellInput(range).replaceAll("\\\n", ""));
+    } catch (error) {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    }
+    return Array.isArray(words) && words.every((word) => typeof word === "string") ? words : null;
+  }
   const firstLine = (instruction) => instruction.getRange().start.line + 1;
   const execRows = (words, instructions, common, env) => reader.rows(
     argvText({
@@ -24226,24 +24400,20 @@ async function dockerfileRows(context, file, text) {
     }),
     { common, env }
   );
-  async function shellRows(instruction, common, stage2) {
+  async function shellRows(instruction, common, { env, shell: shellWords }) {
     const range = instruction.getArgumentsRange();
     if (!range) return [];
     let written = positions.slice(range);
     let first2 = range.start.line;
-    let { shell } = stage2;
+    let shell = basename2(shellWords[0]);
     const [heredoc] = instruction.getHeredocs?.() ?? [];
-    let shellInput = written;
-    if (!heredoc) {
-      const commentLines = new Set(
-        comments.filter((comment) => isWithin(comment, range)).map((comment) => comment.start.line - range.start.line)
-      );
-      shellInput = continued(written, escape, commentLines);
-    } else if (written.split("\n")[0].trim() === positions.slice(heredoc.getStartRange())) {
+    let input = written;
+    if (!heredoc) input = shellInput(range);
+    else if (written.split("\n")[0].trim() === positions.slice(heredoc.getStartRange())) {
       const content = heredoc.getContentRange();
       if (!content) return [];
       written = positions.slice(content);
-      shellInput = written;
+      input = written;
       first2 = content.start.line;
       if (written.startsWith("#!"))
         shell = await reader.readProgram(written.slice(2).split("\n")[0]);
@@ -24261,11 +24431,11 @@ async function dockerfileRows(context, file, text) {
     return reader.rows(
       shellText({
         written,
-        text: shellInput,
+        text: input,
         variant,
         lineOf: (index) => first2 + index + 1
       }),
-      { common, env: [...stage2.env.values()] }
+      { common, env: [...env.values()] }
     );
   }
   function readCheck(instruction) {
@@ -24287,16 +24457,12 @@ async function dockerfileRows(context, file, text) {
       );
     await joinedRows(stage2);
     if (stage2.triggers.length === 0) return;
-    const child = {
-      ...startStage(stage2.name),
-      env: new Map(stage2.env),
-      shell: stage2.shell,
-      shellWords: stage2.shellWords,
-      entrypoint: stage2.entrypoint
-    };
+    const child = startStage(stage2.name, stage2);
     for (const trigger of stage2.triggers) await apply(child, trigger);
-    if (child.entrypoint === stage2.entrypoint && !child.command)
+    if (child.entrypoint === stage2.entrypoint && child.command === stage2.command) {
       child.entrypoint = null;
+      child.command = null;
+    }
     await endStage(child);
   }
   async function commandRows(instruction, stage2, common) {
@@ -24309,20 +24475,21 @@ async function dockerfileRows(context, file, text) {
     const common = { file, form: "dockerfile", name: stage2.name };
     if (!entrypoint && !command3) return;
     const env = [...stage2.env.values()];
-    const program2 = entrypoint && execWords(entrypoint);
+    const startupShellRows = ({ instruction, shell }) => shellRows(instruction, common, { env: stage2.env, shell });
+    const program2 = entrypoint && execWords(entrypoint.instruction);
     if (entrypoint && !program2) {
-      rows.push(...await shellRows(entrypoint, common, stage2));
+      rows.push(...await startupShellRows(entrypoint));
       return;
     }
-    const words = command3 && execWords(command3);
+    const words = command3 && execWords(command3.instruction);
     if (command3 && !words && !program2?.length) {
-      rows.push(...await shellRows(command3, common, stage2));
+      rows.push(...await startupShellRows(command3));
       return;
     }
-    const instructions = [entrypoint, command3].filter(Boolean);
+    const instructions = [entrypoint, command3].filter((startup) => startup !== null).map(({ instruction }) => instruction);
     const all = [
       ...program2 ?? [],
-      ...words ?? (command3 ? [...stage2.shellWords, command3.getArgumentsContent()] : [])
+      ...words ?? (command3 ? [...command3.shell, command3.instruction.getArgumentsContent()] : [])
     ].filter((word) => word !== null);
     if (all.length > 0)
       rows.push(...await execRows(all, instructions, common, env));
@@ -24343,12 +24510,12 @@ async function dockerfileRows(context, file, text) {
         });
     } else if (keyword === "SHELL") {
       const words = execWords(instruction);
-      if (words?.length) {
-        stage2.shell = basename2(words[0]);
-        stage2.shellWords = words;
-      }
-    } else if (keyword === "ENTRYPOINT") stage2.entrypoint = instruction;
-    else if (keyword === "CMD") stage2.command = instruction;
+      if (words?.length) stage2.shell = words;
+    } else if (keyword === "ENTRYPOINT") {
+      stage2.entrypoint = { instruction, shell: stage2.shell };
+      if (stage2.command === stage2.inherited) stage2.command = null;
+    } else if (keyword === "CMD")
+      stage2.command = { instruction, shell: stage2.shell };
     else if (keyword === "RUN")
       rows.push(
         ...await commandRows(instruction, stage2, {
@@ -24381,6 +24548,7 @@ async function dockerfileRows(context, file, text) {
   }
   let stage = null;
   let stages = 0;
+  const named3 = /* @__PURE__ */ new Map();
   for (const instruction of dockerfile.getInstructions()) {
     if (instruction.getKeyword() === "FROM") {
       if (stage) await endStage(stage);
@@ -24388,7 +24556,12 @@ async function dockerfileRows(context, file, text) {
         /** @type {import('dockerfile-ast').From} */
         instruction
       );
-      stage = startStage(from.getBuildStage() ?? String(stages));
+      const name = from.getBuildStage();
+      stage = startStage(
+        name ?? String(stages),
+        named3.get(from.getImage()?.toLowerCase() ?? "")
+      );
+      if (name) named3.set(name.toLowerCase(), stage);
       stages++;
     } else if (stage) await apply(stage, instruction);
   }
@@ -24720,6 +24893,17 @@ function envAt(env, from, refuse, path, name) {
     return [{ name: variable, value: hasExpression(text) ? null : text, from }];
   });
 }
+function readText(value, refuse) {
+  if (value === void 0 || value === null) return void 0;
+  if (typeof value !== "object") return String(value);
+  refuse();
+  return void 0;
+}
+function readFolder(value, refuse) {
+  const isRefused = typeof value === "object" && value !== null;
+  const text = readText(value, refuse);
+  return isRefused || text && hasExpression(text) ? null : text;
+}
 var mergeEnv = (...levels) => [
   ...new Map(levels.flat().map((entry) => [entry.name, entry])).values()
 ];
@@ -24743,20 +24927,40 @@ async function stepRows(context, { file, tree, steps, at, owner, env, shell, fol
       continue;
     }
     if (step.run === void 0) continue;
-    const name = String(step.name ?? step.id ?? unnamed);
+    const id = readText(
+      step.id,
+      () => refuse([...path, "id"], "`id` is not a string", unnamed)
+    );
+    const name = readText(
+      step.name,
+      () => refuse([...path, "name"], "`name` is not a string", id ?? unnamed)
+    ) ?? id ?? unnamed;
     const run = [...path, "run"];
     if (typeof step.run !== "string") {
       refuse(run, "`run` is not a string", name);
       continue;
     }
-    const chosen = String(step.shell ?? shell);
+    const ownShell = readText(
+      step.shell,
+      () => refuse([...path, "shell"], "`shell` is not a string", name)
+    );
+    if (ownShell === void 0 && step.shell != null) continue;
+    const chosen = ownShell ?? shell;
     const program2 = await reader.readProgram(chosen);
     const variant = VARIANTS2.get(program2);
     if (!variant) {
       refuse(run, `the shell is ${program2 ?? chosen}, not bash or sh`, name);
       continue;
     }
-    const where = step["working-directory"] ?? folder;
+    const own = readFolder(
+      step["working-directory"],
+      () => refuse(
+        [...path, "working-directory"],
+        "`working-directory` is not a string",
+        name
+      )
+    );
+    const where = own === void 0 ? folder : own;
     rows.push(
       ...await reader.rows(
         shellText({
@@ -24771,17 +24975,42 @@ async function stepRows(context, { file, tree, steps, at, owner, env, shell, fol
             env,
             envAt(step.env, "step", refuse, [...path, "env"], name)
           ),
-          cwd: typeof where === "string" && !hasExpression(where) ? resolve4(repo, where) : null
+          cwd: where === null ? null : resolve4(repo, where)
         }
       )
     );
   }
   return rows;
 }
-var runDefaults = (owner) => {
-  const run = isRecord(owner.defaults) ? owner.defaults.run : void 0;
-  return isRecord(run) ? run : {};
-};
+function readDefaults(defaults2, level, refuse, path, name) {
+  const refuseMap = (at, key) => refuse(at, `the \`${key}\` of the ${level} is not a map`, name);
+  const isAbsent = (value) => value === void 0 || value === null;
+  if (isAbsent(defaults2)) return {};
+  if (!isRecord(defaults2)) {
+    refuseMap(path, "defaults");
+    return {};
+  }
+  const { run } = defaults2;
+  if (isAbsent(run)) return {};
+  if (!isRecord(run)) {
+    refuseMap([...path, "run"], "defaults.run");
+    return {};
+  }
+  return {
+    shell: readText(
+      run.shell,
+      () => refuse([...path, "run", "shell"], "`shell` is not a string", name)
+    ),
+    folder: readFolder(
+      run["working-directory"],
+      () => refuse(
+        [...path, "run", "working-directory"],
+        "`working-directory` is not a string",
+        name
+      )
+    )
+  };
+}
 async function workflowRows(context, file, text) {
   const { data, tree } = Tree.yaml(text);
   const rows = [];
@@ -24797,13 +25026,21 @@ async function workflowRows(context, file, text) {
     return rows;
   }
   const workflowEnv = envAt(data.env, "workflow", refuse, ["env"]);
-  const workflowRun = runDefaults(data);
+  const workflowRun = readDefaults(data.defaults, "workflow", refuse, [
+    "defaults"
+  ]);
   for (const [id, job] of Object.entries(jobs)) {
     if (!isRecord(job)) {
       refuse(["jobs", id], "the job is not a map", id);
       continue;
     }
-    const jobRun = runDefaults(job);
+    const jobRun = readDefaults(
+      job.defaults,
+      "job",
+      refuse,
+      ["jobs", id, "defaults"],
+      id
+    );
     rows.push(
       ...await stepRows(context, {
         file,
@@ -24816,7 +25053,9 @@ async function workflowRows(context, file, text) {
           envAt(job.env, "job", refuse, ["jobs", id, "env"], id)
         ),
         shell: jobRun.shell ?? workflowRun.shell ?? defaultShell(job["runs-on"]),
-        folder: jobRun["working-directory"] ?? workflowRun["working-directory"] ?? "."
+        folder: [jobRun.folder, workflowRun.folder, "."].find(
+          (folder) => folder !== void 0
+        )
       })
     );
   }
@@ -24884,7 +25123,7 @@ var READERS = [
   }
 ];
 var unread2 = ({ reason, ...place }) => ({ ...place, kind: "unread", reason });
-async function readText(path, isStart) {
+async function readText2(path, isStart) {
   await using handle = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW
@@ -24902,13 +25141,13 @@ async function fileRows(context, file) {
   const form3 = reader?.form ?? (isScript ? "shell-script" : "shebang");
   let text;
   try {
-    text = await readText(
+    text = await readText2(
       join3(context.repo, file),
       (start) => reader !== void 0 || isScript || isShebang(start)
     );
   } catch (error) {
     if (typeof error.code !== "string") throw error;
-    if (error.code === "ELOOP") return [];
+    if (error.code === "ELOOP" || error.code === "EISDIR") return [];
     return [
       unread2({
         file,
@@ -24945,13 +25184,13 @@ import { readFile as readFile3 } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { basename as basename4, dirname as dirname2, join as join4 } from "node:path";
 import { pathToFileURL } from "node:url";
-function listBins(manifest2, path) {
+function readBin(manifest2, path) {
   const bin = isRecord(manifest2) ? manifest2.bin : null;
-  if (bin === void 0) return [];
+  if (bin === void 0) return {};
   if (typeof bin === "string" && typeof manifest2.name === "string")
-    return [basename4(manifest2.name)];
+    return { [basename4(manifest2.name)]: bin };
   if (isRecord(bin) && Object.values(bin).every((file) => typeof file === "string"))
-    return Object.keys(bin);
+    return bin;
   throw new TypeError(
     `${path}: \`bin\` is not a path, with a \`name\` beside it, or a map of names to paths`
   );
@@ -24978,29 +25217,47 @@ async function readBins(name, directory) {
       cause: error
     });
   }
-  return listBins(manifest2, path);
+  return readBin(manifest2, path);
+}
+var isPackageRunner = ({ name, words: [first2] }) => ["npx", "pnpx", "bunx"].includes(name) || name === "npm" && ["exec", "x"].includes(first2) || name === "pnpm" && first2 === "dlx";
+function findOwnBin(name, bin) {
+  if (new Set(Object.values(bin)).size === 1) return Object.keys(bin)[0];
+  return Object.keys(bin).find((key) => key === basename4(name));
 }
 var WorkspaceBins = class _WorkspaceBins {
   #packages = /* @__PURE__ */ new Map();
+  #installed = /* @__PURE__ */ new Map();
   /** The packages that are not installed, so their bins are not known. */
   missing = [];
   static async read(directory, names) {
     const bins = new _WorkspaceBins();
     for (const name of names) {
       const found = await readBins(name, directory);
-      if (found === null) bins.missing.push(name);
-      for (const bin of found ?? [])
+      if (found === null) {
+        bins.missing.push(name);
+        continue;
+      }
+      bins.#installed.set(name, found);
+      for (const bin of Object.keys(found))
         if (!bins.#packages.has(bin)) bins.#packages.set(bin, name);
     }
     return bins;
   }
-  // The package that brings a program, and the name of the program in its `bin`. A command names
-  // the program bare or by its path in a node_modules/.bin; undefined for any other program.
-  find(program2) {
+  // The package that brings the program of a start, and the name of the program in its `bin`. A
+  // command names the program bare or by its path in a node_modules/.bin, and behind a runner such as
+  // npx also by its package, with or without a version (`@scope/name@1`); the program is as written
+  // where the package has no bin that npm would run. undefined for any other program.
+  find({ program: program2, wrappers }) {
     const isLinked = /(?:^|\/)node_modules\/\.bin$/.test(dirname2(program2));
     const bin = isLinked ? basename4(program2) : program2;
     const name = this.#packages.get(bin);
-    return name === void 0 ? void 0 : { name, bin };
+    if (name !== void 0) return { name, bin };
+    const runner2 = wrappers.at(-1);
+    if (!runner2 || !isPackageRunner(runner2)) return void 0;
+    const version = program2.indexOf("@", 1);
+    const spec = version === -1 ? program2 : program2.slice(0, version);
+    const installed = this.#installed.get(spec);
+    return installed && { name: spec, bin: findOwnBin(spec, installed) ?? program2 };
   }
 };
 
@@ -25220,7 +25477,7 @@ async function readIfPresent(path) {
   try {
     return await readFile4(path, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (["ENOENT", "EISDIR", "ELOOP"].includes(error.code)) return null;
     throw error;
   }
 }
@@ -25434,9 +25691,9 @@ async function addStarts(rows, { repo, workspaces, declaredIn, findWorkspace, co
     const { starts: starts2 } = workspaces.get(root) ?? { starts: outside };
     const { file, line } = row;
     if (row.kind === "program") {
-      const owner = owners.find((at) => bins.get(at)?.find(row.program));
+      const owner = owners.find((at) => bins.get(at)?.find(row));
       if (owner === void 0) continue;
-      const { name, bin } = bins.get(owner).find(row.program);
+      const { name, bin } = bins.get(owner).find(row);
       const { command: command3, program: program2 } = row;
       starts2.push({ ...row, package: name });
       const dependency = findDependency(owner, name);

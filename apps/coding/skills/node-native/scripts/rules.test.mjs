@@ -82,7 +82,7 @@ test('a finding that names a case row of an idiom stops the run, because a case 
   assert.match(stderr, /jsonClone: Date/);
 });
 
-test('a finding that names an entry the catalog does not have, or a dependency its entry does not replace, stops the run', async () => {
+test('a finding that names an entry the catalog does not have, or a dependency its entry has under neither replaces nor commands, stops the run', async () => {
   await using dir = await new TemporaryFiles().directory('rules-');
 
   const unknownEntry = await rules(dir.path, {
@@ -93,7 +93,12 @@ test('a finding that names an entry the catalog does not have, or a dependency i
   });
   await using other = await new TemporaryFiles().directory('rules-');
   const unknownDependency = await rules(other.path, {
-    entries: { 'style-text': { replaces: { 'chalk@5.0.0': {} } } },
+    entries: {
+      'style-text': {
+        replaces: { 'chalk@5.0.0': {} },
+        commands: { 'chalk-cli@6.0.0': {} },
+      },
+    },
     findings: [
       { file: 'a.ts', line: 1, entry: 'style-text', dependency: 'kleur' },
     ],
@@ -102,6 +107,53 @@ test('a finding that names an entry the catalog does not have, or a dependency i
   assert.deepEqual([unknownEntry.code, unknownDependency.code], [2, 2]);
   assert.match(unknownEntry.stderr, /style-txt/);
   assert.match(unknownDependency.stderr, /kleur/);
+});
+
+// Breaks when a package that an entry names only under commands stops the run, or
+// becomes a rule candidate.
+test('a finding about a package whose program the entry has under commands goes where a replaced one goes: covered by a rule on, else kept by the skill', async () => {
+  await using dir = await new TemporaryFiles().directory('rules-');
+
+  const { code, stdout, stderr } = await rules(dir.path, {
+    entries: {
+      watch: {
+        replaces: { 'chokidar@5.0.0': {} },
+        commands: { 'nodemon@3.1.11': {}, '@scope/start@1.0.0': {} },
+        lint: {
+          start: row({
+            rule: 'x/no-start',
+            dependency: '@scope/start',
+            on: 'modern-node/recommended',
+          }),
+        },
+      },
+    },
+    findings: [
+      { file: 'package.json', line: 5, entry: 'watch', dependency: 'nodemon' },
+      { file: 'a.ts', line: 1, entry: 'watch', dependency: 'chokidar' },
+      {
+        file: 'package.json',
+        line: 6,
+        entry: 'watch',
+        dependency: '@scope/start',
+      },
+    ],
+  });
+
+  assert.equal(code, 0, stderr);
+  const { covered, skillKeeps, ...candidates } = JSON.parse(stdout);
+  assert.deepEqual(candidates, { unmeasured: [], noRule: [], judged: [] });
+  assert.deepEqual(
+    skillKeeps.map(({ dependency, sites }) => [dependency, sites]),
+    [
+      ['nodemon', ['package.json:5']],
+      ['chokidar', ['a.ts:1']],
+    ],
+  );
+  assert.deepEqual(
+    covered.map(({ dependency, sites }) => [dependency, sites]),
+    [['@scope/start', ['package.json:6']]],
+  );
 });
 
 test('an api finding that the surface does not mark deprecated or legacy stops the run', async () => {

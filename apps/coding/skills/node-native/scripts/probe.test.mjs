@@ -1779,20 +1779,22 @@ test('a lint row whose catalog has no config table stops the run', async (t) => 
   assert.equal(json, null);
 });
 
-// Starts the probe on a catalog and gives the process, for a test that stops it.
-async function startProbe(dir, env, signal) {
+// Starts the probe, on the catalog in `dir` unless `args` say otherwise, and
+// gives the process, for a test that stops it.
+async function startProbe(
+  dir,
+  env,
+  signal,
+  args = ['--catalog', join(dir, 'catalog')],
+) {
   const surface = join(dir, 'surface.json');
   await writeFile(surface, JSON.stringify({ node: process.version, apis: {} }));
-  return spawn(
-    process.execPath,
-    [script, '--surface', surface, '--catalog', join(dir, 'catalog')],
-    {
-      env: { PATH: process.env.PATH, ...env },
-      stdio: ['ignore', 'ignore', 'pipe'],
-      signal,
-      killSignal: 'SIGKILL',
-    },
-  );
+  return spawn(process.execPath, [script, '--surface', surface, ...args], {
+    env: { PATH: process.env.PATH, ...env },
+    stdio: ['ignore', 'ignore', 'pipe'],
+    signal,
+    killSignal: 'SIGKILL',
+  });
 }
 
 // The row and the program it starts share the stderr of the run, so 'close'
@@ -1834,6 +1836,115 @@ test('a run stopped by SIGTERM ends what its rows started, leaves no scratch fol
   assert.deepEqual([code, signal], [null, 'SIGTERM'], stderr);
   assert.equal(stderr, 'running\n');
   assert.deepEqual(await leftoverScratch(dir.path), []);
+});
+
+// The row waits inside inScratch, and ends by itself after five seconds. Breaks
+// when the row's folder is made beside the folder of the run, where the stop,
+// which kills the row before it can remove its folder, leaves it; or when a site
+// run writes into the workspace.
+test('a catalog run and a site run stopped by SIGTERM in a row that sits inside inScratch leave nothing in the temp folder or the workspace', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  const inScratch = new URL('../catalog/support/scratch.mjs', import.meta.url);
+  const workspace = join(dir.path, 'workspace');
+  await workspaceWithGreeter(workspace);
+  const before = await contents(workspace);
+  const waiting = join(dir.path, 'catalog', 'waiting.mjs');
+  await write(
+    waiting,
+    `import { setTimeout } from 'node:timers/promises';
+    import { inScratch } from ${JSON.stringify(inScratch.href)};
+    export default { apis: [], idioms: { waiting: { idiom: () => 1, native: () =>
+      inScratch({ 'a.txt': 'a' }, async () => {
+        console.error('running');
+        await setTimeout(5_000);
+        console.error('the row ended by itself');
+      }) } } };\n`,
+  );
+  const stopped = async (temp, args) => {
+    await mkdir(join(dir.path, temp));
+    const run = await startProbe(
+      dir.path,
+      { TMPDIR: join(dir.path, temp) },
+      t.signal,
+      args,
+    );
+    const ended = once(run, 'close');
+    let stderr = '';
+    const running = Promise.withResolvers();
+    run.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      if (stderr.includes('running')) running.resolve(undefined);
+    });
+    await Promise.race([running.promise, ended]);
+    run.kill('SIGTERM');
+    const [, signal] = await ended;
+    return { signal, stderr, left: await readdir(join(dir.path, temp)) };
+  };
+
+  const catalog = await stopped('tmp-catalog', [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
+  const site = await stopped('tmp-site', [
+    '--site',
+    waiting,
+    '--from',
+    workspace,
+  ]);
+
+  const clean = { signal: 'SIGTERM', stderr: 'running\n', left: [] };
+  assert.deepEqual({ catalog, site }, { catalog: clean, site: clean });
+  assert.deepEqual(await contents(workspace), before);
+});
+
+// Breaks when the temp folder of the rows is inside the folder of the install.
+test('a row’s files in inScratch do not find the packages that the run installed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const inScratch = new URL('../catalog/support/scratch.mjs', import.meta.url);
+  const server = await registryOf(dir.path, {
+    greeter: {
+      'package.json': JSON.stringify({ name: 'greeter', version: '1.0.0' }),
+      'index.js': "exports.greet = () => 'Hello';\n",
+    },
+  });
+  try {
+    await write(
+      join(dir.path, 'catalog', 'alone.mjs'),
+      `import { createRequire } from 'node:module';
+      import { join } from 'node:path';
+      import { inScratch } from ${JSON.stringify(inScratch.href)};
+      export default { apis: [], replaces: { 'greeter@1.0.0': { greet: {
+        native: () => 'Hello',
+        package: ({ greet }) => greet(),
+      } } }, idioms: { alone: {
+        idiom: () => 'MODULE_NOT_FOUND',
+        native: () => inScratch({ 'a.js': '' }, (cwd) => {
+          try { return createRequire(join(cwd, 'a.js')).resolve('greeter'); } catch (error) { return error.code; }
+        }),
+      } } };\n`,
+    );
+
+    const { status, stderr, json } = await probe(
+      t.signal,
+      dir.path,
+      ['--catalog', join(dir.path, 'catalog')],
+      {
+        env: isolatedNpm(
+          dir.path,
+          `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+        ),
+      },
+    );
+
+    assert.equal(status, 0, JSON.stringify(json) + stderr);
+    assert.deepEqual(verdicts(json), [
+      { member: 'greet', verdict: 'holds' },
+      { member: 'alone', verdict: 'holds' },
+    ]);
+  } finally {
+    server.close();
+  }
 });
 
 // The npm of this run is a stand-in that writes files for the cleanup to remove,

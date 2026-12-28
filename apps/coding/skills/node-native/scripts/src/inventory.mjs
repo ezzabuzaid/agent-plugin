@@ -21,7 +21,8 @@
 //   - declared dependencies that Node shadows: a bare name such as `buffer` or
 //     `punycode` always loads Node's built-in module, never the package.
 // It reads the files git tracks or would track, so .gitignore applies, and
-// writes nothing there. Like the probe, it runs itself on the Node the surface
+// writes nothing there. A path of git that is a folder (a submodule) or a link to
+// itself has no text and is passed over. Like the probe, it runs itself on the Node the surface
 // was built on (`--surface`), because what "Node ships" means is that Node.
 // When the machine's Node is another version, that Node is downloaded once,
 // with a checksum, into get-node's cache folder.
@@ -46,7 +47,11 @@
 // package (`improves`): a change the migration brings, not a reason to keep it.
 // The `commands` rows split a start site that runs a program the same way, and
 // the one name it uses is that program: `mapped: ['nodemon']`, with the gaps of
-// the rows `'nodemon: <case>'`.
+// the rows `'nodemon: <case>'`. A start that names the package and not a program
+// (`npx @scope/name@1`, also `npm exec`, `pnpm dlx`, `pnpx`, `bunx`) uses the
+// program that npm runs for it: the only one of the package, else the one with
+// the name of the package. Where npm finds none, the name is the word as written,
+// which no row maps.
 //
 // An e18e replacement that the surface marks deprecated or legacy does not
 // count: Node itself says not to use it (util.inherits → class extends).
@@ -352,11 +357,13 @@ async function readJson(path) {
   }
 }
 
+// The text at a path that git lists; null when it is deleted, a folder (a git submodule) or a link
+// to itself.
 async function readIfPresent(path) {
   try {
     return await readFile(path, 'utf8');
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (['ENOENT', 'EISDIR', 'ELOOP'].includes(error.code)) return null;
     throw error;
   }
 }
@@ -635,9 +642,9 @@ async function addStarts(
     const { starts } = workspaces.get(root) ?? { starts: outside };
     const { file, line } = row;
     if (row.kind === 'program') {
-      const owner = owners.find((at) => bins.get(at)?.find(row.program));
+      const owner = owners.find((at) => bins.get(at)?.find(row));
       if (owner === undefined) continue;
-      const { name, bin } = bins.get(owner).find(row.program);
+      const { name, bin } = bins.get(owner).find(row);
       const { command, program } = row;
       starts.push({ ...row, package: name });
       const dependency = findDependency(owner, name);

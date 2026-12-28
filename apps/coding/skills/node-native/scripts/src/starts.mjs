@@ -5,18 +5,24 @@
 //
 //   repo       the absolute path of the repository.
 //   files      the paths that git lists, relative to `repo`. No other file is read. A symbolic
-//              link has no text of its own and gives no row.
+//              link, also one to itself, and a folder (a git submodule) have no text of their own
+//              and give no row.
 //   flags      Map: each flag of Node and each alias of one (`--require`, `-r`) → { id, value? },
 //              its surface id and how it takes a value; starts/node-names.mjs reads it, and the
 //              variables, from the surface.
 //   variables  Set: the environment variables that Node itself reads.
 //
-// Content never throws: what the module cannot read is an `unread` row with the reason. A text
+// Content never throws: what the module cannot read is an `unread` row with the reason. A file that
+// its parser refuses is one such row; a shell text that is too long or too deep for its parser is one
+// after the rows of the commands that came before. A text
 // that starts no program (only assignments, only comments, a function that is never called) gives
 // no row.
 //
 // Every row:
-//   file, line   where the command is. In a text over several lines, the line of the command.
+//   file, line   where the command is. In a text over several lines, the line of the command. A
+//                command whose words come from a variable or an array has the line where those
+//                words are written (the assignment), not the line of the statement that runs it:
+//                the walk does not name that statement (zukhruf #11813).
 //   form         see below.
 //   name         the script, target, step, stage, service or shell file; absent for a shebang and
 //                where the file itself is unread.
@@ -32,9 +38,12 @@
 //                for: an underscore is a dash, an alias is its flag, and `--no-<flag>` is the flag
 //                with `negated: true`: the command asks for the opposite of what `id` names (so
 //                does `--warnings`, whose id is `cli:--no-warnings`). `id` is null for a spelling
-//                that Node does not have (removed or misspelled).
+//                that the snapshot does not have: a flag that is removed or misspelled, or an
+//                option of V8 that `node --help` does not list (`--stack-size`), which works.
 //                `value` is there for a flag that takes one or is written `--flag=value`; null
-//                when the command gives none. `from`: 'command' | 'NODE_OPTIONS'.
+//                when the command gives none. `from`: 'command' | 'NODE_OPTIONS'. Of a NODE_OPTIONS
+//                that the command gives in part (`"$NODE_OPTIONS --import=x"`), each whole word is
+//                a flag and the rest is in `unknown`.
 //   env          [{ name, value, from, node }]. `value` is null when the text does not give it;
 //                `node` says whether Node itself reads the variable. `from`: 'command' |
 //                'target' | 'step' | 'job' | 'workflow' | 'dockerfile' | 'service'. What sudo's
@@ -44,17 +53,23 @@
 //   entry        the file Node runs, as written; for a shebang, the file itself, relative to
 //                `repo`. Or, when there is none,
 //   mode         'eval' | 'print' | 'test' | 'run' | 'stdin' | 'repl' | 'sea' (`--build-sea`) |
-//                'info' (`--version`, `--help`: Node prints and exits).
+//                'info' (`--version`, `--help`, `--prof-process`: Node prints and exits).
+//                The mode 'inspect' (`node inspect x.js`, the debugger) has the `entry` that it
+//                debugs beside it, and the flags for that entry are in `flags`; there is no entry
+//                when it joins a process (`-p <pid>`, `<host>:<port>`) or runs `--probe`.
 //   arguments    the words after the entry, or after the options.
 //   unknown      the words whose value the text does not give (`$VAR`, `${{ … }}`, `{args.x}`),
 //                as written. An `entry` in this list may be flags: `node $FLAGS x.js`. Or it may
 //                be the value of the flag before it, when the surface does not say whether that
-//                flag takes one: `node --stack-trace-limit 5`.
+//                flag takes one: `node --stack-trace-limit 5`. Also the words of a NODE_OPTIONS
+//                that hold an expansion (`$NODE_OPTIONS`), or its name, `NODE_OPTIONS`, when no
+//                word of the command gives the value (an `export`, the env of a service).
 // kind 'program': any other program: `program`, `arguments`, and cwd, wrappers, env, envFiles and
 //   unknown as above. cross-env, dotenv and nodemon are programs: what is behind them is not read.
 // kind 'unread': `reason`.
 //
-// A statement that runs again with the same words (a loop, a function) gives one row.
+// A statement that runs again with the same words (a loop, a function) gives one row. Two statements
+// give two rows, also with the same words on one line.
 //
 // Forms:
 //   shebang            the first line of any file.
@@ -69,7 +84,10 @@
 //   workflow-step      `run:` of .github/workflows/*.y?ml and of action.y?ml. With no `shell:` a
 //                      step runs in bash, or in pwsh when `runs-on` names a Windows runner.
 //   dockerfile         ENTRYPOINT and CMD of a stage, read together as Docker joins them; its env
-//                      is the stage's own ENV lines, not those of its base image.
+//                      is the ENV lines of the stage. A stage made from an earlier stage of the same
+//                      file has the ENTRYPOINT, CMD, SHELL and ENV of that one until it sets its own.
+//                      What any other base image sets is not seen.
+//                      Its HEALTHCHECK and ONBUILD have their rows at the stage that holds them.
 //   dockerfile-run     RUN of a Dockerfile.
 //   dockerfile-healthcheck  the CMD of the last HEALTHCHECK of a stage.
 //                      An instruction behind ONBUILD has the form it has without it, with the env
@@ -97,7 +115,7 @@ import { actionRows, workflowRows } from './starts/workflow.mjs';
  * @typedef {{ flag: string, id: string | null, negated?: true, value?: string | null, from: 'command' | 'NODE_OPTIONS' }} Flag
  * @typedef {{ name: string, value: string | null, from: 'command' | 'target' | 'step' | 'job' | 'workflow' | 'dockerfile' | 'service', node: boolean }} Variable
  * @typedef {Place & { command: string, cwd: string | null, wrappers: Wrapper[], env: Variable[], envFiles: string[], arguments: string[], unknown: string[] }} Start
- * @typedef {{ entry: string } | { mode: 'eval' | 'print' | 'test' | 'run' | 'stdin' | 'repl' | 'sea' | 'info' }} Target
+ * @typedef {{ entry: string } | { mode: 'inspect', entry?: string } | { mode: 'eval' | 'print' | 'test' | 'run' | 'stdin' | 'repl' | 'sea' | 'info' }} Target
  * @typedef {Start & { kind: 'node', flags: Flag[] } & Target} NodeRow
  * @typedef {Start & { kind: 'program', program: string }} ProgramRow
  * @typedef {Place & { kind: 'unread', command?: string, reason: string }} UnreadRow
@@ -182,7 +200,7 @@ async function fileRows(context, file) {
     );
   } catch (error) {
     if (typeof error.code !== 'string') throw error;
-    if (error.code === 'ELOOP') return [];
+    if (error.code === 'ELOOP' || error.code === 'EISDIR') return [];
     return [
       unread({
         file,

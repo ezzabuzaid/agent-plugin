@@ -19,8 +19,9 @@
 //
 //   pinnedSpecs(entry) -> { replaces, commands, lint }
 //     The package specs an entry names, as written: the keys of `replaces` and
-//     of `commands`, and for each lint row its eslint and its plugin. They are
-//     what a probe installs, so the catalog holds one version of each package.
+//     of `commands`, and for each lint row its eslint, its plugin and, when it
+//     has one, its parser. They are what a probe installs, so the catalog holds
+//     one version of each package.
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -42,6 +43,7 @@ export const pinnedSpecs = (entry) => ({
   lint: Object.values(entry.lint ?? {}).flatMap((row) => [
     `eslint@${row.eslint}`,
     row.plugin,
+    ...('parser' in row ? [row.parser] : []),
   ]),
 });
 

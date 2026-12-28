@@ -8,7 +8,8 @@
 // under Replace, Partial or Deprecated in Node:
 //   { file, line, entry, idiom }        a catalog idiom (an `idioms` key of the
 //                                       entry, not a `<idiom>: <case>` row)
-//   { file, line, entry, dependency }   a package the entry `replaces`
+//   { file, line, entry, dependency }   a package the entry `replaces`, or one
+//                                       whose program it has under `commands`
 //   { file, line, api }                 a deprecated or legacy API, as the
 //                                       surface names it (inventory's `api`)
 // Each lint row of the catalog names its subject the same way (`idiom`,
@@ -36,7 +37,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { parseSpec, readCatalog } from './catalog.mjs';
+import { parseSpec, pinnedSpecs, readCatalog } from './catalog.mjs';
 
 const skill = join(import.meta.dirname, '..', '..');
 const KINDS = ['idiom', 'dependency', 'api'];
@@ -85,10 +86,11 @@ function refuseUnknown(finding, entries, surface) {
   const entry = entries.get(finding.entry);
   if (!entry)
     throw new Error(`${where}: the catalog has no entry ${finding.entry}`);
+  const { replaces, commands } = pinnedSpecs(entry);
   const known =
     kind === 'idiom'
       ? Object.keys(entry.idioms ?? {}).filter((key) => !key.includes(': '))
-      : Object.keys(entry.replaces ?? {}).map((spec) => parseSpec(spec)?.name);
+      : [...replaces, ...commands].map((spec) => parseSpec(spec)?.name);
   if (!known.includes(finding[kind]))
     throw new Error(
       `${where}: entry ${finding.entry} has no ${kind} ${finding[kind]}`,

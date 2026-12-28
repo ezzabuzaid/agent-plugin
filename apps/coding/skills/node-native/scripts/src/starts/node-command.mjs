@@ -1,17 +1,25 @@
 // Reads the words after `node`, and a NODE_OPTIONS value, by Node's own rules
 // (src/node_options-inl.h, OptionsParser::Parse; src/node_options.cc, ParseNodeOptionsEnvVar).
 
+// The one word that Node takes for a command and not for a file (src/node.cc, StartExecution; no
+// other word is one on Node 26.15.1: `debug`, `test`, `run`, `repl` and `sea` are files).
+const INSPECT = 'inspect';
+const PROF_PROCESS = '--prof-process';
+
 // The surface ids of the options that say what Node runs in place of an entry file, the
-// strongest first.
+// strongest first: those that win over the command `inspect`, and those that it wins over.
+/** @type {[string, string[]][]} */
+const MODES_OVER_INSPECT = [
+  ['info', ['--version', '--v8-options', '--completion-bash', PROF_PROCESS]],
+  ['sea', ['--build-sea', '--experimental-sea-config']],
+  ['run', ['--run']],
+];
 /** @type {[string, string[]][]} */
 const MODES = [
-  ['info', ['--version', '--help', '--v8-options', '--completion-bash']],
-  ['sea', ['--build-sea', '--experimental-sea-config']],
+  ['info', ['--help']],
   ['test', ['--test']],
-  ['run', ['--run']],
   ['print', ['--print']],
   ['eval', ['--eval']],
-  ['repl', ['--interactive']],
 ];
 
 const isOption = (text) => text.length > 1 && text.startsWith('-');
@@ -51,7 +59,7 @@ const PRINT_EVAL = '-pe';
 // that needs a value takes `=value` or the next word, which Node refuses when it looks like an
 // option; `value` is null then, and where no word follows. A flag whose value is optional takes
 // `=value` only. `unsure` is the word after a flag of which the snapshot does not say whether it
-// takes the next word.
+// takes the next word. `--prof-process` ends the options: Node reads it as `--prof-process --`.
 export function readOptions(words, flags, from) {
   const found = [];
   /** @type {string | undefined} */
@@ -60,6 +68,14 @@ export function readOptions(words, flags, from) {
   while (at < words.length && isOption(words[at].text)) {
     const { text } = words[at++];
     if (text === '--') break;
+    if (text === PROF_PROCESS) {
+      found.push({
+        flag: text,
+        id: resolveFlag(text, flags)?.id ?? null,
+        from,
+      });
+      break;
+    }
     const equals = text.startsWith('--') ? text.indexOf('=') : -1;
     const flag = equals === -1 ? text : text.slice(0, equals);
     const isPair = flag === PRINT_EVAL;
@@ -84,8 +100,39 @@ export function readOptions(words, flags, from) {
   return { options: found, rest: words.slice(at), unsure };
 }
 
-// What the words after `node` start: `entry`, the file, or `mode` when there is none. `fed` says
-// whether the command line gives Node a stdin.
+// What the words after `node inspect` start (lib/internal/debugger/inspect.js,
+// parseInteractiveArgs): its own `--port=<port>` first, then the flags of the process it debugs
+// and the entry. There is no entry when it joins a process (`<host>:<port>`, `-p <pid>`), prints
+// its help, or runs `--probe`, whose options are its own.
+function readInspected(words, flags) {
+  const own = /^--port=\d+$/.test(words[0]?.text ?? '')
+    ? words.slice(1)
+    : words;
+  const { options, rest, unsure } = readOptions(own, flags, 'command');
+  const [entry, ...after] = rest.map(({ text }) => text);
+  const hasEntrylessFlag = options.some(({ flag }) =>
+    ['-p', '-h', '--help', '--probe'].includes(flag),
+  );
+  if (
+    entry === undefined ||
+    hasEntrylessFlag ||
+    /^[^:]+:\d+$/.test(words[0].text)
+  )
+    return {
+      options: [],
+      target: { mode: INSPECT },
+      arguments: words.map(({ text }) => text),
+    };
+  return {
+    options,
+    unsure,
+    target: { mode: INSPECT, entry },
+    arguments: after,
+  };
+}
+
+// What the words after `node` start: `entry`, the file, or `mode` when there is none, and both for
+// `inspect`. `fed` says whether the command line gives Node a stdin.
 export function readNodeCommand(words, flags, fed) {
   const { options, rest, unsure } = readOptions(words, flags, 'command');
   const read = { options, unsure };
@@ -94,42 +141,95 @@ export function readNodeCommand(words, flags, fed) {
       .filter(({ negated }) => !negated)
       .map(({ flag, id }) => id ?? `cli:${flag}`),
   );
-  const mode = MODES.find(([, spellings]) =>
-    spellings.some((spelling) => ids.has(`cli:${spelling}`)),
-  )?.[0];
+  const has = (spelling) => ids.has(`cli:${spelling}`);
+  const findMode = (modes) =>
+    modes.find(([, spellings]) => spellings.some(has))?.[0];
   const texts = rest.map(({ text }) => text);
+  const strongest = findMode(MODES_OVER_INSPECT);
+  if (!strongest && texts[0] === INSPECT) {
+    const inspected = readInspected(rest.slice(1), flags);
+    return { ...inspected, options: [...options, ...inspected.options] };
+  }
+  const mode = strongest ?? findMode(MODES);
   if (mode) return { ...read, target: { mode }, arguments: texts };
   const [entry, ...after] = texts;
+  // Without an entry, `--interactive` starts the REPL also on a stdin that is no terminal.
+  const idle = has('--interactive') ? 'repl' : null;
   if (entry === undefined)
-    return { ...read, target: { mode: fed ? 'stdin' : 'repl' }, arguments: [] };
+    return {
+      ...read,
+      target: { mode: idle ?? (fed ? 'stdin' : 'repl') },
+      arguments: [],
+    };
   if (entry === '-')
-    return { ...read, target: { mode: 'stdin' }, arguments: after };
+    return { ...read, target: { mode: idle ?? 'stdin' }, arguments: after };
   return { ...read, target: { entry }, arguments: after };
 }
 
 // The words of a NODE_OPTIONS value: only a space splits, a double quote groups, and a backslash
-// escapes inside the quotes. It is not shell syntax, so no shell parser reads it.
-export function splitNodeOptions(value) {
+// escapes inside the quotes. It is not shell syntax, so no shell parser reads it. `pieces` is the
+// value in order: `{ text, unknown }`, where an unknown piece is an expansion as written. A word
+// that holds one is unknown.
+function splitNodeOptions(pieces) {
   const words = [];
   let quoted = false;
   let open = false;
-  for (let at = 0; at < value.length; at++) {
-    let char = value[at];
-    if (char === '\\' && quoted) {
-      if (++at === value.length)
-        return { error: 'NODE_OPTIONS ends in an escape' };
-      char = value[at];
-    } else if (char === ' ' && !quoted) {
-      open = false;
-      continue;
-    } else if (char === '"') {
-      quoted = !quoted;
-      continue;
-    }
-    if (open) words.push(words.pop() + char);
-    else words.push(char);
+  const add = (text, unknown) => {
+    if (!open) words.push({ text: '', unknown: false });
     open = true;
+    const word = words.at(-1);
+    word.text += text;
+    word.unknown ||= unknown;
+  };
+  const symbols = pieces.flatMap(({ text, unknown }) =>
+    unknown
+      ? [{ text, unknown }]
+      : Array.from(text, (char) => ({ text: char })),
+  );
+  for (let at = 0; at < symbols.length; at++) {
+    const { text, unknown = false } = symbols[at];
+    if (unknown) add(text, true);
+    else if (text === '\\' && quoted) {
+      if (++at === symbols.length)
+        return { error: 'NODE_OPTIONS ends in an escape' };
+      add(symbols[at].text, symbols[at].unknown ?? false);
+    } else if (text === ' ' && !quoted) open = false;
+    else if (text === '"') quoted = !quoted;
+    else add(text, false);
   }
   if (quoted) return { error: 'NODE_OPTIONS has a quote that does not end' };
   return { words };
+}
+
+// The options of a NODE_OPTIONS value, given in `pieces`, and its unknown words. An unknown word
+// may be any number of flags, so the options go on after it; a word behind it that is no option may
+// be the value of a flag in it, and is unknown too.
+export function readNodeOptions(pieces, flags) {
+  const { words, error } = splitNodeOptions(pieces);
+  if (!words) return { options: [], unknown: [], error };
+  const options = [];
+  const unknown = [];
+  let rest = words;
+  let isBehind = false;
+  while (rest.length > 0) {
+    const [first] = rest;
+    if (first.unknown || (isBehind && !isOption(first.text))) {
+      unknown.push(first.text);
+      rest = rest.slice(1);
+      isBehind = true;
+      continue;
+    }
+    const next = rest.findIndex((word) => word.unknown);
+    const known = next === -1 ? rest : rest.slice(0, next);
+    const read = readOptions(known, flags, 'NODE_OPTIONS');
+    options.push(...read.options);
+    if (read.rest.length > 0)
+      return {
+        options,
+        unknown,
+        error: `NODE_OPTIONS holds ${read.rest[0].text}, which is no option`,
+      };
+    rest = next === -1 ? [] : rest.slice(next);
+  }
+  return { options, unknown };
 }

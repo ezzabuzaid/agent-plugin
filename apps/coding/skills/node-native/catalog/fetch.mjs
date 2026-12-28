@@ -1,8 +1,7 @@
 // HTTP requests with the WHATWG fetch API: fetch, Headers, Request, Response.
-import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { failure } from './support/outcome.mjs';
-import { served } from './support/server.mjs';
+import { refused, served } from './support/server.mjs';
 
 const routes = {
   '/json': (request, response) => {
@@ -36,15 +35,6 @@ const routes = {
 
 // Runs `call(base)` against a local server that answers `routes`.
 const local = (call) => served(createServer((request, response) => routes[request.url](request, response)), call);
-// A base URL that refuses connections: a port that was free a moment ago.
-async function refused(call) {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address();
-  server.close();
-  await once(server, 'close');
-  return call(`http://127.0.0.1:${port}`);
-}
 
 // The parts of a response a caller reads; the URL loses its per-run port.
 const received = async (response) => ({

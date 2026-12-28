@@ -32,10 +32,12 @@ const PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH}`;
 
 // Starts Node with `args`, waits for the first run (or for Node to say that it
 // failed), gives `use` what it needs to change files and read the output, then
-// kills the process group, so the program a watcher started ends with it.
+// kills the process group, so the program a watcher started ends with it. The
+// temp folder is the working directory, by a relative path: tsx listens on a Unix
+// socket there, and the system refuses a socket path of more than about 100 bytes.
 const watching = (args, use, { extra = {}, env } = {}) =>
   inScratch({ ...files, ...extra }, async (cwd) => {
-    const child = spawn(process.execPath, args, { cwd, env: { ...process.env, PATH, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { cwd, env: { ...process.env, PATH, TMPDIR: '.', ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const closed = once(child, 'close');
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (output += text));

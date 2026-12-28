@@ -69,7 +69,9 @@ its tool.
 [`skills/node-native`](./skills/node-native/SKILL.md) reads a repo and reports what the
 current Node LTS already does for it: dependencies with a native replacement (chalk →
 `util.styleText`), hand-written code that re-implements a native API (a `deferred()` helper →
-`Promise.withResolvers`), and calls to APIs that Node deprecated. The current LTS is the only
+`Promise.withResolvers`), calls to APIs that Node deprecated, and start commands that Node can
+run by itself or that spell a flag the old way (nodemon → `--watch`,
+`--experimental-strip-types`). The current LTS is the only
 yardstick; the repo's declared Node version is ignored. Every claim comes from a probe that
 ran: each module in [`catalog/`](./skills/node-native/catalog) holds rows, and each row runs two
 sides on the same input and compares the results: a package and Node, hand-written code and

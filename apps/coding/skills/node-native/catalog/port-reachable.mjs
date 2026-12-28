@@ -3,6 +3,7 @@
 import { once } from 'node:events';
 import { connect, createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { refused } from './support/server.mjs';
 
 // The native check: connect, and report whether it was accepted.
 async function reachable(port, host) {
@@ -36,15 +37,8 @@ async function listening(call) {
     server.close();
   }
 }
-// Runs `call(port)` with a port nothing listens on: one that was free a moment ago.
-async function closed(call) {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address();
-  server.close();
-  await once(server, 'close');
-  return call(port);
-}
+// Runs `call(port)` with a port nothing listens on.
+const closed = (call) => refused((url) => call(Number(new URL(url).port)));
 // Runs `call(port)` with a port that starts listening 100 ms later.
 async function opensLater(call) {
   return closed(async (port) => {

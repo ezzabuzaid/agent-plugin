@@ -125,7 +125,10 @@ change ("Changes: switch `DEBUG=app` to `NODE_DEBUG=app`").
 
 When the site's own inputs matter (patterns, encodings, options), prove it with
 a **site probe**: a module shaped like a catalog entry's `replaces`, keyed by the
-bare package name, using the repo's real inputs, written to the scratchpad:
+bare package name, using the repo's real inputs, written to the scratchpad. It
+can also carry `commands`, `spellings` and `features`, keyed as the entry format
+says (`commands` by the bare package name). A start site of a package that has a
+bin and no importable main is proved with `commands`:
 
 ```
 node scripts/dist/probe.mjs --site <scratchpad>/site-<name>.mjs --from <workspace dir>
@@ -141,6 +144,10 @@ A dependency with `removal` needs no replacement at all: e18e says Node always
 has what it provides, and inventory has checked that Node ships it. Report it
 under **Replace** as "delete <package>", with `removal` as the reason, after
 reading its sites (a check such as `hasSymbols()` goes away with its branches).
+
+A `shadowed` package whose `pathSites` is empty is reported under **Replace** as
+"delete <package>": Node resolves its bare name to the built-in, so nothing
+loads the package.
 
 **Lint before recommending.** If the repo has ESLint, lint the file with the
 replacement applied in memory, from the repo root so its own config and
@@ -189,7 +196,8 @@ it" when `now` is null. A `gap` keeps the old spelling only when the start
 relies on what it names; report it then under **Keep**.
 
 **A flag with a null `id`** that no `spellings` row of the start names goes under
-**Unproven** as "unknown flag". Never drop it: Node can refuse to start with it.
+**Unproven** as "an unknown flag, or a V8 option that the snapshot does not
+list". Never drop it: Node can refuse to start with it.
 
 **An `unread` start** goes on the "Not read" line with its `reason`, unless you
 read that line yourself and judged it.
@@ -226,7 +234,7 @@ each Replace, Partial and Deprecated in Node line.
 
 - `{ "file", "line", "entry", "idiom" }` for code that a catalog idiom proves.
 - `{ "file", "line", "entry", "dependency" }` for a site of a package that the
-  entry `replaces`. A package that is only under `commands` gets no item.
+  entry `replaces` or names under `commands`.
 - `{ "file", "line", "api" }` for a deprecated call. Use inventory's `api`. A
   deprecated call is an `api` item, also when an idiom seed found it.
 

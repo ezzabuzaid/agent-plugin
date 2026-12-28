@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { output, run } from './support/child.mjs';
 import { inScratch } from './support/scratch.mjs';
+import { refused } from './support/server.mjs';
 
 const files = {
   'inside/data.txt': 'inside',
@@ -10,7 +11,8 @@ const files = {
   'outside/addon.node': 'not a native library',
 };
 
-// One attempt per resource, run in a child as `node <flags> -e <attempt> <dir>`.
+// One attempt per resource, run in a child as `node <flags> -e <attempt> <dir>`,
+// with the arguments that `given` adds.
 // It prints 'allowed', or the code of the error the attempt failed with.
 const attempt = (source) => `
   const report = (error) => console.log(error?.code ?? 'allowed');
@@ -39,19 +41,21 @@ const resources = {
     grant: '--allow-addons',
     source: attempt("process.dlopen({ exports: {} }, dir + '/outside/addon.node'); report();"),
   },
-  // Loopback only. Nothing has to listen: an allowed connection reaches the
-  // system, which refuses it.
+  // An allowed connection reaches the system, which refuses it.
   network: {
     grant: '--allow-net',
+    given: refused,
     source: attempt(`
-      const socket = require('node:net').connect(1, '127.0.0.1');
+      const { hostname, port } = new URL(process.argv[2]);
+      const socket = require('node:net').connect(port, hostname);
       socket.on('error', report).on('connect', () => { report(); socket.destroy(); });
     `),
   },
 };
 
-const start = (source, flagsOf) =>
-  inScratch(files, async (dir) => (await output([...flagsOf(dir), '-e', source, dir])).trim());
+const start = (source, flagsOf, ...args) =>
+  inScratch(files, async (dir) => (await output([...flagsOf(dir), '-e', source, dir, ...args])).trim());
+const nothing = (call) => call();
 
 const reads = (flagsOf) =>
   inScratch(files, async (dir) => {
@@ -94,21 +98,21 @@ export default {
       off: () => start(readOutside, () => ['--permission']),
     },
     ...Object.fromEntries(
-      Object.entries(resources).flatMap(([resource, { grant, value, source }]) => [
+      Object.entries(resources).flatMap(([resource, { grant, value, given = nothing, source }]) => [
         [
           `--permission: ${resource}`,
           {
             effect: `a ${resource} is refused unless the command has ${grant}`,
-            on: () => start(source, () => ['--permission']),
-            off: () => start(source, () => []),
+            on: () => given((...args) => start(source, () => ['--permission'], ...args)),
+            off: () => given((...args) => start(source, () => [], ...args)),
           },
         ],
         [
           grant,
           {
             effect: `under --permission, a ${resource} is allowed`,
-            on: () => start(source, (dir) => ['--permission', value ? `${grant}=${value(dir)}` : grant]),
-            off: () => start(source, () => ['--permission']),
+            on: () => given((...args) => start(source, (dir) => ['--permission', value ? `${grant}=${value(dir)}` : grant], ...args)),
+            off: () => given((...args) => start(source, () => ['--permission'], ...args)),
           },
         ],
       ]),

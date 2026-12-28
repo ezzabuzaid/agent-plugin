@@ -22,7 +22,9 @@ import {
 const skill = import.meta.dirname;
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
 const LINT_STATES = ['on', 'failed', 'off', 'unmeasured'];
-const versioned = (spec) => Boolean(parseSpec(spec ?? '')?.version);
+const versioned = (spec) =>
+  typeof spec === 'string' && Boolean(parseSpec(spec)?.version);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const newer = (a, b) => {
   const [x, y] = [
@@ -151,7 +153,7 @@ const checks = {
         ...['on', 'off']
           .filter((side) => typeof row[side] !== 'function')
           .map((side) => `${where}: no ${side}()`),
-        ...(typeof row.effect === 'string' && row.effect.trim()
+        ...(isText(row.effect)
           ? []
           : [`${where}: effect does not say what the feature changes`]),
         ...['gap', 'improves']
@@ -170,11 +172,7 @@ const checks = {
   'every spelling says what to write now, in words or null when nothing takes its place, and the same in each of its rows':
     ({ entries }) => [
       ...spellingRows(entries)
-        .filter(
-          ({ row }) =>
-            row.now !== null &&
-            !(typeof row.now === 'string' && row.now.trim()),
-        )
+        .filter(({ row }) => row.now !== null && !isText(row.now))
         .map(({ where }) => `${where}: now is not a text or null`),
       ...[
         ...Map.groupBy(
@@ -245,11 +243,10 @@ const checks = {
             ...(typeof row[side] === 'function'
               ? []
               : [`${where}: no ${side}()`]),
-            ...('gap' in row && !(typeof row.gap === 'string' && row.gap.trim())
+            ...('gap' in row && !isText(row.gap)
               ? [`${where}: gap does not say what is missing`]
               : []),
-            ...('improves' in row &&
-            !(typeof row.improves === 'string' && row.improves.trim())
+            ...('improves' in row && !isText(row.improves)
               ? [`${where}: improves does not say what Node does better`]
               : []),
             ...('gap' in row && 'improves' in row
@@ -312,10 +309,28 @@ const checks = {
         ...(/^(?:@[^/]+|[^@/][^/]*)\/.+$/.test(row.rule ?? '')
           ? []
           : [`${where}: rule is not <plugin>/<rule>`]),
-        ...(typeof row.code === 'string' && row.code.trim()
-          ? []
-          : [`${where}: no code`]),
+        ...(isText(row.code) ? [] : [`${where}: no code`]),
       ]),
+
+  'the file of a lint row is a name': ({ entries }) =>
+    lintRows(entries)
+      .filter(({ row }) => 'file' in row && !isText(row.file))
+      .map(({ where }) => `${where}: file is empty or no string`),
+
+  'the parser of a lint row is <package>@<version>[/<subpath>]': ({
+    entries,
+  }) =>
+    lintRows(entries)
+      .filter(({ row }) => 'parser' in row && !versioned(row.parser))
+      .map(
+        ({ where }) =>
+          `${where}: parser is not <package>@<version>[/<subpath>]`,
+      ),
+
+  'the export of a lint row is a name': ({ entries }) =>
+    lintRows(entries)
+      .filter(({ row }) => 'export' in row && !isText(row.export))
+      .map(({ where }) => `${where}: export is empty or no string`),
 
   'every lint row says one thing about its rule: on in a config, failed on real code, off for a reason, or unmeasured':
     ({ entries, configs }) =>
@@ -327,16 +342,14 @@ const checks = {
             `${where}: has ${states.length} of ${LINT_STATES.join(', ')}`,
           ];
         return [
-          ...(typeof row[state] === 'string' && row[state].trim()
-            ? []
-            : [`${where}: ${state} says nothing`]),
+          ...(isText(row[state]) ? [] : [`${where}: ${state} says nothing`]),
           ...(state === 'on' && !(row.on in configs)
             ? [`${where}: on names ${row.on}, not a config`]
             : []),
         ];
       }),
 
-  'every lint row names one subject: an idiom of its entry, a package its entry replaces, or a deprecated or legacy API':
+  'every lint row names one subject: an idiom of its entry, a package its entry replaces or runs as a command, or a deprecated or legacy API':
     ({ entries, surface }) =>
       lintRows(entries).flatMap(({ where, entry, row }) => {
         const kinds = ['idiom', 'dependency', 'api'].filter(
@@ -350,10 +363,12 @@ const checks = {
             Object.keys(entry.idioms ?? {})
               .filter((key) => !key.includes(': '))
               .includes(row.idiom),
-          dependency: () =>
-            Object.keys(entry.replaces ?? {}).some(
+          dependency: () => {
+            const { replaces, commands } = pinnedSpecs(entry);
+            return [...replaces, ...commands].some(
               (spec) => parseSpec(spec)?.name === row.dependency,
-            ),
+            );
+          },
           api: () => [0, 3].includes(surface.apis[row.api]?.stability),
         };
         return known[kind]()

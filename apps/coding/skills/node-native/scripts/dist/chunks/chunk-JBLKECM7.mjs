@@ -16,7 +16,8 @@ var pinnedSpecs = (entry) => ({
   commands: Object.keys(entry.commands ?? {}),
   lint: Object.values(entry.lint ?? {}).flatMap((row) => [
     `eslint@${row.eslint}`,
-    row.plugin
+    row.plugin,
+    ..."parser" in row ? [row.parser] : []
   ])
 });
 async function readCatalog(directory, ids) {

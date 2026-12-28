@@ -10,7 +10,7 @@ import {
   parseDocument,
 } from 'yaml';
 
-/** A text that is not in its language, with the line its parser names. */
+/** A text that its parser refuses or cannot hold, with the line the parser names. */
 export class UnreadableText extends Error {
   constructor(message, line, options) {
     super(message, options);
@@ -68,21 +68,19 @@ export class Tree {
   }
 
   static yaml(text) {
-    const tree = new Tree(text);
-    const [error] = tree.#document.errors;
-    if (error)
-      throw new UnreadableText(
-        `not YAML: ${error.message.split('\n')[0]}`,
-        error.linePos?.[0].line ?? 1,
-        { cause: error },
-      );
     try {
+      const tree = new Tree(text);
+      const [error] = tree.#document.errors;
+      if (error) throw error;
       return { data: tree.#document.toJS(), tree };
     } catch (cause) {
-      // An alias with no anchor, or aliases that expand past yaml's limit.
-      if (cause instanceof ReferenceError)
-        throw new UnreadableText(`not YAML: ${cause.message}`, 1, { cause });
-      throw cause;
+      // `toJS` has errors of its own, with no line: an alias with no anchor, aliases that expand
+      // past yaml's limit, a merge key (`<<`) whose value is no map.
+      throw new UnreadableText(
+        `not YAML: ${cause.message.split('\n')[0]}`,
+        cause.linePos?.[0].line ?? 1,
+        { cause },
+      );
     }
   }
 
