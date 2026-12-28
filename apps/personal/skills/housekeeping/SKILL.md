@@ -81,14 +81,19 @@ The jobs for the mode are done, and every question went through AskUserQuestion.
 
 In idle mode the chat reply is at most 5 lines: what changed for the user, what runs and who gets its result, what is next and what it waits on, and what is the user's, asked in the dialog. The marks of the duty list go to the item that tracks the work, not to the chat; the full list is in the run log, which close-check writes.
 
-In every other mode the reply opens with one or two plain sentences on what changed for the user. Then, leaving out empty sections:
+In before-done and close-out mode the chat reply answers what the user asks next, in this order, in at most 15 lines; leave out a line that has nothing to say:
 
-- **Duty list:** each `OPEN` line, each line you marked open with its item or reason, and "Marked: <n> of <m> lines".
-- **Updated:** each record, what changed in it, and the check that found it.
-- **Filed:** `#id` and repo, one line each.
-- **Friction** (always before done and in close-out): the two that cost you most, the worst first, each with what happened, its cost and its `#id` or "fixed"; with none, "none" and what you checked.
-- **Closed:** `#id`, and what settled it.
-- **Cleaned up:** what you stopped or deleted.
-- **Remaining** (always before done; in idle mode the 5 lines above are this section): what runs and who gets its result; each queued item with what it waits on; what is the user's, asked in the dialog.
+- **Verdict:** "Done." or "Not done: <what is open>".
+- **Changed:** one or two plain sentences on what changed for the user.
+- **Proven:** what ran after the last edit, one line each, at most 3.
+- **Not proven:** each gap, one line each. "Nothing" is a claim: the Proven lines must carry it.
+- **Pushed:** `<repo> <sha>` with the state of its CI, or "not pushed: <reason>".
+- **Filed:** `#id` and five words, one line each, at most 5; then "+<n> in #<the tracking item>".
+- **Friction:** the two that cost you most, the worst first, each in one line with its cost and its `#id` or "fixed"; with none, "none" and what you checked.
+- **Remaining:** what runs and who gets its result; what is the user's, asked in the dialog.
+
+The chat names each line of the duty list that you marked open, with its item or reason, and one count line "Marked: <n> of <m>, open <k>". What you updated, closed and cleaned up, and the done marks, go to the item that tracks the work, not to the chat. A task with no such item writes them nowhere else: the transcript holds them.
+
+In asked mode the reply opens with one or two plain sentences on what changed for the user, then what remains.
 
 In close-out, end with "Safe to close." only when both scripts ran in this turn, every line they printed is marked, and none is open; else "Not safe to close: <reason>".
