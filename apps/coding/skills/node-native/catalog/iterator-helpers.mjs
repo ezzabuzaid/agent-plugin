@@ -99,16 +99,16 @@ export default {
   },
   lint: {
     spreadThenFind: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-iterator-helpers',
       idiom: 'spreadThenFind',
       on: 'modern-node/recommended',
       code: 'const map = new Map();\nconst found = [...map.values()].find((value) => value > 3);',
     },
     spreadConcat: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-iterator-concat',
       idiom: 'spreadConcat',
       off: 'no hits on good code, but TypeScript 6 has no type for Iterator.concat',

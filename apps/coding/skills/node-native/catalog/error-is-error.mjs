@@ -86,17 +86,17 @@ export default {
   },
   lint: {
     instanceofError: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
-      rule: 'unicorn/prefer-error-is-error',
+      eslint: '10.16.0',
+      plugin: '@zukhruf/eslint@0.8.858/modern-node',
+      rule: 'modern-node/prefer-error-is-error',
       idiom: 'instanceofError',
       on: 'modern-node/recommended',
       code: 'const failed = value instanceof Error;',
     },
     toStringTag: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
-      rule: 'unicorn/prefer-error-is-error',
+      eslint: '10.16.0',
+      plugin: '@zukhruf/eslint@0.8.858/modern-node',
+      rule: 'modern-node/prefer-error-is-error',
       idiom: 'toStringTag',
       on: 'modern-node/recommended',
       code: "const failed = Object.prototype.toString.call(value) === '[object Error]';",

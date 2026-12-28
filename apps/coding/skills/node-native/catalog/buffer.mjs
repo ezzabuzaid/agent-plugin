@@ -177,8 +177,8 @@ export default {
   },
   lint: {
     noNewBuffer: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/no-new-buffer',
       api: 'buffer:new Buffer',
       on: 'modern-node/recommended',

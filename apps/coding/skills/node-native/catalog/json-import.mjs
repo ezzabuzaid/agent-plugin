@@ -19,8 +19,8 @@ export default {
   },
   lint: {
     preferJsonImport: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-json-import',
       idiom: 'parseJsonFile',
       failed: '3 of 4 hits on good code: the file is outside rootDir, or the code rewrites it',

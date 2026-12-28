@@ -78,7 +78,7 @@ export default {
   },
   lint: {
     preferPromisesFs: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-n@18.5.0',
       rule: 'n/prefer-promises/fs',
       idiom: 'newPromiseCallback',

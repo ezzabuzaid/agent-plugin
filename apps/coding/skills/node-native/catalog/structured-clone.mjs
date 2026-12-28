@@ -142,16 +142,16 @@ export default {
   },
   lint: {
     jsonRoundTrip: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-structured-clone',
       idiom: 'jsonClone',
       failed: '9 of 9 hits on good code: the code wants the JSON form of the value',
       code: 'const copy = JSON.parse(JSON.stringify(value));',
     },
     lodashCloneDeep: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-structured-clone',
       dependency: 'lodash',
       failed: '9 of 9 hits on good code: the code wants the JSON form of the value',

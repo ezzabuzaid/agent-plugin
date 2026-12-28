@@ -169,4 +169,15 @@ export default {
         }, modeOf),
     },
   },
+  lint: {
+    noRawTempDirectory: {
+      eslint: '10.16.0',
+      plugin: '@zukhruf/eslint@0.8.858',
+      rule: 'zukhruf/no-raw-temp-directory',
+      idiom: 'randomFileName',
+      on: 'zukhruf/base',
+      note: 'asks for a directory of TemporaryFiles from @zukhruf/fs, not for mkstemp',
+      code: "import { randomUUID } from 'node:crypto';\nimport { writeFile } from 'node:fs/promises';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nconst path = join(tmpdir(), `upload-${randomUUID()}`);\nawait writeFile(path, 'x');",
+    },
+  },
 };

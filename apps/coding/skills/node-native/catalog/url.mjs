@@ -190,7 +190,7 @@ export default {
   },
   lint: {
     e18eTryNewURL: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: '@e18e/eslint-plugin@0.8.1',
       rule: 'e18e/prefer-url-canparse',
       idiom: 'tryNewURL',
@@ -198,15 +198,15 @@ export default {
       code: 'function isUrl(value) { try { new URL(value); return true; } catch { return false; } }',
     },
     tryNewURL: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-url-can-parse',
       idiom: 'tryNewURL',
       unmeasured: 'ADR 0008 does not judge this rule; e18e/prefer-url-canparse is the one on',
       code: 'function isUrl(value) { try { new URL(value); return true; } catch { return false; } }',
     },
     legacyUrlParse: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-n@18.5.0',
       rule: 'n/no-deprecated-api',
       api: 'url:url.parse',

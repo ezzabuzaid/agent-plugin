@@ -59,7 +59,7 @@ export default {
   },
   lint: {
     banPathExists: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-depend@1.5.0',
       rule: 'depend/ban-dependencies',
       dependency: 'path-exists',
@@ -67,7 +67,7 @@ export default {
       code: "import { pathExists } from 'path-exists';",
     },
     deprecatedExists: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-n@18.5.0',
       rule: 'n/no-deprecated-api',
       api: 'fs:fs.exists',

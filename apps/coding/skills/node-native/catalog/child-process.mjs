@@ -235,7 +235,7 @@ export default {
   },
   lint: {
     banExeca: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-depend@1.5.0',
       rule: 'depend/ban-dependencies',
       dependency: 'execa',

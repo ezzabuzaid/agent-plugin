@@ -111,16 +111,16 @@ export default {
   },
   lint: {
     spreadUnion: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-set-methods',
       idiom: 'spreadUnion',
       on: 'modern-node/recommended',
       code: 'const a = new Set(x);\nconst b = new Set(y);\nconst all = new Set([...a, ...b]);',
     },
     filterHas: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-set-methods',
       idiom: 'filterHas',
       on: 'modern-node/recommended',
@@ -128,8 +128,8 @@ export default {
       code: 'const a = new Set(x);\nconst b = new Set(y);\nconst both = new Set([...a].filter((value) => b.has(value)));',
     },
     everyHas: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-set-methods',
       idiom: 'everyHas',
       on: 'modern-node/recommended',

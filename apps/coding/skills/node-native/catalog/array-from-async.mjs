@@ -43,8 +43,8 @@ export default {
   },
   lint: {
     noCollectLoop: {
-      eslint: '10.12.0',
-      plugin: '@zukhruf/eslint@0.8.12',
+      eslint: '10.16.0',
+      plugin: '@zukhruf/eslint@0.8.858',
       rule: 'zukhruf/no-collect-loop',
       idiom: 'forAwaitPush',
       on: 'zukhruf/base',
@@ -52,8 +52,8 @@ export default {
       code: 'const items = [];\nfor await (const item of source) items.push(item);',
     },
     preferArrayFromAsync: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-array-from-async',
       idiom: 'forAwaitPush',
       on: 'modern-node/recommended',

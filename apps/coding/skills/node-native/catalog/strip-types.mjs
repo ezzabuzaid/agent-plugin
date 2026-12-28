@@ -165,6 +165,17 @@ const jiti = (module, { url }) => ({
   args: (dir) => [join(dir, 'run.mjs')],
 });
 
+// The rule reads the `#!` line, so each row starts the file with one runner.
+const shebang = (dependency, command) => ({
+  eslint: '10.16.0',
+  plugin: '@zukhruf/eslint@0.8.858/modern-node',
+  rule: 'modern-node/type-stripping',
+  dependency,
+  on: 'modern-node/recommended',
+  note: 'reads only the interpreter line of a file, not a package.json, a script or an import',
+  code: `#!/usr/bin/env -S ${command}\nconsole.log('started');`,
+});
+
 export default {
   apis: ['cli:--no-strip-types', 'cli:--experimental-strip-private-modules', 'module:module.stripTypeScriptTypes'],
   reviewedAt: 'v26.15.1',
@@ -196,7 +207,7 @@ export default {
       (module, { url }) => preload('--require', 'setup.cjs', `require(${JSON.stringify(fileURLToPath(url))}).register();\n`),
       { mapped: [plain], cases: codeCases },
     ),
-    'typescript@5.9.3': transpiler(
+    'typescript@6.0.2': transpiler(
       'transpileModule',
       ({ default: ts }, source) =>
         ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve } }).outputText,
@@ -206,5 +217,11 @@ export default {
       'transformSync',
       ({ default: swc }, source) => swc.transformSync(source, { jsc: { parser: { syntax: 'typescript' }, target: 'esnext' } }).code,
     ),
+  },
+  lint: {
+    tsxShebang: shebang('tsx', 'tsx'),
+    swcNodeRegisterShebang: shebang('@swc-node/register', 'node --import @swc-node/register/esm-register'),
+    tsNodeShebang: shebang('ts-node', 'ts-node'),
+    esbuildRegisterShebang: shebang('esbuild-register', 'node -r esbuild-register'),
   },
 };

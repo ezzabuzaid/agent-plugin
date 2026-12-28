@@ -45,8 +45,8 @@ export default {
   },
   lint: {
     preferPromiseTry: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-promise-try',
       idiom: 'resolveWrapper',
       failed: '2 of 7 hits on good code: Promise.try runs the function now, and the code defers it on purpose',

@@ -86,7 +86,7 @@ export default {
   },
   lint: {
     e18eGetThenSet: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: '@e18e/eslint-plugin@0.8.1',
       rule: 'e18e/prefer-get-or-insert',
       idiom: 'getThenSet',

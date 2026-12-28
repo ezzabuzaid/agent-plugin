@@ -82,8 +82,8 @@ export default {
   },
   lint: {
     preferGroupBy: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-group-by',
       idiom: 'reduceIntoObject',
       on: 'modern-node/recommended',

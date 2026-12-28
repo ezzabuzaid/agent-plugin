@@ -196,15 +196,15 @@ export default {
   },
   lint: {
     splitQuery: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-url-search-parameters',
       idiom: 'splitQuery',
       on: 'modern-node/recommended',
       code: 'const query = Object.fromEntries(search.slice(1).split("&").map((pair) => pair.split("=")));',
     },
     banQs: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-depend@1.5.0',
       rule: 'depend/ban-dependencies',
       dependency: 'qs',

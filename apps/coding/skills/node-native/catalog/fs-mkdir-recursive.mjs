@@ -95,7 +95,7 @@ export default {
   },
   lint: {
     banMkdirp: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-depend@1.5.0',
       rule: 'depend/ban-dependencies',
       dependency: 'mkdirp',
@@ -103,7 +103,7 @@ export default {
       code: "import { mkdirp } from 'mkdirp';",
     },
     banMakeDir: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-depend@1.5.0',
       rule: 'depend/ban-dependencies',
       dependency: 'make-dir',

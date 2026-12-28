@@ -24,7 +24,7 @@ const nativeAbsolute = () =>
 const entries = (list) => list.map((entry) => [entry.name, entry.isDirectory()]).sort();
 
 const ban = (name) => ({
-  eslint: '10.12.0',
+  eslint: '10.16.0',
   plugin: 'eslint-plugin-depend@1.5.0',
   rule: 'depend/ban-dependencies',
   dependency: name,

@@ -99,8 +99,8 @@ export default {
   },
   lint: {
     controllerTimeout: {
-      eslint: '10.12.0',
-      plugin: 'eslint-plugin-unicorn@79.0.0',
+      eslint: '10.16.0',
+      plugin: 'eslint-plugin-unicorn@80.0.0',
       rule: 'unicorn/prefer-abort-signal-timeout',
       idiom: 'controllerTimeout',
       off: 'no hits, but code cannot obey it: island/no-ambient-time reports AbortSignal.timeout in each library file',
