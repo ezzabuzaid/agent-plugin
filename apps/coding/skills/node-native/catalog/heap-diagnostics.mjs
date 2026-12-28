@@ -4,6 +4,11 @@
 // --heapsnapshot-near-heap-limit has no row: its probe would have to end a
 // process by filling the heap, and each such end leaves a core dump on the
 // machine.
+//
+// heapdump 0.3.15 (writeSnapshot(), and a snapshot on SIGUSR2) has no row: it is
+// a native addon that ships no built file, and probe.mjs installs packages with
+// --ignore-scripts, so the addon is never compiled. On Node v26.15.1 its import
+// throws MODULE_NOT_FOUND: Cannot find module './build/Debug/addon'.
 import { readdir } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { run } from './support/child.mjs';
