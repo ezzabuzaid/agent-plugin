@@ -181,11 +181,11 @@ class ShellText {
 }
 
 /**
- * The words of a start that runs in no shell (a Dockerfile's exec form, a compose command). The
- * walk takes a text only, so each word is quoted: it reads back as the same word, and the walk
- * finds the wrappers and the scripts (`sh -c`) among them. `isGiven` says whether the file's text
- * gives a word's value, or its runner fills a part of it in: a word of a script among them too,
- * since the runner does that before any shell starts.
+ * The words of a start that runs in no shell (a Dockerfile's exec form, a compose command, a
+ * Claude Code hook with `args`). The walk takes a text only, so each word is quoted: it reads back
+ * as the same word, and the walk finds the wrappers and the scripts (`sh -c`) among them. `isGiven`
+ * says whether the file's text gives a word's value, or its runner fills a part of it in: a word of
+ * a script among them too, since the runner does that before any shell starts.
  */
 class ArgvText {
   variant = 'posix';
