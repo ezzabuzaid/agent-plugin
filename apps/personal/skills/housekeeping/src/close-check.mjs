@@ -27,14 +27,19 @@
 // can say whether it is done, so it marks the line (done, with evidence; or open, with an item or a reason). A line
 // with neither is a fact that needs no mark.
 //
-// Two forms, with the same last line. `--all` prints the full form: every line under every heading below. The default
-// prints the short form: each heading that holds an OPEN line, then each OPEN line with the lines it sits under (its
-// ancestors: the nearest earlier line of the section with a smaller indent, then that line's own ancestor), each line
-// once, unchanged and in its order, so an OPEN line names what it belongs to (a run's pushed head, a box's plan); for
-// each heading with CHECK lines, one line `CHECK <heading>: <n> to mark (close-check --all lists them)`, which counts a
-// CHECK ancestor too; no other line and no heading without an OPEN line. Agents read the full output through a filter (grep, head, tail, a redirect) in 227 of 227
-// runs because it is long (#5874), so the default is short and a shell guard refuses a filter of either form: an
-// agent sees every open duty whole. SKILL.md Finish reads --all and marks each CHECK line.
+// Two forms, with the same last line. The default prints the short form: each heading that holds an OPEN line, then
+// each OPEN line with the lines it sits under (its ancestors: the nearest earlier line of the section with a smaller
+// indent, then that line's own ancestor), each line once, unchanged and in its order, so an OPEN line names what it
+// belongs to (a run's pushed head, a box's plan); for each heading with CHECK lines, one line `CHECK <heading>: <n> to
+// mark (close-check --all lists them)`, which counts a CHECK ancestor too; no other line and no heading without an OPEN
+// line. Agents read the full output through a filter (grep, head, tail, a redirect) in 227 of 227
+// runs because it is long (#5874), so the default is short and a shell guard refuses a filter of either form.
+// SKILL.md Finish reads --all and marks each CHECK line.
+// `--all` prints, in order: the last line; the OPEN lines as the short form prints them, without its count lines; one
+// line `Every line follows; the same list is in <path of the run log>:` (`Every line follows:` when the log could not
+// be written); the full form, every line under every heading below; the last line again. Claude Code cuts or stores a
+// command's output past about 10,000 characters, and 75.5 % of 2,692 full forms were longer than 9,500 (2026-12-28), so
+// the count and the OPEN lines come first: they fit in 88.9 % of those runs, and the run log keeps what a cut takes.
 //
 // The full form, under these headings, then a last line:
 //   Session      each id of the chain, the session's own first. An id whose transcript is not found is open as
@@ -82,12 +87,15 @@
 //                "not read: no session ledger".
 //   Ready items  the session's backlog items whose `readiness` is "ready" and that have a condition
 //                (`item.conditions` of `agent-backlog items inspect <id> --json` not empty): the condition is met, so
-//                each is a step to take now, and open. A failed agent-backlog call is open.
-//   Filed (yours: do it now, or say why it waits)
-//                the session's ready backlog items with no condition: CHECK each: done now when it is small and in
-//                this session's scope, else open with the check that shows why it waits. A filed item is not a reason
-//                by itself (the replay of 448389f7: #5629 was filed instead of a two-word fix). An item that is done
-//                or waits is in neither section.
+//                each is a step to take now, and open. The line ends with how to settle it: "start it, or record on the
+//                item why it waits (agent-backlog conditions add <id> --question … | --event … | --blocked-by …)": a
+//                decision of the user that only the chat holds leaves the item ready. A failed agent-backlog call is
+//                open.
+//   Filed        one fact line, "<n> items you filed in this session (agent-backlog items list --session <id> --all)",
+//                <id> the session's own, or none. <n> counts the items of the chain's ids with an `add` among their
+//                `sessionEvents`, in any state. A follow-up the agent filed is listed in the report and not started
+//                (Ezz 2026-12-28), so none is a line to mark here; one that is ready with a condition, or waits, is
+//                under its own heading too.
 //   Waiting items
 //                the session's open backlog items whose `readiness` is not "ready" (waiting or unknown), each with
 //                every condition of `agent-backlog items inspect <id> --json`, which first runs the stale npm and git
@@ -199,7 +207,7 @@
 //   Run log      only when the run log cannot be written: one open line naming its path (see below).
 //   last line    `Nothing open.` or `Open: <n>`, then ` To mark: <m>` when there are CHECK lines.
 //
-// Each run appends what it prints to ~/.claude/housekeeping/runs/<id>.log, <id> the chain's first id (the
+// Each run appends the full form to ~/.claude/housekeeping/runs/<id>.log, <id> the chain's first id (the
 // transcript's own), as one block: a header line `=== <ISO time> close-check <chain ids, comma-separated>`, then the
 // full form and the last line, whichever form was printed. A written log changes neither the output nor the exit code;
 // a failed write adds the open Run log line above (counted, printed in both forms), and the block is not written.
@@ -409,6 +417,7 @@ async function main() {
 
   print('Ready items');
   const items = new Map();
+  const filed = new Set();
   for (const id of ids) {
     try {
       for (const item of backlog([
@@ -418,8 +427,11 @@ async function main() {
         id,
         '--all',
         '--json',
-      ]).items)
+      ]).items) {
         items.set(item.id, item);
+        if (item.sessionEvents.some((event) => event.action === 'add'))
+          filed.add(item.id);
+      }
     } catch (error) {
       say(
         `could not read the backlog items of session ${id}: ${backlogFailure(error)}`,
@@ -428,16 +440,17 @@ async function main() {
     }
   }
   const steps = [];
-  const followUps = [];
   for (const item of [...items.values()].filter(
     (i) => i.readiness === 'ready',
   )) {
     try {
-      (backlog(['items', 'inspect', String(item.id), '--json']).item.conditions
-        .length > 0
-        ? steps
-        : followUps
-      ).push(item);
+      const { conditions } = backlog([
+        'items',
+        'inspect',
+        String(item.id),
+        '--json',
+      ]).item;
+      if (conditions.length > 0) steps.push(item);
     } catch (error) {
       say(
         `could not read the conditions of #${item.id}: ${backlogFailure(error)}`,
@@ -447,11 +460,16 @@ async function main() {
   }
   if (steps.length === 0) say('none');
   for (const item of steps)
-    say(`#${item.id} ${item.title} (${item.repositoryName})`, true);
-  print('Filed (yours: do it now, or say why it waits)');
-  if (followUps.length === 0) say('none');
-  for (const item of followUps)
-    say(`#${item.id} ${item.title} (${item.repositoryName})`, 'check');
+    say(
+      `#${item.id} ${item.title} (${item.repositoryName}): start it, or record on the item why it waits (agent-backlog conditions add ${item.id} --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)`,
+      true,
+    );
+  print('Filed');
+  if (filed.size === 0) say('none');
+  else
+    say(
+      `${filed.size} item${filed.size === 1 ? '' : 's'} you filed in this session (agent-backlog items list --session ${ids[0]} --all)`,
+    );
   print('Waiting items');
   sayLines(
     await waitingLines(
@@ -497,6 +515,7 @@ async function main() {
   const last = () =>
     `${open === 0 ? 'Nothing open.' : `Open: ${open}`}${toMark > 0 ? ` To mark: ${toMark}` : ''}`;
   const log = join(claudeRoot, 'housekeeping', 'runs', `${ids[0]}.log`);
+  let everyLine = `Every line follows; the same list is in ${log}:`;
   try {
     mkdirSync(dirname(log), { recursive: true });
     appendFileSync(
@@ -507,8 +526,11 @@ async function main() {
     if (typeof error.code !== 'string') throw error; // only a file system failure is a failed write
     print('Run log');
     say(`could not append to ${log}: ${error.message}`, true);
+    everyLine = 'Every line follows:';
   }
-  const form = options.all ? fullForm(sections) : shortForm(sections);
+  const form = options.all
+    ? [last(), ...sections.flatMap(openLines), everyLine, ...fullForm(sections)]
+    : shortForm(sections);
   console.log([...form, last()].join('\n'));
   return open === 0 ? 0 : 1;
 }
@@ -523,15 +545,21 @@ const fullForm = (sections) =>
     ...lines.map((line) => line.text),
   ]);
 
-// Each heading that holds an OPEN line with each OPEN line and the lines it sits under, and one count line per section
-// with CHECK lines.
+// The heading of a section that holds an OPEN line, with each OPEN line and the lines it sits under.
+/** @type {(section: Section) => string[]} */
+const openLines = ({ heading, lines }) => {
+  const kept = withAncestors(lines);
+  return kept.length > 0 ? [heading, ...kept.map((line) => line.text)] : [];
+};
+
+// The open lines of each section, and one count line per section with CHECK lines.
 /** @type {(sections: Section[]) => string[]} */
 const shortForm = (sections) =>
-  sections.flatMap(({ heading, lines }) => {
-    const kept = withAncestors(lines);
+  sections.flatMap((section) => {
+    const { heading, lines } = section;
     const toMark = lines.filter((line) => line.kind === 'CHECK').length;
     return [
-      ...(kept.length > 0 ? [heading, ...kept.map((line) => line.text)] : []),
+      ...openLines(section),
       ...(toMark > 0
         ? [`CHECK ${heading}: ${toMark} to mark (close-check --all lists them)`]
         : []),

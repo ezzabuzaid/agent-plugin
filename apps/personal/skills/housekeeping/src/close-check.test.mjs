@@ -441,13 +441,16 @@ function listed(...items) {
 }
 const shown = (item) => JSON.stringify({ item });
 const lastLine = (out) => out.trimEnd().split('\n').at(-1);
-// The lines under one heading of the output, up to the next heading.
-const section = (out, heading) =>
-  out
-    .split('\n')
-    .slice(out.split('\n').indexOf(heading) + 1)
+// The full form in an --all output: what follows the line that names the run log.
+const fullForm = (out) => out.split(/^Every line follows.*:\n/m).at(-1);
+// The lines under one heading of the full form, up to the next heading.
+const section = (out, heading) => {
+  const lines = fullForm(out).split('\n');
+  return lines
+    .slice(lines.indexOf(heading) + 1)
     .join('\n')
     .split(/\n(?=\S)/)[0];
+};
 const inProgress = JSON.stringify([
   { name: 'CI', status: 'in_progress', conclusion: '', url: 'https://ci/1' },
 ]);
@@ -1000,16 +1003,14 @@ test('a commit whose Answers-review names a review with no STALE line is open as
   );
 });
 
-const runLog = (s, id) =>
-  readFileSync(
-    join(s.home, '.claude', 'housekeeping', 'runs', `${id}.log`),
-    'utf8',
-  );
+const runLogPath = (s, id) =>
+  join(s.home, '.claude', 'housekeeping', 'runs', `${id}.log`);
+const runLog = (s, id) => readFileSync(runLogPath(s, id), 'utf8');
 const block = (ids, out) =>
   String.raw`=== \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z close-check ${ids}\n` +
   RegExp.escape(out);
 
-test("a run appends one block to the run log of the chain's first id: a header with the chain ids, then its exact output", () => {
+test("a run appends one block to the run log of the chain's first id: a header with the chain ids, then the full form", () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
     [listKey('new')]: listed(),
@@ -1021,7 +1022,10 @@ test("a run appends one block to the run log of the chain's first id: a header w
     s.session([{ derivedFrom: 'old' }, { prompt: 'continue' }], [], 'new'),
   );
 
-  assert.match(runLog(s, 'new'), new RegExp(`^${block('new,old', r.stdout)}$`));
+  assert.match(
+    runLog(s, 'new'),
+    new RegExp(`^${block('new,old', fullForm(r.stdout))}$`),
+  );
   assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 2');
   assert.equal(r.status, 0, r.stderr);
 });
@@ -1040,7 +1044,7 @@ test('a second run appends a second block after the first', () => {
   assert.match(
     runLog(s, 'session'),
     new RegExp(
-      `^${block('session', first.stdout)}${block('session', second.stdout)}$`,
+      `^${block('session', fullForm(first.stdout))}${block('session', fullForm(second.stdout))}$`,
     ),
   );
   assert.equal(second.status, 1, second.stderr);
@@ -1062,7 +1066,10 @@ test('a run log that cannot be written is one open line naming its path; the res
       `^  OPEN could not append to ${RegExp.escape(join(s.home, '.claude', 'housekeeping', 'runs', 'session.log'))}: `,
     ),
   );
-  assert.match(r.stdout, /^Session\n {2}session\nPushes\n {2}none\n/);
+  assert.match(
+    r.stdout,
+    /^Open: 1\nRun log\n {2}OPEN could not append to .*\nEvery line follows:\nSession\n {2}session\nPushes\n {2}none\n/,
+  );
   assert.equal(lastLine(r.stdout), 'Open: 1');
   assert.equal(r.status, 1);
 });
@@ -1253,8 +1260,8 @@ test('a session after /clear lists the commits, pushes, items and requests of th
     `  OPEN ${s.work} main ${unpushed.sha.slice(0, 12)} add b.txt`,
   );
   assert.equal(
-    section(r.stdout, 'Filed (yours: do it now, or say why it waits)'),
-    '  CHECK #41 item 41 (work)',
+    section(r.stdout, 'Filed'),
+    '  1 item you filed in this session (agent-backlog items list --session new --all)',
   );
   assert.equal(
     section(r.stdout, 'Requests'),
@@ -1344,7 +1351,7 @@ const blocker = (id, readiness) => ({
   readiness,
 });
 
-test("the session's ready items with a condition are open; its waiting and done items are not listed there", () => {
+test("each of the session's ready items with a condition is open and says how to settle it; its waiting and done items are not listed there", () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
     [listKey('session')]: listed(
@@ -1365,33 +1372,73 @@ test("the session's ready items with a condition are open; its waiting and done 
     ]),
   );
 
-  assert.equal(section(r.stdout, 'Ready items'), '  OPEN #41 item 41 (work)');
+  assert.equal(
+    section(r.stdout, 'Ready items'),
+    '  OPEN #41 item 41 (work): start it, or record on the item why it waits (agent-backlog conditions add 41 --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)',
+  );
   assert.doesNotMatch(section(r.stdout, 'Ready items'), /#43|#44/);
   assert.doesNotMatch(r.stdout, /#44/);
   assert.equal(lastLine(r.stdout), 'Open: 1');
   assert.equal(r.status, 1);
 });
 
-test('a ready item the session filed with no condition is a CHECK line to mark, not open', () => {
+test('the items the session filed are one fact line with their count, nothing to mark in either form; an item it only updated is not counted', () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
-    [listKey('session')]: listed(sessionItem(41)),
+    [listKey('session')]: listed(
+      sessionItem(41),
+      sessionItem(42, 'ready', ['add', 'update']),
+      sessionItem(45, 'ready', ['update']),
+    ),
     [showKey(41)]: shown(shownItem(41)),
+    [showKey(42)]: shown(shownItem(42)),
+    [showKey(45)]: shown(shownItem(45)),
+  });
+  const file = s.transcript([['ls', 'README.md']]);
+
+  const all = s.check(file);
+  const short = s.check(file, []);
+
+  assert.equal(
+    section(all.stdout, 'Filed'),
+    '  2 items you filed in this session (agent-backlog items list --session session --all)',
+  );
+  assert.equal(lastLine(all.stdout), 'Nothing open.');
+  assert.equal(all.status, 0, all.stderr);
+  assert.equal(short.stdout, 'Nothing open.\n');
+});
+
+test('a session that filed no item prints none under Filed', () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(45, 'ready', ['update'])),
+    [showKey(45)]: shown(shownItem(45)),
   });
 
   const r = s.check(s.transcript([['ls', 'README.md']]));
 
-  assert.match(
-    r.stdout,
-    /Filed \(yours: do it now, or say why it waits\)\n {2}CHECK #41 item 41 \(work\)\n/,
+  assert.equal(section(r.stdout, 'Filed'), '  none');
+});
+
+test('a filed item whose conditions cannot be read is open, and is still counted under Filed', () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', { [listKey('session')]: listed(sessionItem(41)) });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Ready items'),
+    '  OPEN could not read the conditions of #41: unexpected call: agent-backlog items inspect 41 --json\n  none',
   );
-  assert.doesNotMatch(r.stdout, /OPEN/);
-  assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 1');
-  assert.equal(r.status, 0);
+  assert.equal(
+    section(r.stdout, 'Filed'),
+    '  1 item you filed in this session (agent-backlog items list --session session --all)',
+  );
+  assert.equal(r.status, 1, r.stderr);
 });
 
 // #5834: an add whose JSON result a jq stage reshaped printed no card, so the old output parser missed #5833.
-test('an item added through a jq pipe is listed under Filed', () => {
+test('an item added through a jq pipe is counted under Filed', () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
     [listKey('session')]: listed(sessionItem(41)),
@@ -1408,8 +1455,8 @@ test('an item added through a jq pipe is listed under Filed', () => {
   );
 
   assert.equal(
-    section(r.stdout, 'Filed (yours: do it now, or say why it waits)'),
-    '  CHECK #41 item 41 (work)',
+    section(r.stdout, 'Filed'),
+    '  1 item you filed in this session (agent-backlog items list --session session --all)',
   );
 });
 
@@ -2346,7 +2393,7 @@ test('by default each heading with an OPEN line prints each OPEN line with the l
   assert.equal(r.status, 1, r.stderr);
 });
 
-test('--all prints every line under every heading', () => {
+test('--all prints the count, each OPEN line with the lines it sits under and the path of the run log, then every line under every heading and the count again', () => {
   using s = sandbox();
   const { file, plan, greenHead, redHead } = sessionOfEveryKind(s);
 
@@ -2355,6 +2402,14 @@ test('--all prints every line under every heading', () => {
   assert.equal(
     r.stdout,
     [
+      'Open: 2 To mark: 4',
+      'Pushes',
+      `  ${redHead}`,
+      '    OPEN CI: completed failure https://ci/2',
+      'Plans',
+      `  ${plan}`,
+      '    OPEN [ ] pushed',
+      `Every line follows; the same list is in ${runLogPath(s, 'session')}:`,
       'Session',
       '  session',
       'Pushes',
@@ -2366,7 +2421,7 @@ test('--all prints every line under every heading', () => {
       '  none',
       'Ready items',
       '  none',
-      'Filed (yours: do it now, or say why it waits)',
+      'Filed',
       '  none',
       'Waiting items',
       '  none',
@@ -2401,18 +2456,50 @@ test('--all prints every line under every heading', () => {
   assert.equal(r.status, 1, r.stderr);
 });
 
+test('--all with nothing open starts with Nothing open. and the path of the run log, then prints the full form', () => {
+  using s = sandbox();
+
+  const r = s.check(s.session([{ prompt: 'ship it' }]), ['--all']);
+
+  assert.ok(
+    r.stdout.startsWith(
+      `Nothing open. To mark: 1\nEvery line follows; the same list is in ${runLogPath(s, 'session')}:\nSession\n  session\nPushes\n  none\n`,
+    ),
+    r.stdout,
+  );
+  assert.ok(
+    r.stdout.endsWith(
+      'Requests\n  CHECK ship it\nSkills\n  none\nPromises\n  none\nNothing open. To mark: 1\n',
+    ),
+    r.stdout,
+  );
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('the run log of an --all run holds the full form once, without the lines that --all prints before it', () => {
+  using s = sandbox();
+  const { file } = sessionOfEveryKind(s);
+
+  const r = s.check(file, ['--all']);
+
+  const log = runLog(s, 'session');
+  assert.match(
+    log,
+    /^=== \S+ close-check session\nSession\n {2}session\nPushes\n/,
+  );
+  assert.equal(log.slice(log.indexOf('\n') + 1), fullForm(r.stdout));
+});
+
 test('a default run saves the full form to the run log', () => {
   using s = sandbox();
   const { file } = sessionOfEveryKind(s);
   s.check(file, []);
 
-  const all = s.check(file, ['--all']);
+  const all = fullForm(s.check(file, ['--all']).stdout);
 
   assert.match(
     runLog(s, 'session'),
-    new RegExp(
-      `^${block('session', all.stdout)}${block('session', all.stdout)}$`,
-    ),
+    new RegExp(`^${block('session', all)}${block('session', all)}$`),
   );
 });
 
