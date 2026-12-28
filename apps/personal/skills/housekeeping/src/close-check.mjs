@@ -88,7 +88,7 @@
 //                "not read: no session ledger".
 //   Ready items  the session's backlog items whose `readiness` is "ready" and that have a condition
 //                (`item.conditions` of `agent-backlog items inspect <id> --json` not empty): the condition is met, so
-//                each is a step to take now, and open. The line ends with how to settle it: "start it, or record on the
+//                each is open. The line ends with how to settle it: "start it if the user asked for this work in the session, or record on the
 //                item why it waits (agent-backlog conditions add <id> --question … | --event … | --blocked-by …)": a
 //                decision of the user that only the chat holds leaves the item ready. A failed agent-backlog call is
 //                open.
@@ -478,7 +478,7 @@ async function main() {
   if (steps.length === 0) say('none');
   for (const item of steps)
     say(
-      `#${item.id} ${item.title} (${item.repositoryName}): start it, or record on the item why it waits (agent-backlog conditions add ${item.id} --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)`,
+      `#${item.id} ${item.title} (${item.repositoryName}): start it if the user asked for this work in the session, or record on the item why it waits (agent-backlog conditions add ${item.id} --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)`,
       true,
     );
   print('Filed');

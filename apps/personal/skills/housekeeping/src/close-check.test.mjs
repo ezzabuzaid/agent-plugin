@@ -1737,7 +1737,7 @@ test("each of the session's ready items with a condition is open and says how to
 
   assert.equal(
     section(r.stdout, 'Ready items'),
-    '  OPEN #41 item 41 (work): start it, or record on the item why it waits (agent-backlog conditions add 41 --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)',
+    '  OPEN #41 item 41 (work): start it if the user asked for this work in the session, or record on the item why it waits (agent-backlog conditions add 41 --question "<question for the user>" | --event "<what must happen>" | --blocked-by <item>)',
   );
   assert.doesNotMatch(section(r.stdout, 'Ready items'), /#43|#44/);
   assert.doesNotMatch(r.stdout, /#44/);
