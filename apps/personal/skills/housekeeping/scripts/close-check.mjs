@@ -35,11 +35,12 @@
 // line. Agents read the full output through a filter (grep, head, tail, a redirect) in 227 of 227
 // runs because it is long (#5874), so the default is short and a shell guard refuses a filter of either form.
 // SKILL.md Finish reads --all and marks each CHECK line.
-// `--all` prints, in order: the last line; the OPEN lines as the short form prints them, without its count lines; one
-// line `Every line follows; the same list is in <path of the run log>:` (`Every line follows:` when the log could not
-// be written); the full form, every line under every heading below; the last line again. Claude Code cuts or stores a
-// command's output past about 10,000 characters, and 75.5 % of 2,692 full forms were longer than 9,500 (2026-12-28), so
-// the count and the OPEN lines come first: they fit in 88.9 % of those runs, and the run log keeps what a cut takes.
+// `--all` prints, in order: the last line; `The whole list is in <path of the run log>` (left out when the log could
+// not be written: the open Run log line says so); the OPEN lines as the short form prints them, without its count
+// lines; the line `Every line follows:`; the full form, every line under every heading below; the last line again.
+// Claude Code cuts or stores a command's output past about 10,000 characters, and 75.5 % of 2,692 full forms were longer
+// than 9,500 (2026-12-28), so the count and the OPEN lines come first: they fit in 88.9 % of those runs. The run log
+// keeps what a cut takes, so its path comes before the OPEN lines, which can be cut too.
 //
 // The full form, under these headings, then a last line:
 //   Session      each id of the chain, the session's own first. An id whose transcript is not found is open as
@@ -134,8 +135,24 @@
 //                for each commit of the chain's ledger whose repo still exists, the review that the record reviewer
 //                (references/record-reviewer.md, launched by SKILL.md Finish) wrote to
 //                ~/.claude/housekeeping/reviews/<full sha>.md: its first line is `REVIEW <full sha>`, then
-//                `STALE: <text>` lines or `none`. Each STALE line is a CHECK line `<repo> <sha8>: <text>`; a `none`
-//                review prints nothing. No file is open: "<repo> <full sha>: not reviewed for stale records (run the
+//                `STALE: <text>` lines or `none`. A `none` review prints nothing. The first word of a STALE line names
+//                its record: a path (`~/` is the home folder, a `:<line>` suffix is dropped, a relative path is in the
+//                commit's repo) or `#<id>`, a backlog item. The line is settled when the marks file beside the review,
+//                <full sha>.false.md, holds `FALSE: <the same first word> — <the line that shows it>`, the session's
+//                mark for a false finding; when the record changed after the review was written (a file's modification
+//                time; the latest of an item's updatedAtMs and the times its conditions were added, answered or met);
+//                or when the file is gone or the item is done. A record is fixed by a dated note that keeps the old
+//                text, so the text a line quotes says nothing. The review's time is its file's birth time: the review
+//                belongs to the reviewer and the session never edits it, so a FALSE line in it settles nothing. No
+//                marks file is no marks; one that cannot be read is open.
+//                Known limits: any later change of a file, by anyone and for any reason, settles every line that names
+//                it. One FALSE line settles every STALE line of its review with the same first word.
+//                Not settled: OPEN `<repo> <sha8>: <text>`, with how to settle it. Settled: no line of its own, but one
+//                fact line for its commit, `<repo> <sha8>: <n> stale records settled`. A first word that is neither (no
+//                `#<id>`, and no file has it as its name, nor does it look like a path): CHECK `<repo> <sha8>: <text>`. A
+//                record that cannot be read (agent-backlog fails, a folder, a file system error): the same CHECK line
+//                with the reason, never settled.
+//                No review file is open: "<repo> <full sha>: not reviewed for stale records (run the
 //                record reviewer for this full sha, SKILL.md Finish)". The full sha is the name the review must have:
 //                a Finish job that launched reviewers with an abbreviation got reviews this script never found
 //                (#5896). A file that does not start with `REVIEW <full sha>`, or has neither a STALE line nor `none`,
@@ -10058,19 +10075,21 @@ async function main() {
       `${filed.size} item${filed.size === 1 ? "" : "s"} you filed in this session (agent-backlog items list --session ${ids[0]} --all)`
     );
   print("Waiting items");
+  const inspect = itemReader();
   sayLines(
     await waitingLines(
       [...items.values()].filter(
         (i) => i.status === "open" && i.readiness !== "ready"
       ),
-      ids
+      ids,
+      inspect
     )
   );
   const read = commitFiles(commits);
   print("Docs of changed packages");
   sayLines(changedPackageDocs(read, tools));
   print("Stale records");
-  sayLines(staleRecords(commits));
+  sayLines(staleRecords(commits, inspect));
   print("Tests of touched packages");
   sayLines(untestedPackages(tools, calls, read));
   print("Created outside repos");
@@ -10090,7 +10109,7 @@ async function main() {
   sayChecks([...ownPromises(main2), ...dialogAnswers(trajectories)]);
   const last = () => `${open3 === 0 ? "Nothing open." : `Open: ${open3}`}${toMark > 0 ? ` To mark: ${toMark}` : ""}`;
   const log = join6(claudeRoot, "housekeeping", "runs", `${ids[0]}.log`);
-  let everyLine = `Every line follows; the same list is in ${log}:`;
+  let whole = [`The whole list is in ${log}`];
   try {
     mkdirSync(dirname4(log), { recursive: true });
     appendFileSync(
@@ -10102,9 +10121,15 @@ async function main() {
     if (typeof error.code !== "string") throw error;
     print("Run log");
     say(`could not append to ${log}: ${error.message}`, true);
-    everyLine = "Every line follows:";
+    whole = [];
   }
-  const form = options.all ? [last(), ...sections.flatMap(openLines), everyLine, ...fullForm(sections)] : shortForm(sections);
+  const form = options.all ? [
+    last(),
+    ...whole,
+    ...sections.flatMap(openLines),
+    "Every line follows:",
+    ...fullForm(sections)
+  ] : shortForm(sections);
   console.log([...form, last()].join("\n"));
   return open3 === 0 ? 0 : 1;
 }
@@ -10148,9 +10173,9 @@ var backlog = (args) => JSON.parse(
 );
 var backlogFailure = (error) => error.code === "ENOENT" ? "agent-backlog not found" : firstLine(error);
 var LIVE_HOURS = 12;
-async function waitingLines(waiting, chainIds) {
+function itemReader() {
   const inspected = /* @__PURE__ */ new Map();
-  const inspect = (id) => {
+  return (id) => {
     if (!inspected.has(id)) {
       try {
         inspected.set(id, {
@@ -10162,6 +10187,8 @@ async function waitingLines(waiting, chainIds) {
     }
     return inspected.get(id);
   };
+}
+async function waitingLines(waiting, chainIds, inspect) {
   const shown = waiting.map((item) => ({ item, read: inspect(item.id) }));
   const blockers = new Set(
     shown.flatMap(
@@ -10652,8 +10679,29 @@ function readReview(sha) {
   const stale = body.filter((line) => line.startsWith("STALE:")).map((line) => line.slice("STALE:".length).trim());
   if (first !== `REVIEW ${sha}` || stale.length === 0 && body.find(Boolean) !== "none")
     return { file, state: "unreadable" };
-  return { file, state: "read", stale };
+  return { file, state: "read", stale, written: bornAt(file) };
 }
+function readMarks(sha) {
+  const file = join6(claudeRoot, "housekeeping", "reviews", `${sha}.false.md`);
+  try {
+    const lines = readFileSync2(file, "utf8").split("\n");
+    const words = lines.flatMap(
+      (line) => /^FALSE:\s*(\S+)\s+—\s+\S/.exec(line)?.[1] ?? []
+    );
+    return { file, words };
+  } catch (error) {
+    if (error.code === "ENOENT") return { file, words: [] };
+    return { file, words: [], error: firstLine(error) };
+  }
+}
+var itemChangedAt = (item) => Math.max(
+  item.updatedAtMs,
+  ...item.conditions.flatMap((condition) => [
+    condition.createdAtMs,
+    condition.answer?.answeredAtMs ?? 0,
+    condition.met?.metAtMs ?? 0
+  ])
+);
 function stalePath(text, repo) {
   const [word] = text.split(/\s/);
   if (!word || word.startsWith("#")) return null;
@@ -10690,7 +10738,39 @@ function unansweredReason(repo, sha, commits) {
     return `: it answers ${answered.map((s) => s.slice(0, 8)).join(", ")}, but changes ${other}, which no STALE line of ${answered.length === 1 ? "that review" : "those reviews"} names`;
   return null;
 }
-function staleRecords(commits) {
+function unsettledLine(text, repo, review, marks, inspect) {
+  const [word] = text.split(/\s/);
+  if (marks.words.includes(word)) return null;
+  const unread = (reason) => ({
+    text: `${text} (could not read the record: ${reason})`,
+    mark: "check"
+  });
+  let changed;
+  const id = /^#(\d+)$/.exec(word)?.[1];
+  if (id !== void 0) {
+    const read = inspect(Number(id));
+    if (read.error !== void 0) return unread(read.error);
+    if (read.item.status === "done") return null;
+    changed = itemChangedAt(read.item);
+  } else {
+    const path = stalePath(text, repo);
+    if (path === null) return { text, mark: "check" };
+    try {
+      const stats = statSync(path);
+      if (stats.isDirectory()) return unread("it is a folder");
+      changed = stats.mtimeMs;
+    } catch (error) {
+      if (error.code !== "ENOENT") return unread(firstLine(error));
+      return /[/.]|:\d/.test(word) && !word.endsWith(":") ? null : { text, mark: "check" };
+    }
+  }
+  if (changed > review.written) return null;
+  return {
+    text: `${text} (the record has not changed since this review; fix it, or add to ${marks.file.replace(homedir2() + sep, `~${sep}`)}: FALSE: ${word} \u2014 <the line that shows it>)`,
+    mark: "open"
+  };
+}
+function staleRecords(commits, inspect) {
   const lines = [];
   for (const { repo, sha } of commits) {
     const name = `${repo} ${sha.slice(0, 8)}`;
@@ -10722,8 +10802,21 @@ function staleRecords(commits) {
       });
       continue;
     }
-    for (const text of review.stale)
-      lines.push({ text: `${name}: ${text}`, mark: "check" });
+    const marks = readMarks(sha);
+    if (marks.error !== void 0)
+      lines.push({
+        text: `${name}: could not read ${marks.file}: ${marks.error}`,
+        mark: "open"
+      });
+    const unsettled = review.stale.map((text) => unsettledLine(text, repo, review, marks, inspect)).filter((line) => line !== null);
+    for (const { text, mark } of unsettled)
+      lines.push({ text: `${name}: ${text}`, mark });
+    const settled = review.stale.length - unsettled.length;
+    if (settled > 0)
+      lines.push({
+        text: `${name}: ${settled} stale record${settled === 1 ? "" : "s"} settled`,
+        mark: false
+      });
   }
   return lines;
 }
@@ -10917,10 +11010,13 @@ function leftByTestRuns(tools, calls) {
   }
   return lines;
 }
+function bornAt(path) {
+  const { birthtimeMs, ctimeMs } = statSync(path);
+  return birthtimeMs > 0 ? birthtimeMs : ctimeMs;
+}
 function bornSince(path, start) {
   try {
-    const { birthtimeMs, ctimeMs } = statSync(path);
-    return (birthtimeMs > 0 ? birthtimeMs : ctimeMs) >= start;
+    return bornAt(path) >= start;
   } catch {
     return false;
   }

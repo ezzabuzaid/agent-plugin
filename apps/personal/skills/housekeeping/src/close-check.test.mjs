@@ -23,6 +23,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -399,6 +400,19 @@ function sandbox({
     );
   };
   const reviewed = (sha) => review(sha, `REVIEW ${sha}\nnone\n`);
+  // The session's marks of a review's false STALE lines: the file's whole text.
+  const marks = (sha, text) => {
+    mkdirSync(join(home, '.claude', 'housekeeping', 'reviews'), {
+      recursive: true,
+    });
+    writeFileSync(marksPath(home, sha), text);
+  };
+  // A file on disk whose last change is at `changed`: what a review's STALE line names.
+  const record = (path, changed) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, 'a record\n');
+    utimesSync(path, changed, changed);
+  };
   // The tests of a section read its every line, so a run prints the full form (--all) unless the test passes the
   // flags itself: [] for the default short form.
   const check = (transcriptFile, flags = ['--all']) =>
@@ -423,6 +437,8 @@ function sandbox({
     transcript,
     review,
     reviewed,
+    marks,
+    record,
     check,
     run,
     [Symbol.dispose]: () => owned.dispose(),
@@ -440,9 +456,16 @@ function listed(...items) {
   return JSON.stringify({ items, pagination: { next: null } });
 }
 const shown = (item) => JSON.stringify({ item });
+// Times on either side of any review a test writes: a review is born when the test runs.
+const BEFORE_REVIEW = new Date('2020-01-01T00:00:00Z');
+const AFTER_REVIEW = new Date('2100-01-01T00:00:00Z');
+const marksPath = (home, sha) =>
+  join(home, '.claude', 'housekeeping', 'reviews', `${sha}.false.md`);
+const unchanged = (sha, record) =>
+  `(the record has not changed since this review; fix it, or add to ~/.claude/housekeeping/reviews/${sha}.false.md: FALSE: ${record} — <the line that shows it>)`;
 const lastLine = (out) => out.trimEnd().split('\n').at(-1);
-// The full form in an --all output: what follows the line that names the run log.
-const fullForm = (out) => out.split(/^Every line follows.*:\n/m).at(-1);
+// The full form in an --all output: what follows the line that announces it.
+const fullForm = (out) => out.split(/^Every line follows:\n/m).at(-1);
 // The lines under one heading of the full form, up to the next heading.
 const section = (out, heading) => {
   const lines = fullForm(out).split('\n');
@@ -853,14 +876,67 @@ test('a chain id that began before installed-at is open with its start and insta
   assert.equal(lastLine(r.stdout), 'Open: 1');
 });
 
-test("a reviewed commit's STALE lines are CHECK lines naming the repo and short sha", () => {
+test('a STALE line whose file has not changed since the review is open and says how to settle it', () => {
   using s = sandbox();
   const c = s.commit('a.txt');
   s.push();
   s.ledger([s.committed(c.sha)]);
+  s.record(join(s.home, 'notes.md'), BEFORE_REVIEW);
   s.review(
     c.sha,
-    `REVIEW ${c.sha}\nSTALE: ~/.claude/CLAUDE.md:12 — says pushes are parsed from output; the ledger records them\nSTALE: #5831 — still says to parse push ranges\n`,
+    `REVIEW ${c.sha}\nSTALE: ~/notes.md:12 — says pushes are parsed from output\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  OPEN ${s.work} ${c.sha.slice(0, 8)}: ~/notes.md:12 — says pushes are parsed from output ${unchanged(c.sha, '~/notes.md:12')}`,
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 1');
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('a STALE line whose file changed after the review is settled: the commit prints one fact line with the count', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'guide.md'), AFTER_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — still names the old file\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  ${s.work} ${c.sha.slice(0, 8)}: 1 stale record settled`,
+  );
+  assert.equal(lastLine(r.stdout), 'Nothing open.');
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('a STALE line that names a backlog item is settled when the item was updated after the review, and open when it was not', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(),
+    [showKey(41)]: shown({
+      ...shownItem(41),
+      updatedAtMs: AFTER_REVIEW.getTime(),
+    }),
+    [showKey(42)]: shown({
+      ...shownItem(42),
+      updatedAtMs: BEFORE_REVIEW.getTime(),
+    }),
+  });
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: #41 — says to parse push ranges\nSTALE: #42 — says to parse push output\n`,
   );
 
   const r = s.check(s.transcript([['ls', 'README.md']]));
@@ -868,12 +944,290 @@ test("a reviewed commit's STALE lines are CHECK lines naming the repo and short 
   assert.equal(
     section(r.stdout, 'Stale records'),
     [
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: ~/.claude/CLAUDE.md:12 — says pushes are parsed from output; the ledger records them`,
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: #5831 — still says to parse push ranges`,
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: #42 — says to parse push output ${unchanged(c.sha, '#42')}`,
+      `  ${s.work} ${c.sha.slice(0, 8)}: 1 stale record settled`,
     ].join('\n'),
   );
-  assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 2');
+  assert.equal(lastLine(r.stdout), 'Open: 1');
+});
+
+test('a STALE line whose file is gone or whose backlog item is done is settled', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(),
+    [showKey(41)]: shown({
+      ...shownItem(41),
+      status: 'done',
+      updatedAtMs: BEFORE_REVIEW.getTime(),
+    }),
+  });
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/gone.md:3 — still names the old file\nSTALE: #41 — says to parse push ranges\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  ${s.work} ${c.sha.slice(0, 8)}: 2 stale records settled`,
+  );
+  assert.equal(lastLine(r.stdout), 'Nothing open.');
+});
+
+test('a STALE line whose record cannot be read is a CHECK line with the reason, never settled', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(),
+    [showKey(41)]: { stderr: 'the backlog is locked\n', status: 1 },
+  });
+  mkdirSync(join(s.work, 'docs'));
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: #41 — says to parse push ranges\nSTALE: docs/ — names the old file\nSTALE: README.md/part.md:2 — names the old file\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: #41 — says to parse push ranges (could not read the record: the backlog is locked)`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: docs/ — names the old file (could not read the record: it is a folder)`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: README.md/part.md:2 — names the old file (could not read the record: ENOTDIR: not a directory, stat '${join(s.work, 'README.md', 'part.md')}')`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 3');
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('a STALE line whose first word is neither a path nor a backlog item is a CHECK line', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: memory still names the old file\nSTALE: #next — names the old file\nSTALE: ~/other: docs/guide.md:5 — names the old file\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: memory still names the old file`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: #next — names the old file`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: ~/other: docs/guide.md:5 — names the old file`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 3');
+});
+
+test('a FALSE line in the marks file of a review settles the STALE line it names and no other', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'right.md'), BEFORE_REVIEW);
+  s.record(join(s.work, 'docs', 'wrong.md'), BEFORE_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/right.md:2 — names the old file\nSTALE: docs/wrong.md:3 — names the old file\n`,
+  );
+  s.marks(c.sha, 'FALSE: docs/right.md:2 — line 2 is a dated history entry\n');
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: docs/wrong.md:3 — names the old file ${unchanged(c.sha, 'docs/wrong.md:3')}`,
+      `  ${s.work} ${c.sha.slice(0, 8)}: 1 stale record settled`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 1');
+});
+
+test('a FALSE line inside the review file settles nothing', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'guide.md'), BEFORE_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — names the old file\nFALSE: docs/guide.md:3 — line 3 is a dated history entry\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  OPEN ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — names the old file ${unchanged(c.sha, 'docs/guide.md:3')}`,
+  );
+});
+
+test('a FALSE line without the line that shows it settles nothing', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'guide.md'), BEFORE_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — names the old file\n`,
+  );
+  s.marks(c.sha, 'FALSE: docs/guide.md:3\n');
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  OPEN ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — names the old file ${unchanged(c.sha, 'docs/guide.md:3')}`,
+  );
+});
+
+test('a marks file that cannot be read is an open line that names it, and marks nothing', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'guide.md'), BEFORE_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — names the old file\n`,
+  );
+  mkdirSync(marksPath(s.home, c.sha));
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: could not read ${marksPath(s.home, c.sha)}: EISDIR: illegal operation on a directory, read`,
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — names the old file ${unchanged(c.sha, 'docs/guide.md:3')}`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 2');
+});
+
+test('a marks file without a review leaves the commit not reviewed', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.marks(c.sha, 'FALSE: docs/guide.md:3 — line 3 is a dated history entry\n');
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  OPEN ${s.work} ${c.sha}: not reviewed for stale records (run the record reviewer for this full sha, SKILL.md Finish)`,
+  );
+});
+
+test('a later change of the review file does not move the time of the review', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'fixed.md'), new Date(Date.now() + 3_600_000));
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/fixed.md:1 — names the old file\n`,
+  );
+  utimesSync(
+    join(s.home, '.claude', 'housekeeping', 'reviews', `${c.sha}.md`),
+    AFTER_REVIEW,
+    AFTER_REVIEW,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  ${s.work} ${c.sha.slice(0, 8)}: 1 stale record settled`,
+  );
+});
+
+test('a STALE line whose backlog item was not updated since the review is settled by a condition added, answered or met after it, and not by an older one', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  const old = BEFORE_REVIEW.getTime();
+  const later = AFTER_REVIEW.getTime();
+  const item = (id, condition) =>
+    shown({ ...shownItem(id, [condition]), updatedAtMs: old });
+  const question = { id: 1, kind: 'decision', question: 'Which name?' };
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(),
+    [showKey(41)]: item(41, { ...thirdConsumer, createdAtMs: later }),
+    [showKey(42)]: item(42, {
+      ...question,
+      createdAtMs: old,
+      answer: { text: 'the new one', answeredAtMs: later },
+      state: 'met',
+    }),
+    [showKey(43)]: item(43, {
+      ...thirdConsumer,
+      createdAtMs: old,
+      met: { note: 'third', metAtMs: later },
+      state: 'met',
+    }),
+    [showKey(44)]: item(44, {
+      ...question,
+      createdAtMs: old,
+      answer: null,
+      state: 'not-met',
+    }),
+  });
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\n${[41, 42, 43, 44].map((id) => `STALE: #${id} — says to wait\n`).join('')}`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: #44 — says to wait ${unchanged(c.sha, '#44')}`,
+      `  ${s.work} ${c.sha.slice(0, 8)}: 3 stale records settled`,
+    ].join('\n'),
+  );
+});
+
+test('the short form shows each open STALE line whole and does not count the settled ones', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.ledger([s.committed(c.sha)]);
+  s.record(join(s.work, 'docs', 'fixed.md'), AFTER_REVIEW);
+  s.record(join(s.work, 'docs', 'open.md'), BEFORE_REVIEW);
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/fixed.md:1 — names the old file\nSTALE: docs/open.md:2 — names the old file\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]), []);
+
+  assert.equal(
+    r.stdout,
+    [
+      'Stale records',
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: docs/open.md:2 — names the old file ${unchanged(c.sha, 'docs/open.md:2')}`,
+      'Open: 1',
+      '',
+    ].join('\n'),
+  );
 });
 
 test('a commit whose review is none prints no stale record', () => {
@@ -940,17 +1294,25 @@ test('a commit that answers a review and changes only the records its STALE line
     { 'docs/guide.md': 'new name\n', 'AGENTS.md': 'a.txt is required\n' },
     `docs: fix the stale records\n\nAnswers-review: ${c.sha}`,
   );
+  utimesSync(join(s.work, 'docs', 'guide.md'), AFTER_REVIEW, AFTER_REVIEW);
+  utimesSync(join(s.work, 'AGENTS.md'), AFTER_REVIEW, AFTER_REVIEW);
   s.push();
   s.ledger([s.committed(c.sha), s.committed(fix.sha)]);
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(),
+    [showKey(5831)]: shown({
+      ...shownItem(5831),
+      updatedAtMs: BEFORE_REVIEW.getTime(),
+    }),
+  });
 
   const r = s.check(s.transcript([['ls', 'README.md']]));
 
   assert.equal(
     section(r.stdout, 'Stale records'),
     [
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — still names a.txt's old name`,
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: ${join(s.work, 'AGENTS.md')}:1 — says a.txt is optional`,
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: #5831 — still says to add a.txt`,
+      `  OPEN ${s.work} ${c.sha.slice(0, 8)}: #5831 — still says to add a.txt ${unchanged(c.sha, '#5831')}`,
+      `  ${s.work} ${c.sha.slice(0, 8)}: 2 stale records settled`,
       `  ${s.work} ${fix.sha.slice(0, 8)}: answers a review and changes only the records its STALE lines name`,
     ].join('\n'),
   );
@@ -968,6 +1330,7 @@ test('a commit that names a review but changes a file no STALE line of it names 
     { 'docs/guide.md': 'new name\n', 'b.txt': 'more work\n' },
     `docs: fix the stale records\n\nAnswers-review: ${c.sha}`,
   );
+  utimesSync(join(s.work, 'docs', 'guide.md'), AFTER_REVIEW, AFTER_REVIEW);
   s.push();
   s.ledger([s.committed(c.sha), s.committed(fix.sha)]);
 
@@ -976,11 +1339,11 @@ test('a commit that names a review but changes a file no STALE line of it names 
   assert.equal(
     section(r.stdout, 'Stale records'),
     [
-      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — still names a.txt's old name`,
+      `  ${s.work} ${c.sha.slice(0, 8)}: 1 stale record settled`,
       `  OPEN ${s.work} ${fix.sha}: not reviewed for stale records: it answers ${c.sha.slice(0, 8)}, but changes b.txt, which no STALE line of that review names (run the record reviewer for this full sha, SKILL.md Finish)`,
     ].join('\n'),
   );
-  assert.equal(lastLine(r.stdout), 'Open: 1 To mark: 1');
+  assert.equal(lastLine(r.stdout), 'Open: 1');
 });
 
 test('a commit whose Answers-review names a review with no STALE line is open as not reviewed', () => {
@@ -2393,7 +2756,7 @@ test('by default each heading with an OPEN line prints each OPEN line with the l
   assert.equal(r.status, 1, r.stderr);
 });
 
-test('--all prints the count, each OPEN line with the lines it sits under and the path of the run log, then every line under every heading and the count again', () => {
+test('--all prints the count, the path of the run log and each OPEN line with the lines it sits under, then every line under every heading and the count again', () => {
   using s = sandbox();
   const { file, plan, greenHead, redHead } = sessionOfEveryKind(s);
 
@@ -2403,13 +2766,14 @@ test('--all prints the count, each OPEN line with the lines it sits under and th
     r.stdout,
     [
       'Open: 2 To mark: 4',
+      `The whole list is in ${runLogPath(s, 'session')}`,
       'Pushes',
       `  ${redHead}`,
       '    OPEN CI: completed failure https://ci/2',
       'Plans',
       `  ${plan}`,
       '    OPEN [ ] pushed',
-      `Every line follows; the same list is in ${runLogPath(s, 'session')}:`,
+      'Every line follows:',
       'Session',
       '  session',
       'Pushes',
@@ -2463,7 +2827,7 @@ test('--all with nothing open starts with Nothing open. and the path of the run 
 
   assert.ok(
     r.stdout.startsWith(
-      `Nothing open. To mark: 1\nEvery line follows; the same list is in ${runLogPath(s, 'session')}:\nSession\n  session\nPushes\n  none\n`,
+      `Nothing open. To mark: 1\nThe whole list is in ${runLogPath(s, 'session')}\nEvery line follows:\nSession\n  session\nPushes\n  none\n`,
     ),
     r.stdout,
   );
