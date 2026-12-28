@@ -15428,7 +15428,7 @@ function readOptions(grammar, words, from) {
       const option = grammar.long.find((long) => long.name === name);
       const attached = word.includes("=");
       if (option === void 0 || option.arg === "none" && attached)
-        return { kind: "unknown-option", option: `--${name}` };
+        return { kind: "unknown-option", option: `--${name}`, options };
       const given2 = attached ? token.value?.slice(name.length + 3) ?? null : value(word.length, option.arg === "required");
       options.push({
         name: option.alias === void 0 ? `--${name}` : `-${option.alias}`,
@@ -15450,7 +15450,7 @@ function readOptions(grammar, words, from) {
       const letter = word.charAt(k);
       const arg = arguments_(grammar.short, letter);
       if (arg === void 0)
-        return { kind: "unknown-option", option: `-${letter}` };
+        return { kind: "unknown-option", option: `-${letter}`, options };
       const option = {
         name: `-${letter}`,
         sign: word.startsWith("+") ? "+" : "-",
@@ -15462,7 +15462,7 @@ function readOptions(grammar, words, from) {
         continue;
       }
       if (arg !== "optional" && k + 1 < word.length && token.value === null && mayBeEmpty(token.masked.slice(k + 1)))
-        return { kind: "unknown-option", option: `-${letter}` };
+        return { kind: "unknown-option", option: `-${letter}`, options };
       const given2 = arg === "unless-option" && k + 1 === word.length && startsOption.test(words[j + 1]?.value ?? "-") ? null : value(k + 1, arg !== "optional");
       options.push({ ...option, value: given2, next: j + 1 });
       break;
@@ -18793,33 +18793,39 @@ var WRAPPERS = new Map([
   ],
   [
     "env",
-    command(ENV, {
-      ...GNU,
-      "-C": "folder",
-      "-S": "split",
-      "-i": "clear-environment",
-      "-": "clear-environment",
-      "-u": "unset",
-      "--env0-from": "read-environment",
-      "-a": "inert",
-      "-v": "inert",
-      "-0": "inert",
-      // Apple's -P searches its value for the program, as PATH does.
-      "-P": "inert",
-      "--block-signal": "inert",
-      "--default-signal": "inert",
-      "--ignore-signal": "inert",
-      "--list-signal-handling": "inert",
-      "--quoting-style": "inert",
-      // GNU env takes a blank as an option only to stop with a usage error, as a
-      // shebang line with options and no -S gives it.
-      "- ": "alone",
-      "-	": "alone",
-      "-\n": "alone",
-      "-\v": "alone",
-      "-\f": "alone",
-      "-\r": "alone"
-    }, { kind: "assignments", pattern: /^[^=]+=/ })
+    command(
+      ENV,
+      {
+        ...GNU,
+        "-C": "folder",
+        "-S": "split",
+        "-i": "clear-environment",
+        "-": "clear-environment-and-may-end",
+        "-u": "unset",
+        "--env0-from": "read-environment",
+        "-a": "inert",
+        "-v": "inert",
+        "-0": "inert",
+        // Apple's -P searches its value for the program, as PATH does.
+        "-P": "inert",
+        "--block-signal": "inert",
+        "--default-signal": "inert",
+        "--ignore-signal": "inert",
+        "--list-signal-handling": "inert",
+        "--quoting-style": "inert",
+        // GNU env takes a blank as an option only to stop with a usage error, as a
+        // shebang line with options and no -S gives it.
+        "- ": "alone",
+        "-	": "alone",
+        "-\n": "alone",
+        "-\v": "alone",
+        "-\f": "alone",
+        "-\r": "alone"
+      },
+      // GNU env takes any word that holds a `=` (env.c main). Apple's env stops with an error
+      // at one with an empty name, which setenv refuses, so it starts no program there.
+      { kind: "assignments", pattern: /=/ }
+    )
   ],
   [
     "caffeinate",
@@ -19124,6 +19130,26 @@ function preservedBy(option, words) {
     return { kind: "unknown" };
   return { kind: "all" };
 }
+function atSplit(wrapper, words, from, options, reading) {
+  const split = options.find(({ name }) => wrapper.meanings[name] === "split");
+  if (split === void 0)
+    return null;
+  const { value, at, cluster, next: next2 } = split;
+  const shifted2 = shifting(words.slice(from, next2), reading);
+  if (shifted2 !== null)
+    return shifted2;
+  const before = options.slice(0, options.indexOf(split));
+  if (value === null || before.some(({ name }) => name === "-"))
+    return { kind: "unknown-text" };
+  return {
+    kind: "split",
+    string: value,
+    at,
+    cluster,
+    next: next2,
+    edits: before.filter(({ name }) => wrapper.meanings[name] === "unset").map(({ value: name }) => ({ kind: "unset", name }))
+  };
+}
 function meant(wrapper, words, from, reading) {
   let at = from;
   let unread3 = null;
@@ -19134,6 +19160,9 @@ function meant(wrapper, words, from, reading) {
   const assigned = [];
   for (; ; ) {
     const read2 = readOptions(wrapper.grammar, words, at);
+    const split = atSplit(wrapper, words, from, read2.options, reading);
+    if (split !== null)
+      return split;
     if (read2.kind === "unknown-option")
       return read2;
     options.push(...read2.options);
@@ -19175,8 +19204,6 @@ function meant(wrapper, words, from, reading) {
       case "folder":
         folders.push(option.value);
         break;
-      case "split":
-        return { kind: "split" };
       case "call":
         call2 = { script: option.value };
         break;
@@ -19189,6 +19216,11 @@ function meant(wrapper, words, from, reading) {
       case "alone-without-value":
         if (option.value === null)
           alone = true;
+        break;
+      case "clear-environment-and-may-end":
+        if (!alone && option.next !== at)
+          return { kind: "unknown-option", option: option.name };
+        edits.push({ kind: "clear" });
         break;
       case "clear-environment":
         edits.push({ kind: "clear" });
@@ -19208,6 +19240,8 @@ function meant(wrapper, words, from, reading) {
       case "stay":
         stay = true;
         break;
+      // atSplit returned at the first one.
+      case "split":
       case "inert":
       case "walked":
         break;
@@ -19260,7 +19294,7 @@ function unwrapSubcommand(wrapper, words, from, reading) {
   if (wrapper.builtins.has(name))
     return ends(null);
   const joined2 = (after) => {
-    if (after === null || after.kind === "split" || after.kind === "unknown-option")
+    if (after === null || !("folders" in after))
       return after;
     const folders = [...before.folders, ...after.folders];
     if (after.kind === "call")
@@ -19295,7 +19329,7 @@ function unwrapSubcommand(wrapper, words, from, reading) {
       return ends(shifted2);
     const again = unwrapSubcommand(wrapper, words, before.at + 1, reading);
     const after = again.next;
-    if (after === null || after.kind === "split" || after.kind === "unknown-option")
+    if (after === null || !("folders" in after))
       return again;
     return {
       ...again,
@@ -19342,6 +19376,8 @@ function commandOptions(wrapper, words, from, reading) {
     case "rest":
       break;
     case "assignments": {
+      if (written(j) === "-")
+        return { kind: "unknown-option", option: "-" };
       while (j < words.length && operands2.pattern.test(nth(words, j).masked)) {
         edits.push({ kind: "set", at: j });
         j += 1;
@@ -19398,7 +19434,7 @@ function commandOptions(wrapper, words, from, reading) {
         operands: operands2.kind === "one" ? REST : NONE,
         edits: NO_EDITS
       }, words, at, reading);
-      if (after === null || after.kind === "split" || after.kind === "unknown-option")
+      if (after === null || !("folders" in after))
         return after;
       folders.push(...after.folders);
       if (after.kind === "next" && options.call !== null)
@@ -20148,6 +20184,86 @@ var ShellSyntaxError = class extends Error {
   }
 };
 
+// ../../../../node_modules/@zukhruf/shell/dist/split-string.js
+import { isDeepStrictEqual } from "node:util";
+var BLANK = /[ \t\n\v\f\r]/;
+var ESCAPES = /* @__PURE__ */ new Map([
+  ['"', '"'],
+  ["#", "#"],
+  ["$", "$"],
+  ["'", "'"],
+  ["\\", "\\"],
+  ["f", "\f"],
+  ["n", "\n"],
+  ["r", "\r"],
+  ["t", "	"],
+  ["v", "\v"]
+]);
+function splitAs(owner, text, variable) {
+  const words = [];
+  let word = null;
+  let quote3 = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text.charAt(i);
+    const next2 = text.charAt(i + 1);
+    let piece = char;
+    if (char === quote3) {
+      quote3 = null;
+      continue;
+    } else if (quote3 === "'") {
+      if (char === "\\" && (next2 === "\\" || next2 === "'")) {
+        piece = next2;
+        i += 1;
+      }
+    } else if (char === '"' || char === "'" && quote3 === null) {
+      quote3 = char;
+      piece = "";
+    } else if (char === "\\") {
+      if (next2 === "c" && quote3 === null)
+        break;
+      const escaped = ESCAPES.get(next2);
+      if (escaped !== void 0)
+        piece = escaped;
+      else if (next2 === "_")
+        piece = quote3 === null ? null : " ";
+      else if (owner === "apple" && BLANK.test(next2))
+        piece = next2;
+      else
+        return { kind: "refused" };
+      i += 1;
+    } else if (char === "$") {
+      const name = /^\$\{([a-z_]\w*)\}/i.exec(text.slice(i))?.[1];
+      if (name === void 0)
+        return { kind: "refused" };
+      piece = variable(name);
+      if (piece === null)
+        return { kind: "unknown" };
+      i += "${}".length + name.length - 1;
+      if (owner === "apple" && piece === "" && word === null)
+        continue;
+    } else if (quote3 === null && BLANK.test(char))
+      piece = null;
+    else if (char === "#" && word === null)
+      break;
+    if (piece !== null)
+      word = word === null ? piece : word + piece;
+    else if (word !== null) {
+      words.push(word);
+      word = null;
+    }
+  }
+  if (quote3 !== null)
+    return { kind: "refused" };
+  if (word !== null)
+    words.push(word);
+  return { kind: "words", words };
+}
+function splitString(text, variable) {
+  const gnu = splitAs("gnu", text, variable);
+  const apple = splitAs("apple", text, variable);
+  return isDeepStrictEqual(gnu, apple) ? gnu : { kind: "unknown" };
+}
+
 // ../../../../node_modules/@zukhruf/shell/dist/walker.js
 var next = (scope) => /* @__PURE__ */ new Map([["next", scope]]);
 function add(ends, edge, scope) {
@@ -20292,6 +20408,7 @@ function* walkLine(parser, file, text, variant, start) {
     remote: null,
     unseenLayer: false,
     repeated: false,
+    rewritten: false,
     rereads: 0,
     outer: null,
     oneRead: false,
@@ -20300,7 +20417,7 @@ function* walkLine(parser, file, text, variant, start) {
     memo: null
   });
 }
-function* walkScript(file, text, scope, { source: scriptSource, parser, files, npm, interactive, depth, filtered, remote, unseenLayer, repeated, rereads, outer, oneRead, calls, silent, memo }) {
+function* walkScript(file, text, scope, { source: scriptSource, parser, files, npm, interactive, depth, filtered, remote, unseenLayer, repeated, rewritten, rereads, outer, oneRead, calls, silent, memo }) {
   const source = Buffer.from(text);
   const { variant } = scope.options;
   const known = {
@@ -20334,6 +20451,7 @@ function* walkScript(file, text, scope, { source: scriptSource, parser, files, n
     remote,
     unseenLayer,
     repeated,
+    rewritten,
     script,
     timed: /* @__PURE__ */ new Set(),
     piped: /* @__PURE__ */ new Map(),
@@ -21244,6 +21362,7 @@ var foundAt = (words, at, wrappers, scope) => ({
   runners: [],
   edits: [],
   script: false,
+  rewritten: false,
   cwd: scope.cwd,
   runs: null,
   words,
@@ -21266,17 +21385,28 @@ function* npmParser(walker) {
   return walker.npm.parser;
 }
 function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
-  let words = given2;
-  const wrappers = [];
-  const runners = [];
-  const edits = [];
-  let at = 0;
-  let cwd = scope.cwd;
-  let npm = false;
-  let script = false;
+  let start = foundAt(given2, 0, [], scope);
+  if (timed) {
+    const options = unwrap(TIME_KEYWORD, given2, 0).next;
+    if (options?.kind === "unknown-option")
+      return { ...start, runs: { kind: "unknown-option" } };
+    if (options?.kind === "next" && options.at < given2.length) {
+      const time = { name: "time", from: 0, to: options.at };
+      start = foundAt(given2, options.at, [time], scope);
+    }
+  }
+  return yield* pastWrappers(walker, start, table);
+}
+function* pastWrappers(walker, start, table) {
+  let { words, at, cwd, script, rewritten } = start;
+  const wrappers = [...start.wrappers];
+  const runners = [...start.runners];
+  const edits = [...start.edits];
+  let npm = runners.includes("npm");
   const found = (runs2) => ({
     at,
     script,
+    rewritten,
     wrappers,
     runners,
     edits,
@@ -21285,15 +21415,6 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
     words,
     reads: npm ? words.length : at + 1
   });
-  if (timed) {
-    const options = unwrap(TIME_KEYWORD, words, 0).next;
-    if (options?.kind === "unknown-option")
-      return found({ kind: "unknown-option" });
-    if (options?.kind === "next" && options.at < words.length) {
-      wrappers.push({ name: "time", from: 0, to: options.at });
-      at = options.at;
-    }
-  }
   for (; ; ) {
     const { written } = nth(words, at);
     const name = baseName(written);
@@ -21322,8 +21443,8 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
       runners.push(runner2);
     if (next2.kind === "unknown-option")
       return found({ kind: "unknown-option" });
-    if (next2.kind === "split")
-      return found({ kind: "split" });
+    if (next2.kind === "split" || next2.kind === "unknown-text")
+      return found(next2);
     cwd = moved(cwd, next2.folders);
     if (next2.kind === "call")
       return found({ kind: "sh", script: next2.script });
@@ -21336,12 +21457,52 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
         script: next2.at < words.length ? joinedScript(words.slice(next2.at)) : null
       });
     script ||= layered;
+    rewritten ||= name === "sudo" && next2.kind === "next" && next2.options.some((option) => option.name === "-s" || option.name === "-i");
     if (next2.kind === "reordered")
       words = next2.words;
     wrappers.push({ name, from: at + 1, to: next2.at });
     at = next2.at;
   }
   return found(null);
+}
+var startedBy = (walker, found) => found.rewritten ? { ...walker, rewritten: true } : walker;
+var madeWord = (node, value) => ({
+  node,
+  value,
+  written: value,
+  masked: value,
+  fields: [value]
+});
+function* pastSplits(walker, start, assigns, scope) {
+  let found = start;
+  for (let splits = 0; ; splits += 1) {
+    const { words, runs: runs2 } = found;
+    if (runs2?.kind !== "split")
+      return { ...found, runs: runs2 };
+    if (walker.rewritten || found.rewritten)
+      return { ...found, runs: { kind: "unknown-text" } };
+    if (splits >= NESTED_DEPTH)
+      return { ...found, runs: { kind: "depth" } };
+    const { variables } = commandEnvironment(walker, words, { ...found, edits: [...found.edits, ...runs2.edits] }, assigns, scope);
+    const split = splitString(runs2.string, (name) => {
+      const value = variables.get(name);
+      return value?.kind === "set" ? value.value : null;
+    });
+    if (split.kind === "refused")
+      return { ...found, runs: null };
+    if (split.kind === "unknown")
+      return { ...found, runs: { kind: "unknown-text" } };
+    const { node } = nth(words, runs2.next - 1);
+    found = yield* pastWrappers(walker, {
+      ...found,
+      words: [
+        ...words.slice(0, runs2.at),
+        ...runs2.cluster === "" ? [] : [madeWord(nth(words, runs2.at).node, `-${runs2.cluster}`)],
+        ...split.words.map((word) => madeWord(node, word)),
+        ...words.slice(runs2.next).flatMap(eachField)
+      ]
+    }, WRAPPERS);
+  }
 }
 function redirection(walker, node, known) {
   const end = node.word?.start ?? node.end;
@@ -21462,7 +21623,7 @@ function* fedShell(walker, stmt, words, assigns, scope, filtered) {
   const fields = words.flatMap(eachField);
   if (fields.length === 0)
     return null;
-  const found = yield* program(walker, fields, scope, WRAPPERS, timed);
+  const found = yield* pastSplits(walker, yield* program(walker, fields, scope, WRAPPERS, timed), assigns, scope);
   const command3 = simpleCommand(walker, stmt, found.words, found, assigns, scope, filtered, false);
   if (command3.kind !== "program")
     return null;
@@ -21518,13 +21679,14 @@ function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) 
       yield { kind: "unwalked", reason: "unknown-text", by };
     return ends2;
   }
+  const started2 = yield* pastSplits(walker, found, assigns, scope);
   const lookup = functionAt(words, timed, scope);
   if (lookup === void 0)
-    return yield* programRuns(walker, stmt, words, found, assigns, scope, filtered, shadowed);
+    return yield* programRuns(walker, stmt, started2.words, started2, assigns, scope, filtered, shadowed);
   const other = clone(scope);
   const { called } = lookup;
   if (called.kind === "any" || called.kind === "imported") {
-    const ran2 = yield* programRuns(walker, stmt, words, found, assigns, scope, filtered, true);
+    const ran2 = yield* programRuns(walker, stmt, started2.words, started2, assigns, scope, filtered, true);
     return merge(ran2, unreadEnds(walker, other, OUTSIDE));
   }
   const command3 = simpleCommand(walker, stmt, words, lookup.found, assigns, scope, filtered, shadowed || called.kind === "unknown" || called.kind === "redefinable");
@@ -21535,7 +21697,7 @@ function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) 
   const ran = yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(words.slice(lookup.found.at + 1)));
   if (called.kind === "declared")
     return ran;
-  const ends = merge(ran, lookup.found.at === found.at && found.runs === null ? yield* builtinCall(walker, stmt, words, found, command3, assigns, other, filtered) : yield* programRuns(walker, stmt, words, found, assigns, other, filtered, shadowed || redefined !== null));
+  const ends = merge(ran, lookup.found.at === started2.at && started2.runs === null ? yield* builtinCall(walker, stmt, started2.words, started2, command3, assigns, other, filtered) : yield* programRuns(walker, stmt, started2.words, started2, assigns, other, filtered, shadowed || redefined !== null));
   return redefined === null ? ends : merge(ends, redefined);
 }
 function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayBeShadowed) {
@@ -21545,11 +21707,12 @@ function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayB
     return found.wrappers.every(({ name }) => SHELL_PRECOMMANDS.has(name)) ? unreadEnds(walker, scope, walker.reach) : next(scope);
   const environment = configEnvironment(walker, command3, words, found, assigns, scope);
   const runs2 = configuredRuns(found, command3, environment);
+  const inside = startedBy(walker, found);
   if (runs2 !== null) {
-    yield* npmShimmed(found, environment, runner(walker, stmt, runs2, command3, scope, filtered));
+    yield* npmShimmed(found, environment, runner(inside, stmt, runs2, command3, scope, filtered));
     return runs2.kind === "unknown-option" && SHELL_PRECOMMANDS.has(command3.name) && found.wrappers.every(({ name }) => SHELL_PRECOMMANDS.has(name)) ? unreadEnds(walker, scope, walker.reach) : next(scope);
   }
-  return yield* npmShimmed(found, environment, builtinCall(walker, stmt, words, found, command3, assigns, scope, filtered));
+  return yield* npmShimmed(found, environment, builtinCall(inside, stmt, words, found, command3, assigns, scope, filtered));
 }
 var FUNCTION_PRECOMMANDS = /* @__PURE__ */ new Set([
   "noglob",
@@ -21736,6 +21899,7 @@ function* functionBody(walker, stmt, declaration, assigns, scope, filtered, call
     remote: walker.remote,
     unseenLayer: walker.unseenLayer,
     repeated: walker.repeated,
+    rewritten: walker.rewritten,
     script: declaration.script,
     timed: /* @__PURE__ */ new Set(),
     piped: new Map(stdin.kind === "none" ? [] : [[declaration.body, stdin.kind === "text" ? stdin : null]]),
@@ -22107,10 +22271,6 @@ function* npmShimmed(found, environment, steps) {
   return step.value;
 }
 function* runner(walker, stmt, runs2, by, scope, filtered) {
-  if (runs2.kind === "unknown-option" || runs2.kind === "npm-environment") {
-    yield { kind: "unwalked", reason: runs2.kind, by };
-    return;
-  }
   if (runs2.kind === "stdin") {
     const script = stdinScript(walker, stmt, scope);
     if (script.kind === "unknown")
@@ -22119,7 +22279,11 @@ function* runner(walker, stmt, runs2, by, scope, filtered) {
       yield* nested(walker, script, "posix", shellStart(walker, by), filtered, by);
     return;
   }
-  if (runs2.kind === "split" || runs2.script === null) {
+  if (runs2.kind !== "sh") {
+    yield { kind: "unwalked", reason: runs2.kind, by };
+    return;
+  }
+  if (runs2.script === null) {
     yield { kind: "unwalked", reason: "unknown-text", by };
     return;
   }
@@ -22338,6 +22502,7 @@ function* reread(walker, script, source, scope, filtered, by) {
     remote: walker.remote,
     unseenLayer: walker.unseenLayer,
     repeated: walker.repeated,
+    rewritten: walker.rewritten,
     rereads: walker.rereads + 1,
     outer: walker,
     oneRead: false,
@@ -22642,6 +22807,7 @@ function* nested(walker, script, variant, start, filtered, by, startup = {
     remote: start.remote,
     unseenLayer: start.unseenLayer,
     repeated: walker.repeated || start.repeated,
+    rewritten: walker.rewritten,
     rereads: 0,
     outer: null,
     oneRead: start.oneRead,
@@ -22738,6 +22904,7 @@ function* startupFile(walker, path, text, scope, startup, start, filtered) {
     remote: start.remote,
     unseenLayer: start.unseenLayer,
     repeated: walker.repeated || start.repeated,
+    rewritten: walker.rewritten,
     rereads: 0,
     outer: walker,
     oneRead: false,
@@ -22777,7 +22944,7 @@ function* runs(walker, stmt, given2, by, scope, filtered) {
     if (after?.kind === "unknown-option")
       yield { kind: "unwalked", reason: "unknown-option", by };
     else if (after?.kind === "next")
-      yield* started(walker, stmt, words.slice(after.at), cwd, scope, filtered);
+      yield* started({ ...walker, rewritten: true }, stmt, words.slice(after.at), cwd, scope, filtered);
   } else if (name === "ssh") {
     const after = programOptions(SSH2, words);
     if (after?.kind === "unknown-option") {
@@ -22876,7 +23043,7 @@ function* runs(walker, stmt, given2, by, scope, filtered) {
       unseenLayer: walker.unseenLayer || start.kind === "image"
     };
     if (variant !== void 0)
-      yield* nestedShell(walker, stmt, command3, variant, container, scope, filtered, by);
+      yield* nestedShell(startedBy(walker, found), stmt, command3, variant, container, scope, filtered, by);
     else
       yield* startedFrom({
         ...walker,
@@ -22926,7 +23093,8 @@ function* started(walker, stmt, given2, cwd, scope, filtered) {
   const found = yield* program(walker, given2, child);
   yield* startedFrom(walker, stmt, found, child, filtered);
 }
-function* startedFrom(walker, stmt, found, child, filtered) {
+function* startedFrom(walker, stmt, start, child, filtered) {
+  const found = yield* pastSplits(walker, start, [], startScope(ELSEWHERE.cwd, ELSEWHERE.environment, child.options.variant, null));
   const { words } = found;
   const command3 = simpleCommand(walker, stmt, words, found, [], child, filtered, false);
   yield command3;
@@ -22934,7 +23102,8 @@ function* startedFrom(walker, stmt, found, child, filtered) {
     return;
   const environment = configEnvironment(walker, command3, words, found, [], child);
   const configured = configuredRuns(found, command3, environment);
-  yield* npmShimmed(found, environment, configured === null ? runs(walker, stmt, words.slice(found.at), command3, child, filtered) : runner(walker, stmt, configured, command3, child, filtered));
+  const inside = startedBy(walker, found);
+  yield* npmShimmed(found, environment, configured === null ? runs(inside, stmt, words.slice(found.at), command3, child, filtered) : runner(inside, stmt, configured, command3, child, filtered));
 }
 var FOLDER_BUILTINS = /* @__PURE__ */ new Map([
   ["cd", cd],
