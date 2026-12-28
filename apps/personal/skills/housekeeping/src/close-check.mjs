@@ -925,7 +925,7 @@ function scheduledWorkflows(repo, sha) {
     // GitHub takes a schedule only as a list of entries that each hold a cron.
     if (
       !Array.isArray(schedule) ||
-      !schedule.every((entry) => typeof entry?.cron === 'string')
+      !schedule.every((entry) => typeof entry.cron === 'string')
     ) {
       invalid.push({
         file,

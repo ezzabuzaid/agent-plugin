@@ -10399,7 +10399,7 @@ function scheduledWorkflows(repo, sha) {
     }
     const schedule = workflow?.on?.schedule;
     if (!schedule) continue;
-    if (!Array.isArray(schedule) || !schedule.every((entry) => typeof entry?.cron === "string")) {
+    if (!Array.isArray(schedule) || !schedule.every((entry) => typeof entry.cron === "string")) {
       invalid.push({
         file,
         error: new Error("on.schedule is not a list of cron entries")
