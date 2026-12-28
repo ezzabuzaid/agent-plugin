@@ -2,9 +2,13 @@
 // only while running code agrees with it.
 //
 // A catalog entry, `catalog/<id>.mjs`, default-exports
-//   { apis, reviewedAt, flags?, env?, replaces?, idioms?, lint? }
+//   { apis, reviewedAt, flags?, env?, replaces?, idioms?, commands?,
+//     spellings?, features?, lint? }
 //   replaces  { '<package>@<version>[/<subpath>]': { <member>[: <case>]: { native(), package(module), gap? | improves? } } }
 //   idioms    { <name>: { native(), idiom(), gap? | improves? } }
+//   commands  { '<package>@<version>': { <program>[: <case>]: { native(), package({ bin }), gap? | improves? } } }
+//   spellings { <flag or variable>[: <case>]: { native(), old(), gap? | improves? } }
+//   features  { <flag or variable>[: <case>]: { effect, on(), off() } }
 //   lint      { <name>: { eslint: '<version>', plugin: '<package>@<version>[/<subpath>]', rule, code,
 //                         idiom | dependency | api, on | failed | off | unmeasured, note? } }
 //     `idiom`, `dependency` or `api` names what the row's `code` is: an idiom
@@ -17,6 +21,18 @@
 // needs `sha256` from `@noble/hashes/sha2.js`). `flags` (Node CLI flags) and `env` (environment variables)
 // are what the entry's native APIs need; the probes run with them, so a probe
 // that fails without them is the evidence they are needed.
+//
+// Three groups are about a start command:
+//   commands   a program it runs from a package's `bin` (`nodemon`). The probe
+//     never imports the package, which can have a bin and no main.
+//     `bin(program)` gives the absolute path of the file the installed
+//     package.json names for that program; `bin()` takes the row's own program,
+//     the key before ': '. It throws an Error that names the package and the
+//     program when there is none. The row starts that file itself, with
+//     process.execPath.
+//   spellings  an older way to write a Node start (`--experimental-strip-types`).
+//   features   an opt-in start feature that nothing in userland does
+//     (`--permission`); `effect` says what it changes.
 //
 // A lint row says one thing about its rule, and a catalog run checks it against
 // the configs in `<catalog>/support/lint-configs.mjs`:
@@ -39,15 +55,23 @@
 //   a row with `improves` (Node does better than the other side) claims the
 //     same difference: `holds`, or `improvement-lost` when they are now equal
 //     (Node lost the better behaviour, or the package caught up).
+//   a `features` row claims `effect`: on() and off() give results that are not
+//     deep-equal: `holds`, or `no-effect` when they are equal.
 //   a lint row claims the rule reports `code`: `holds`, or `broken`. In a
 //     catalog run it also claims its state: `config-mismatch` when a row with
 //     `on` names a config that does not turn the rule on, or a row without `on`
 //     has a rule that a config turns on.
-//   `probe-error`: the package side or the probe itself failed, or the row
-//     lacks the functions it must run, so the row proves nothing. A key that
+//   `probe-error`: the package side, either side of a `features` row or the
+//     probe itself failed, or the row lacks the functions it must run, so the
+//     row proves nothing. A package that cannot be found or loaded is one
+//     `loads` probe-error, with the member `*`, for all its rows. A key that
 //     resolves to a Node built-in (an npm `buffer` or `string_decoder` keyed
 //     by its bare name) is a `loads` probe-error: key a file of the package.
 // Rows of an entry with `flags` or `env` carry them, so a report can name them.
+// `group` is the package key of a `replaces` row, else the name of the group. A
+// `commands` row also carries `package`, its package key, and its previews name
+// the message of an error, not only its code. `native` and `other` preview the
+// two sides: on() and off() for a `features` row.
 //
 // Probes judge the Node they run on, so the script runs itself on the Node the
 // surface snapshot was built on (`--surface`, default surface.json in this
@@ -69,25 +93,27 @@
 //     npm's peer check refuses as ERESOLVE. With `--entry`, only the selected
 //     entry files are read.
 //   node scripts/dist/probe.mjs --site <probe.mjs> --from <workspace>
-//     Runs one probe module of the same shape, whose `replaces` keys are bare
-//     package names resolved the way <workspace> resolves them; nothing is
-//     installed and nothing is written into <workspace>.
+//     Runs one probe module of the same shape, whose `replaces` and `commands`
+//     keys are bare package names resolved the way <workspace> resolves them;
+//     nothing is installed and nothing is written into <workspace>.
 //
 // Stdout is one JSON document: { rows: [{ entry, group, member, claim, verdict,
-// native, other }] }. Exit 0: every row holds. Exit 1: a row does not hold.
+// native, other, package?, flags?, env? }] }. Exit 0: every row holds. Exit 1:
+// a row does not hold.
 // Exit 2: the run failed (fetch of Node, install, import, timeout), reason on
 // stderr.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { basename, dirname, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { inspect, isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { parseSpec, readCatalog } from './catalog.mjs';
+import { memberOf, parseSpec, pinnedSpecs, readCatalog } from './catalog.mjs';
 import { runOn } from './on-node.mjs';
 
 // The source in scripts/src and its bundle in scripts/dist sit at the same depth, so both find
@@ -115,20 +141,38 @@ const preview = (outcome) =>
         maxStringLength: 200,
       });
 
-async function compare(row, side, ...args) {
+const explain = (outcome) =>
+  'threw' in outcome && outcome.message
+    ? `${preview(outcome)}: ${outcome.message}`
+    : preview(outcome);
+
+function lacking(row, sides) {
+  const missing = sides.filter((name) => typeof row[name] !== 'function');
+  return missing.length > 0
+    ? `the row has no ${missing.join('() or ')}()`
+    : undefined;
+}
+
+async function effect(row) {
+  const claim = 'effect';
+  const other = lacking(row, ['on', 'off']);
+  if (other) return { claim, verdict: 'probe-error', other };
+  const on = await settle(() => row.on());
+  const off = await settle(() => row.off());
+  const evidence = { native: explain(on), other: explain(off) };
+  if ('threw' in on || 'threw' in off)
+    return { claim, verdict: 'probe-error', ...evidence };
+  const equal = isDeepStrictEqual(on.value, off.value);
+  return { claim, verdict: equal ? 'no-effect' : 'holds', ...evidence };
+}
+
+async function compare(row, side, args = [], show = preview) {
   const claim = row.gap || row.improves ? 'differs' : 'equal';
-  const missing = ['native', side].filter(
-    (name) => typeof row[name] !== 'function',
-  );
-  if (missing.length > 0)
-    return {
-      claim,
-      verdict: 'probe-error',
-      other: `the row has no ${missing.join('() or ')}()`,
-    };
+  const other = lacking(row, ['native', side]);
+  if (other) return { claim, verdict: 'probe-error', other };
   const native = await settle(() => row.native());
   const theirs = await settle(() => row[side](...args));
-  const evidence = { native: preview(native), other: preview(theirs) };
+  const evidence = { native: show(native), other: show(theirs) };
   if ('threw' in theirs) return { claim, verdict: 'probe-error', ...evidence };
   const equal =
     !('threw' in native) && isDeepStrictEqual(native.value, theirs.value);
@@ -141,6 +185,31 @@ async function compare(row, side, ...args) {
       ...evidence,
     };
   return { claim, verdict: equal ? 'holds' : 'broken', ...evidence };
+}
+
+// The lookup behind `bin`. findPackageJSON resolves no export, so it finds a
+// package that has no main or does not export its package.json.
+async function programsOf(spec, parent) {
+  const parsed = parseSpec(spec);
+  if (!parsed?.name || parsed.subpath)
+    throw new Error(`${spec} is not <package>[@<version>]`);
+  const manifest = findPackageJSON(parsed.name, parent);
+  if (!manifest) throw new Error(`${spec} has no package.json`);
+  const { bin = {} } = JSON.parse(await readFile(manifest, 'utf8'));
+  // A string is the file of one program, named as the package without its scope.
+  const programs = new Map(
+    typeof bin === 'string'
+      ? [[basename(parsed.name), bin]]
+      : Object.entries(bin),
+  );
+  return (program) => {
+    const file = programs.get(program);
+    if (file === undefined)
+      throw new Error(
+        `${spec} has no program ${program} in its bin; it has ${[...programs.keys()].join(', ') || 'none'}`,
+      );
+    return resolve(dirname(manifest), file);
+  };
 }
 
 async function rulesOn({ from, config }, ESLint, load, cwd) {
@@ -238,15 +307,12 @@ async function child() {
       return { url, module: await import(url) };
     });
     if ('threw' in loaded) {
-      const other = loaded.message
-        ? `${preview(loaded)}: ${loaded.message}`
-        : preview(loaded);
       rows.push({
         group: spec,
         member: '*',
         claim: 'loads',
         verdict: 'probe-error',
-        other,
+        other: explain(loaded),
       });
       continue;
     }
@@ -255,12 +321,40 @@ async function child() {
       rows.push({
         group: spec,
         member,
-        ...(await compare(row, 'package', module, { url, load })),
+        ...(await compare(row, 'package', [module, { url, load }])),
       });
     }
   }
   for (const [member, row] of Object.entries(entry.idioms ?? {})) {
     rows.push({ group: 'idioms', member, ...(await compare(row, 'idiom')) });
+  }
+  for (const [spec, members] of Object.entries(entry.commands ?? {})) {
+    const group = { group: 'commands', package: spec };
+    const found = await settle(() => programsOf(spec, parent));
+    if ('threw' in found) {
+      rows.push({
+        ...group,
+        member: '*',
+        claim: 'loads',
+        verdict: 'probe-error',
+        other: explain(found),
+      });
+      continue;
+    }
+    for (const [member, row] of Object.entries(members)) {
+      const bin = (program = memberOf(member)) => found.value(program);
+      rows.push({
+        ...group,
+        member,
+        ...(await compare(row, 'package', [{ bin }], explain)),
+      });
+    }
+  }
+  for (const [member, row] of Object.entries(entry.spellings ?? {})) {
+    rows.push({ group: 'spellings', member, ...(await compare(row, 'old')) });
+  }
+  for (const [member, row] of Object.entries(entry.features ?? {})) {
+    rows.push({ group: 'features', member, ...(await effect(row)) });
   }
   for (const [member, row] of Object.entries(entry.lint ?? {})) {
     rows.push({
@@ -326,14 +420,20 @@ function installSpec(spec) {
   return `${parsed.name}@${parsed.version}`;
 }
 
+function commandSpec(spec) {
+  if (parseSpec(spec)?.subpath)
+    throw new Error(`${spec} is not <package>@<version>`);
+  return installSpec(spec);
+}
+
 // The `<package>@<version>` each entry needs installed; subpaths of one
 // version install once.
 function installsOf(entry) {
-  const lint = Object.values(entry.lint ?? {}).flatMap((row) => [
-    `eslint@${row.eslint}`,
-    row.plugin,
-  ]);
-  return [...Object.keys(entry.replaces ?? {}), ...lint].map(installSpec);
+  const { replaces, commands, lint } = pinnedSpecs(entry);
+  return [
+    ...[...replaces, ...lint].map(installSpec),
+    ...commands.map(commandSpec),
+  ];
 }
 
 async function lintConfigs(directory) {

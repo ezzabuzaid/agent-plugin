@@ -1004,6 +1004,364 @@ test('the catalog run installs packages under their real names, so a package fin
   }
 });
 
+// Installs packages that are only programs: a bin and no module to import.
+async function installPrograms(workspace, packages) {
+  await write(join(workspace, 'package.json'), '{ "private": true }\n');
+  for (const [name, { manifest, files }] of Object.entries(packages)) {
+    const root = join(workspace, 'node_modules', name);
+    await write(
+      join(root, 'package.json'),
+      JSON.stringify({ name, version: '1.0.0', ...manifest }),
+    );
+    for (const [file, content] of Object.entries(files))
+      await write(join(root, file), content);
+  }
+}
+
+// What a probe file needs to start a file with this Node, as catalog/support/child.mjs does.
+const START = `import { execFileSync } from 'node:child_process';
+const start = (...args) => execFileSync(process.execPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+`;
+
+test('a commands row starts the program of a package that cannot be imported, and gets each verdict of a replaces row', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  const workspace = join(dir.path, 'workspace');
+  await installPrograms(workspace, {
+    waver: {
+      manifest: { bin: './cli.js' },
+      files: { 'cli.js': "process.stdout.write('o/');\n" },
+    },
+  });
+  await write(
+    join(dir.path, 'site.mjs'),
+    `${START}
+    const wave = ({ bin }) => start(bin());
+    export default { commands: { waver: {
+      waver: { native: () => start('-e', "process.stdout.write('o/')"), package: wave },
+      'waver: other hand': { native: () => '\\\\o', package: wave },
+      'waver: open gap': { gap: 'no wave', native: () => { throw new RangeError('no wave'); }, package: wave },
+      'waver: closed gap': { gap: 'no wave', native: () => 'o/', package: wave },
+      'waver: better': { improves: 'both hands', native: () => '\\\\o/', package: wave },
+      'waver: no better': { improves: 'both hands', native: () => 'o/', package: wave },
+      'waver: exits 1': { native: () => 'o/', package: () => start('-e', 'process.exit(1)') },
+      'waver: no package side': { native: () => 'o/' },
+    } } };\n`,
+  );
+
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
+
+  assert.equal(status, 1, stderr);
+  assert.deepEqual(json.rows[0], {
+    entry: 'site',
+    group: 'commands',
+    package: 'waver',
+    member: 'waver',
+    claim: 'equal',
+    verdict: 'holds',
+    native: "'o/'",
+    other: "'o/'",
+  });
+  assert.deepEqual(
+    json.rows.map(({ member, claim, verdict }) => [member, claim, verdict]),
+    [
+      ['waver', 'equal', 'holds'],
+      ['waver: other hand', 'equal', 'broken'],
+      ['waver: open gap', 'differs', 'holds'],
+      ['waver: closed gap', 'differs', 'gap-closed'],
+      ['waver: better', 'differs', 'holds'],
+      ['waver: no better', 'differs', 'improvement-lost'],
+      ['waver: exits 1', 'equal', 'probe-error'],
+      ['waver: no package side', 'equal', 'probe-error'],
+    ],
+  );
+  assert.equal(json.rows[7].other, 'the row has no package()');
+});
+
+test('bin finds the row’s own program or the one it is asked for, and names the package and the program it cannot find', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  const workspace = join(dir.path, 'workspace');
+  await installPrograms(workspace, {
+    '@tools/single': { manifest: { bin: 'cli.js' }, files: {} },
+    several: {
+      manifest: {
+        bin: { up: './bin/up.js', down: 'bin/down.js' },
+        exports: {},
+      },
+      files: {},
+    },
+    programless: { manifest: {}, files: {} },
+  });
+  const row = (call) => `{ native: () => '', package: ({ bin }) => ${call} }`;
+  await write(
+    join(dir.path, 'site.mjs'),
+    `export default { commands: {
+      '@tools/single': { single: ${row('bin()')} },
+      several: {
+        up: ${row('bin()')},
+        'up: with a case': ${row('bin()')},
+        'up: another program': ${row("bin('down')")},
+        toString: ${row('bin()')},
+      },
+      programless: { programless: ${row('bin()')} },
+    } };\n`,
+  );
+
+  const { json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
+
+  const modules = join(workspace, 'node_modules');
+  assert.deepEqual(
+    json.rows.map(({ member, verdict, other }) => [member, verdict, other]),
+    [
+      ['single', 'broken', `'${join(modules, '@tools/single/cli.js')}'`],
+      ['up', 'broken', `'${join(modules, 'several/bin/up.js')}'`],
+      ['up: with a case', 'broken', `'${join(modules, 'several/bin/up.js')}'`],
+      [
+        'up: another program',
+        'broken',
+        `'${join(modules, 'several/bin/down.js')}'`,
+      ],
+      [
+        'toString',
+        'probe-error',
+        'threw Error: several has no program toString in its bin; it has up, down',
+      ],
+      [
+        'programless',
+        'probe-error',
+        'threw Error: programless has no program programless in its bin; it has none',
+      ],
+    ],
+  );
+});
+
+test('a commands key the workspace does not have, or that names a subpath, is one loads probe-error, and the next package still runs', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  const workspace = join(dir.path, 'workspace');
+  await installPrograms(workspace, {
+    waver: { manifest: { bin: 'cli.js' }, files: {} },
+  });
+  const row = `{ native: () => true, package: ({ bin }) => bin().endsWith('cli.js') }`;
+  await write(
+    join(dir.path, 'site.mjs'),
+    `export default { commands: {
+      absent: { one: ${row}, two: ${row} },
+      'waver/cli.js': { waver: ${row} },
+      waver: { waver: ${row} },
+    } };\n`,
+  );
+
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
+
+  assert.equal(status, 1);
+  assert.deepEqual(
+    json.rows.map((row) => [row.package, row.member, row.claim, row.verdict]),
+    [
+      ['absent', '*', 'loads', 'probe-error'],
+      ['waver/cli.js', '*', 'loads', 'probe-error'],
+      ['waver', 'waver', 'equal', 'holds'],
+    ],
+  );
+  assert.ok(json.rows[0].other.includes('ERR_MODULE_NOT_FOUND'));
+  assert.ok(json.rows[1].other.includes('waver/cli.js is not <package>'));
+});
+
+test('a spellings row compares native() with old(), and gets each verdict of an idiom row', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await write(
+    join(dir.path, 'catalog', 'start.mjs'),
+    `export default { apis: [], spellings: {
+      '--old': { native: () => 'runs', old: () => 'runs' },
+      '--old: other output': { native: () => 'runs', old: () => 'warns' },
+      '--gone': { improves: 'Node refuses it', native: () => 'runs', old: () => 'refused' },
+      '--back': { improves: 'Node refuses it', native: () => 'runs', old: () => 'runs' },
+      '--closed': { gap: 'no new spelling', native: () => 'runs', old: () => 'runs' },
+      '--throws': { native: () => 'runs', old: () => { throw new TypeError('no'); } },
+      '--one-sided': { native: () => 'runs' },
+    } };\n`,
+  );
+
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
+
+  assert.equal(status, 1, stderr);
+  assert.deepEqual(json.rows[0], {
+    entry: 'start',
+    group: 'spellings',
+    member: '--old',
+    claim: 'equal',
+    verdict: 'holds',
+    native: "'runs'",
+    other: "'runs'",
+  });
+  assert.deepEqual(
+    json.rows.map(({ member, claim, verdict }) => [member, claim, verdict]),
+    [
+      ['--old', 'equal', 'holds'],
+      ['--old: other output', 'equal', 'broken'],
+      ['--gone', 'differs', 'holds'],
+      ['--back', 'differs', 'improvement-lost'],
+      ['--closed', 'differs', 'gap-closed'],
+      ['--throws', 'equal', 'probe-error'],
+      ['--one-sided', 'equal', 'probe-error'],
+    ],
+  );
+  assert.equal(json.rows[6].other, 'the row has no old()');
+});
+
+test('a features row holds while on() and off() differ, has no-effect once they are deep-equal, and proves nothing when a side throws or is missing', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await write(
+    join(dir.path, 'catalog', 'guard.mjs'),
+    `const refuse = () => { throw new RangeError('refused'); };
+    export default { apis: [], flags: ['--expose-gc'], env: { GUARD: 'on' }, features: {
+      '--guard': { effect: 'reads are refused', on: () => ({ read: false }), off: () => ({ read: true }) },
+      '--guard: writes': { effect: 'writes are refused', on: () => ({ write: true }), off: () => ({ write: true }) },
+      '--guard: on throws': { effect: 'x', on: refuse, off: () => 1 },
+      '--guard: off throws': { effect: 'x', on: () => 1, off: refuse },
+      '--guard: both throw': { effect: 'x', on: refuse, off: refuse },
+      '--guard: no sides': { effect: 'x' },
+    } };\n`,
+  );
+
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
+
+  assert.equal(status, 1, stderr);
+  assert.deepEqual(json.rows[0], {
+    entry: 'guard',
+    flags: ['--expose-gc'],
+    env: { GUARD: 'on' },
+    group: 'features',
+    member: '--guard',
+    claim: 'effect',
+    verdict: 'holds',
+    native: '{ read: false }',
+    other: '{ read: true }',
+  });
+  assert.deepEqual(
+    json.rows.map(({ member, claim, verdict }) => [member, claim, verdict]),
+    [
+      ['--guard', 'effect', 'holds'],
+      ['--guard: writes', 'effect', 'no-effect'],
+      ['--guard: on throws', 'effect', 'probe-error'],
+      ['--guard: off throws', 'effect', 'probe-error'],
+      ['--guard: both throw', 'effect', 'probe-error'],
+      ['--guard: no sides', 'effect', 'probe-error'],
+    ],
+  );
+  assert.ok(json.rows[2].native.includes('RangeError: refused'));
+  assert.equal(json.rows[5].other, 'the row has no on() or off()');
+});
+
+test('a catalog run installs the package of a commands row and starts its program', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const server = await registryOf(dir.path, {
+    waver: {
+      'package.json': JSON.stringify({
+        name: 'waver',
+        version: '1.0.0',
+        bin: { wave: 'cli.js' },
+      }),
+      'cli.js': 'process.stdout.write(`o/ ${process.argv[2]}`);\n',
+    },
+  });
+  try {
+    await write(
+      join(dir.path, 'catalog', 'wave.mjs'),
+      `${START}
+      export default { apis: [], commands: { 'waver@1.0.0': { wave: {
+        native: () => 'o/ Ada',
+        package: ({ bin }) => start(bin(), 'Ada'),
+      } } } };\n`,
+    );
+
+    const { status, stderr, json } = await probe(
+      t.signal,
+      dir.path,
+      ['--catalog', join(dir.path, 'catalog')],
+      {
+        env: isolatedNpm(
+          dir.path,
+          `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+        ),
+      },
+    );
+
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(json.rows, [
+      {
+        entry: 'wave',
+        group: 'commands',
+        package: 'waver@1.0.0',
+        member: 'wave',
+        claim: 'equal',
+        verdict: 'holds',
+        native: "'o/ Ada'",
+        other: "'o/ Ada'",
+      },
+    ]);
+  } finally {
+    server.close();
+  }
+});
+
+test('a commands key that pins another version than a replaces key, or no exact package version, is refused before anything installs', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const refusal = async (id, entry) => {
+    await write(
+      join(dir.path, id, 'entry.mjs'),
+      `export default { apis: [], ${entry} };\n`,
+    );
+    const { status, stderr } = await probe(
+      t.signal,
+      dir.path,
+      ['--catalog', join(dir.path, id)],
+      { env: isolatedNpm(dir.path, 'http://127.0.0.1:9/') },
+    );
+    return { status, stderr };
+  };
+
+  const versions = await refusal(
+    'versions',
+    `replaces: { 'waver@1.0.0': {} }, commands: { 'waver@2.0.0': {} }`,
+  );
+  const bare = await refusal('bare', `commands: { waver: {} }`);
+  const subpath = await refusal('subpath', `commands: { 'waver@1.0.0/x': {} }`);
+
+  assert.deepEqual([versions.status, bare.status, subpath.status], [2, 2, 2]);
+  assert.ok(
+    versions.stderr.includes(
+      'two versions of one package: waver@1.0.0 and waver@2.0.0',
+    ),
+    versions.stderr,
+  );
+  assert.ok(bare.stderr.includes('waver is not <package>@<version>'));
+  assert.ok(
+    subpath.stderr.includes('waver@1.0.0/x is not <package>@<version>'),
+  );
+});
+
 // Published packages for a lint row. The fake ESLint answers as the real one
 // does: verify() runs the row's rule, and calculateConfigForFile() merges the
 // config blocks that apply to a file, with each severity as an array. preset

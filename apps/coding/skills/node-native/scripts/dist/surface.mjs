@@ -13,9 +13,22 @@
 // what the docs record in shapes the walk cannot read. Events are left out:
 // they are behavior of a class that is already in the surface.
 //
+// A `cli:` id of kind `flag` also says how a command line reads it, from the
+// `Options:` block of `node --help`:
+//   value    true: takes a value, attached with `=` or as the next argument.
+//            "optional": takes one only when attached (`--inspect=9230`), so
+//            the next argument is never its value. "unknown": the docs list the
+//            flag and `--help` does not (V8 options such as
+//            `--max-old-space-size`). Absent: takes none.
+//   aliases  its other spellings in `--help`, sorted. Absent: it has none.
+// `--print` is `true`: `node --print x.js` evaluates `x.js`.
+// A line of the block that is neither an option nor a description stops the
+// build. So does a flag that the config schema of the same version reads
+// differently: its type is `boolean` for exactly the flags that need no value.
+//
 //   node scripts/dist/surface.mjs [--check | --write]
-//     [--index <path|url>] [--docs <path|url>] [--surface <path>] [--catalog <path>]
-//     [--node-mirror <url>]
+//     [--index <path|url>] [--docs <path|url>] [--config-schema <path|url>]
+//     [--surface <path>] [--catalog <path>] [--node-mirror <url>]
 //
 //   --check  compares the LTS in index.json with the snapshot's `node`. Nothing
 //            else is fetched or built.
@@ -36,8 +49,9 @@
 // as a catalog with no entries, as on the first refresh.
 //
 // Defaults: index https://nodejs.org/dist/index.json, docs
-// https://nodejs.org/docs/<lts>/api/all.json, surface.json and catalog/ in
-// this script's skill directory.
+// https://nodejs.org/docs/<lts>/api/all.json, config schema
+// https://nodejs.org/docs/<lts>/node-config-schema.json, surface.json and
+// catalog/ in this script's skill directory.
 //
 // Stdout is one JSON document:
 //   --check  { lts, snapshot }
@@ -51,17 +65,18 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   runOn
-} from "./chunks/chunk-6JMM7TA4.mjs";
+} from "./chunks/chunk-T6TFTCIH.mjs";
 import {
   readCatalog
-} from "./chunks/chunk-42OH4VEX.mjs";
+} from "./chunks/chunk-JAXP6OKZ.mjs";
 
 // scripts/src/surface.mjs
+import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import { basename, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 var skill = join(import.meta.dirname, "..", "..");
 var API_TYPES = /* @__PURE__ */ new Set([
   "class",
@@ -83,6 +98,8 @@ var CHILDREN = [
 ];
 var ROOTS = ["modules", "miscs", "globals", "classes", "methods"];
 var VERSION = /^v\d+\.\d+\.\d+$/;
+var OPTION_LINE = /^ {2}(?<listed>-[\w.-]*(?:, -[\w.-]*)*)(?:(?<optional>\[=\S+\])|(?<required>=\S+| \[\.\.\.\]))?(?: +(?<=^.{30})\S.*)?$/;
+var DESCRIPTION_LINE = /^ {30}\S/;
 var NOT_MEMBERS = /* @__PURE__ */ new Set([
   "length",
   "name",
@@ -113,7 +130,12 @@ var SYNTAX = [
 ];
 async function load(source) {
   if (/^https?:\/\//.test(source)) {
-    const response = await fetch(source);
+    const response = await fetch(source).catch((error) => {
+      throw new Error(
+        `${source} could not be fetched: ${error.cause?.message ?? error.message}`,
+        { cause: error }
+      );
+    });
     if (!response.ok) throw new Error(`${source} answered ${response.status}`);
     return response.json();
   }
@@ -141,7 +163,7 @@ function landedIn(changeVersions, major) {
   return changeVersions.some((version) => parts(version)[0] < major) ? `v${major}.0.0` : null;
 }
 function flagName(raw) {
-  const tokens = raw.split(/,\s*/).map((token) => token.split(/[= ]/)[0]);
+  const tokens = raw.split(/,\s*/).map((token) => token.split(/[[= ]/)[0]);
   return tokens.find((token) => token.startsWith("--")) ?? tokens[0];
 }
 function describe(node, doc) {
@@ -280,6 +302,70 @@ async function runtimeSurface() {
   }
   return ids;
 }
+async function helpOptions() {
+  const { stdout } = await promisify(execFile)(process.execPath, ["--help"]);
+  const lines = stdout.split("\n");
+  const start = lines.indexOf("Options:");
+  const end = lines.indexOf("Environment variables:");
+  if (start === -1 || end < start)
+    throw new Error(
+      'node --help has no "Options:" block that ends at "Environment variables:"'
+    );
+  const block = lines.slice(start + 1, end);
+  if (block.at(-1)?.trim() === "") block.pop();
+  const options = /* @__PURE__ */ new Map();
+  for (const line of block) {
+    if (DESCRIPTION_LINE.test(line)) continue;
+    const { listed, optional, required } = OPTION_LINE.exec(line)?.groups ?? {};
+    if (!listed)
+      throw new Error(
+        `node --help has a line that is neither an option nor a description: ${JSON.stringify(line)}`
+      );
+    const spellings = listed.split(", ");
+    let value = "none";
+    if (required) value = "required";
+    else if (optional) value = "optional";
+    for (const spelling of spellings)
+      options.set(spelling, { value, spellings });
+  }
+  return options;
+}
+function crossCheck(options, schema, source) {
+  const namespaces = schema.$defs?.config?.properties;
+  if (!namespaces) throw new Error(`${source} has no $defs.config.properties`);
+  const disagreements = /* @__PURE__ */ new Set();
+  let compared = 0;
+  for (const { properties = {} } of Object.values(namespaces)) {
+    for (const [name, { type }] of Object.entries(properties)) {
+      for (const flag of [`--${name}`, `--no-${name}`]) {
+        const option = options.get(flag);
+        if (!option) continue;
+        compared += 1;
+        if (type === "boolean" === (option.value === "required"))
+          disagreements.add(
+            `${flag}: value ${option.value} in --help, ${type === "boolean" ? "boolean" : "not boolean"} in the schema`
+          );
+      }
+    }
+  }
+  if (compared === 0)
+    throw new Error(`${source} has no flag that node --help lists`);
+  if (disagreements.size > 0)
+    throw new Error(
+      `node --help and ${source} disagree:
+${[...disagreements].join("\n")}`
+    );
+}
+function commandLine(options, flag) {
+  const option = options.get(flag);
+  if (!option) return { value: "unknown" };
+  const aliases = option.spellings.filter((spelling) => spelling !== flag).toSorted();
+  return {
+    ...option.value === "required" && { value: true },
+    ...option.value === "optional" && { value: "optional" },
+    ...aliases.length > 0 && { aliases }
+  };
+}
 function serialize(surface) {
   const lines = Object.keys(surface.apis).sort().map(
     (id) => `    ${JSON.stringify(id)}: ${JSON.stringify(surface.apis[id])}`
@@ -335,6 +421,7 @@ async function main() {
       write: { type: "boolean", default: false },
       index: { type: "string", default: "https://nodejs.org/dist/index.json" },
       docs: { type: "string" },
+      "config-schema": { type: "string" },
       surface: { type: "string", default: join(skill, "surface.json") },
       catalog: { type: "string", default: join(skill, "catalog") },
       "node-mirror": { type: "string" }
@@ -360,10 +447,16 @@ async function main() {
   const docs = await load(
     values.docs ?? `https://nodejs.org/docs/${lts}/api/all.json`
   );
+  const schemaSource = values["config-schema"] ?? `https://nodejs.org/docs/${lts}/node-config-schema.json`;
+  const options = await helpOptions();
+  crossCheck(options, await load(schemaSource), schemaSource);
   const apis = Object.fromEntries(
     [...documentedSurface(docs)].map(([id, entry]) => [
       id,
-      serializable(entry)
+      {
+        ...serializable(entry),
+        ...entry.kind === "flag" && commandLine(options, id.slice("cli:".length))
+      }
     ])
   );
   for (const [id, entry] of await runtimeSurface()) apis[id] = entry;

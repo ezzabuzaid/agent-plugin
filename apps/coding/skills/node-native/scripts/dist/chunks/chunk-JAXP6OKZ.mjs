@@ -46,6 +46,14 @@ function parseSpec(spec) {
   return match ? { name: match[1], version: match[2], subpath: match[3] } : null;
 }
 var memberOf = (key) => key.split(": ")[0];
+var pinnedSpecs = (entry) => ({
+  replaces: Object.keys(entry.replaces ?? {}),
+  commands: Object.keys(entry.commands ?? {}),
+  lint: Object.values(entry.lint ?? {}).flatMap((row) => [
+    `eslint@${row.eslint}`,
+    row.plugin
+  ])
+});
 async function readCatalog(directory, ids) {
   let files;
   try {
@@ -71,5 +79,6 @@ export {
   __toESM,
   parseSpec,
   memberOf,
+  pinnedSpecs,
   readCatalog
 };

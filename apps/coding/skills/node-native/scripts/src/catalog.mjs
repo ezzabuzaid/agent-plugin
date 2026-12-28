@@ -16,6 +16,11 @@
 //   memberOf(key) -> the member a `replaces` row is about: the key itself, or
 //     the part before ': ' for a row about one case of it (`'cloneDeep: class
 //     instance'`).
+//
+//   pinnedSpecs(entry) -> { replaces, commands, lint }
+//     The package specs an entry names, as written: the keys of `replaces` and
+//     of `commands`, and for each lint row its eslint and its plugin. They are
+//     what a probe installs, so the catalog holds one version of each package.
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,6 +35,15 @@ export function parseSpec(spec) {
 }
 
 export const memberOf = (key) => key.split(': ')[0];
+
+export const pinnedSpecs = (entry) => ({
+  replaces: Object.keys(entry.replaces ?? {}),
+  commands: Object.keys(entry.commands ?? {}),
+  lint: Object.values(entry.lint ?? {}).flatMap((row) => [
+    `eslint@${row.eslint}`,
+    row.plugin,
+  ]),
+});
 
 /**
  * @param {string} directory

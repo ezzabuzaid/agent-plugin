@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { TemporaryFiles } from '@zukhruf/fs';
+
+const script = fileURLToPath(new URL('../check-catalog.mjs', import.meta.url));
+
+// Runs the check on a catalog of the given entries: the source of each entry's
+// groups, by id. Every entry names an API the surface has and a review of it.
+async function check(signal, dir, entries) {
+  const catalog = join(dir, 'catalog');
+  await mkdir(join(catalog, 'support'), { recursive: true });
+  await writeFile(
+    join(catalog, 'support', 'lint-configs.mjs'),
+    'export default {};\n',
+  );
+  for (const [id, groups] of Object.entries(entries))
+    await writeFile(
+      join(catalog, `${id}.mjs`),
+      `export default { apis: ['cli:--permission'], reviewedAt: 'v26.15.1', ${groups} };\n`,
+    );
+  const surface = join(dir, 'surface.json');
+  await writeFile(
+    surface,
+    JSON.stringify({
+      node: 'v26.15.1',
+      apis: {
+        'cli:--permission': { stability: 2 },
+        'cli:NODE_COMPILE_CACHE': { stability: 2 },
+      },
+    }),
+  );
+  const child = spawn(
+    process.execPath,
+    [script, '--catalog', catalog, '--surface', surface],
+    { stdio: ['ignore', 'ignore', 'pipe'], signal, killSignal: 'SIGKILL' },
+  );
+  const [stderr, [status]] = await Promise.all([
+    text(child.stderr),
+    once(child, 'close'),
+  ]);
+  return { status, stderr };
+}
+
+// What the check prints: each failed check, with its problems indented under it.
+const report = (title, ...problems) => `${[title, ...problems].join('\n  ')}\n`;
+
+const SIDES =
+  'every replaced member, idiom, command and spelling carries both sides of its probe, every gap says what is missing, every improvement what Node does better, and no row is both';
+const FEATURE =
+  'every feature carries on() and off(), says its effect, and is neither a gap nor an improvement';
+const native = 'native: () => 1';
+
+test('an entry whose only row is in commands, spellings or features passes', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+
+  const result = await check(t.signal, dir.path, {
+    command: `commands: { 'waver@1.0.0': { 'wave: twice': { gap: 'no wave', ${native}, package: () => 2 } } }`,
+    spelling: `spellings: { '--removed-from-node': { improves: 'refused', ${native}, old: () => 2 } }`,
+    flag: `features: { '--permission: reads': { effect: 'refuses reads', on: () => 1, off: () => 2 } }`,
+    variable: `features: { NODE_COMPILE_CACHE: { effect: 'keeps compiled code', on: () => 1, off: () => 2 } }`,
+  });
+
+  assert.deepEqual(result, { status: 0, stderr: '' });
+});
+
+test('an entry whose groups hold no row is refused, a package key with no program too', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+
+  const result = await check(t.signal, dir.path, {
+    empty: `commands: { 'waver@1.0.0': {} }, spellings: {}, features: {}`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'every entry claims at least one replacement a probe can check',
+      'empty',
+    ),
+  });
+});
+
+test('a commands key with no version, a version range or a subpath is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = `{ wave: { ${native}, package: () => 1 } }`;
+
+  const result = await check(t.signal, dir.path, {
+    start: `commands: { waver: ${row}, 'ranged@^1.0.0': ${row}, 'deep@1.0.0/cli.js': ${row}, '@tools/fine@1.0.0': ${row} }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'every commands key is <package>@<version>',
+      'start commands waver',
+      'start commands ranged@^1.0.0',
+      'start commands deep@1.0.0/cli.js',
+    ),
+  });
+});
+
+test('a commands or spellings row without both functions, with both claims or with a claim that says nothing is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+
+  const result = await check(t.signal, dir.path, {
+    start: `commands: { 'waver@1.0.0': {
+        wave: {},
+        'wave: both': { gap: 'a', improves: 'b', ${native}, package: () => 2 },
+      } },
+      spellings: {
+        '--old': {},
+        '--old: both': { gap: 'a', improves: 'b', ${native}, old: () => 2 },
+        '--old: silent': { improves: ' ', ${native}, old: () => 2 },
+      }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      SIDES,
+      'start commands waver@1.0.0 wave: no native()',
+      'start commands waver@1.0.0 wave: no package()',
+      'start commands waver@1.0.0 wave: both: is a gap and an improvement; it is one or the other',
+      'start spellings --old: no native()',
+      'start spellings --old: no old()',
+      'start spellings --old: both: is a gap and an improvement; it is one or the other',
+      'start spellings --old: silent: improves does not say what Node does better',
+    ),
+  });
+});
+
+test('a features row without both functions, without an effect in words, or with a gap or an improvement is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const sides = 'on: () => 1, off: () => 2';
+
+  const result = await check(t.signal, dir.path, {
+    guard: `features: {
+      '--permission: no sides': { effect: 'a' },
+      '--permission: no effect': { ${sides} },
+      '--permission: blank effect': { effect: ' ', ${sides} },
+      '--permission: gap': { effect: 'a', gap: 'b', ${sides} },
+      '--permission: improves': { effect: 'a', improves: 'b', ${sides} },
+    }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      FEATURE,
+      'guard features --permission: no sides: no on()',
+      'guard features --permission: no sides: no off()',
+      'guard features --permission: no effect: effect does not say what the feature changes',
+      'guard features --permission: blank effect: effect does not say what the feature changes',
+      'guard features --permission: gap: a feature has no gap',
+      'guard features --permission: improves: a feature has no improves',
+    ),
+  });
+});
+
+test('a features key whose flag or variable the surface does not have is refused', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = `{ effect: 'a', on: () => 1, off: () => 2 }`;
+
+  const result = await check(t.signal, dir.path, {
+    guard: `features: { '--permision: reads': ${row}, NODE_CACHE: ${row}, '--permission': ${row} }`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'every feature is a flag or variable the surface has',
+      'guard features --permision: reads: cli:--permision is not in surface.json',
+      'guard features NODE_CACHE: cli:NODE_CACHE is not in surface.json',
+    ),
+  });
+});
+
+test('two versions of one package are refused across replaces, commands and lint rows, and one version in several places is not', async (t) => {
+  await using dir = await new TemporaryFiles().directory('check-catalog-');
+  const row = (side) => `{ x: { ${native}, ${side}: () => 1 } }`;
+  const lint = (eslint, plugin) =>
+    `lint: { x: { eslint: '${eslint}', plugin: '${plugin}', rule: 'p/r', code: 'c', off: 'noise', dependency: 'waver' } }`;
+
+  const result = await check(t.signal, dir.path, {
+    a: `replaces: { 'waver@1.0.0': ${row('package')}, 'waver@1.0.0/sub': ${row('package')}, 'same@1.0.0': ${row('package')} }, ${lint('9.0.0', 'plugged@1.0.0/x')}`,
+    b: `replaces: { 'waver@1.0.0/other': ${row('package')} }, commands: { 'waver@2.0.0': ${row('package')}, 'plugged@2.0.0': ${row('package')}, 'same@1.0.0': ${row('package')} }, ${lint('10.0.0', 'same@1.0.0')}`,
+  });
+
+  assert.deepEqual(result, {
+    status: 1,
+    stderr: report(
+      'the catalog names one version of each package',
+      'waver: 1.0.0 in a, 1.0.0 in b, 2.0.0 in b',
+      'eslint: 9.0.0 in a, 10.0.0 in b',
+      'plugged: 1.0.0 in a, 2.0.0 in b',
+    ),
+  });
+});

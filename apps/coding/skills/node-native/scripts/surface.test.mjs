@@ -17,7 +17,10 @@ async function surface(
   signal,
   dir,
   args = [],
-  { docs = join(dir, 'all.json') } = {},
+  {
+    docs = join(dir, 'all.json'),
+    configSchema = join(dir, 'schema.json'),
+  } = {},
 ) {
   const child = spawn(
     process.execPath,
@@ -27,6 +30,8 @@ async function surface(
       join(dir, 'index.json'),
       '--docs',
       docs,
+      '--config-schema',
+      configSchema,
       '--surface',
       join(dir, 'surface.json'),
       '--catalog',
@@ -70,6 +75,42 @@ const utilDocs = (...methods) => ({
   ],
 });
 
+// The shape of https://nodejs.org/docs/v26.15.1/node-config-schema.json, with
+// one flag for each way `node --help` shows a value.
+const nodeConfigSchema = (nodeOptions) => ({
+  $defs: {
+    config: {
+      type: 'object',
+      properties: {
+        $schema: { type: 'string' },
+        nodeOptions: { type: 'object', properties: nodeOptions },
+      },
+    },
+  },
+});
+const agreeingSchema = nodeConfigSchema({
+  addons: { type: 'boolean' },
+  inspect: { type: 'boolean' },
+  require: {
+    oneOf: [
+      { type: 'string' },
+      { type: 'array', minItems: 1, items: { type: 'string' } },
+    ],
+  },
+  watch: { type: 'boolean' },
+});
+
+const cliDocs = (...headings) => ({
+  miscs: [
+    {
+      textRaw: 'Command-line API',
+      type: 'misc',
+      source: 'doc/api/cli.md',
+      modules: headings.map((textRaw) => ({ textRaw, type: 'module' })),
+    },
+  ],
+});
+
 // Captured from https://nodejs.org/docs/v26.13.0/api/all.json, without `desc`,
 // `signatures` and `pr-url`, which the surface does not read.
 const styleText = {
@@ -101,6 +142,7 @@ test('a build on a Node that is not the LTS runs again on the LTS, with its argu
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
   await surface(t.signal, dir.path, ['--write']);
   const before = await readFile(join(dir.path, 'surface.json'), 'utf8');
@@ -122,6 +164,8 @@ test('a build on a Node that is not the LTS runs again on the LTS, with its argu
     join(dir.path, 'index.json'),
     '--docs',
     join(dir.path, 'all.json'),
+    '--config-schema',
+    join(dir.path, 'schema.json'),
     '--surface',
     join(dir.path, 'surface.json'),
     '--catalog',
@@ -138,6 +182,7 @@ test('docs that answer an HTTP error exit 2 naming the URL and write no snapshot
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   const server = createServer((_request, response) =>
     response.writeHead(404).end(),
   );
@@ -165,6 +210,7 @@ test('a catalog api the surface does not have is reported as dangling and counts
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
   await surface(t.signal, dir.path, ['--write']);
   await writeEntry(dir.path, 'style-text', {
@@ -187,6 +233,7 @@ test('only doc changes that reached the LTS line after the entry was reviewed ar
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(
     join(dir.path, 'all.json'),
     utilDocs({
@@ -245,6 +292,7 @@ test('docs that add one API over the snapshot report exactly that API as new', a
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
   await surface(t.signal, dir.path, ['--write']);
   await writeJson(
@@ -268,6 +316,7 @@ test('docs that drop an API the snapshot has report exactly that API as removed'
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(
     join(dir.path, 'all.json'),
     utilDocs(styleText, {
@@ -291,6 +340,7 @@ test('a build that matches the snapshot and the catalog exits 0 with nothing to 
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
   await writeEntry(dir.path, 'style-text', {
     apis: ['util:util.styleText'],
@@ -316,6 +366,7 @@ test('--check compares only the LTS with the snapshot and never reads the docs',
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
   await surface(t.signal, dir.path, ['--write']);
   const missingDocs = join(dir.path, 'missing-all.json');
@@ -345,6 +396,7 @@ test('--write records every documented kind and the running Node, one api per li
   await writeJson(join(dir.path, 'index.json'), [
     { version: process.version, lts: 'Fixture' },
   ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
   const bufferWarning =
     'Calling this constructor emits a deprecation warning when run from code outside the `node_modules` directory.';
   await writeJson(join(dir.path, 'all.json'), {
@@ -595,11 +647,14 @@ test('--write records every documented kind and the running Node, one api per li
         d: 'The `--env-file` flag is no longer experimental.',
       },
     ],
+    value: true,
   });
   assert.deepEqual(snapshot.apis['cli:--require'], {
     kind: 'flag',
     since: 'v1.6.0',
     stability: 2,
+    value: true,
+    aliases: ['-r'],
   });
   assert.deepEqual(snapshot.apis['cli:NODE_USE_ENV_PROXY'], {
     kind: 'env',
@@ -654,4 +709,110 @@ test('--write records every documented kind and the running Node, one api per li
   );
   assert.deepEqual(lineIds, Object.keys(snapshot.apis));
   assert.deepEqual(lineIds, lineIds.toSorted());
+});
+
+test('each flag records whether it takes a value and its other spellings, so a value is never read as the entry file', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
+  await writeJson(join(dir.path, 'schema.json'), agreeingSchema);
+  await writeJson(
+    join(dir.path, 'all.json'),
+    cliDocs(
+      '`-r`, `--require module`',
+      '`--watch`',
+      '`--inspect[=[host:]port]`',
+      '`-p`, `--print "script"`',
+      '`--max-old-space-size=SIZE` (in MiB)',
+    ),
+  );
+
+  const { status, stderr } = await surface(t.signal, dir.path, ['--write']);
+
+  assert.equal(status, 1, stderr);
+  const { apis } = JSON.parse(
+    await readFile(join(dir.path, 'surface.json'), 'utf8'),
+  );
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.entries(apis).filter(([id]) => id.startsWith('cli:')),
+    ),
+    {
+      'cli:--inspect': { kind: 'flag', value: 'optional' },
+      'cli:--max-old-space-size': { kind: 'flag', value: 'unknown' },
+      'cli:--print': { kind: 'flag', value: true, aliases: ['-p'] },
+      'cli:--require': { kind: 'flag', value: true, aliases: ['-r'] },
+      'cli:--watch': { kind: 'flag' },
+    },
+  );
+});
+
+test('a config schema that reads flags differently from node --help exits 2 naming each of them, and writes no snapshot', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
+  await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
+  await writeJson(
+    join(dir.path, 'schema.json'),
+    nodeConfigSchema({
+      addons: { type: 'string' },
+      inspect: { type: 'boolean' },
+      require: { type: 'boolean' },
+      watch: { type: 'string' },
+    }),
+  );
+
+  const { status, stderr } = await surface(t.signal, dir.path, ['--write']);
+
+  assert.equal(status, 2);
+  assert.deepEqual(stderr.trimEnd().split('\n').slice(1), [
+    '--no-addons: value none in --help, not boolean in the schema',
+    '--require: value required in --help, boolean in the schema',
+    '--watch: value none in --help, not boolean in the schema',
+  ]);
+  await assert.rejects(readFile(join(dir.path, 'surface.json')), {
+    code: 'ENOENT',
+  });
+});
+
+test('a config schema with no flag of node --help exits 2, so a changed schema format never passes as agreement', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
+  await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
+  await writeJson(join(dir.path, 'schema.json'), nodeConfigSchema({}));
+
+  const { status, stderr } = await surface(t.signal, dir.path);
+
+  assert.equal(status, 2);
+  assert.match(stderr, /schema\.json has no flag that node --help lists/);
+});
+
+test('a config schema that cannot be fetched exits 2 naming the URL and writes no snapshot', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
+  await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
+  const server = createServer((request) => request.socket.destroy());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const configSchema = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/node-config-schema.json`;
+
+    const { status, stderr } = await surface(t.signal, dir.path, ['--write'], {
+      configSchema,
+    });
+
+    assert.equal(status, 2);
+    assert.ok(stderr.includes(`${configSchema} could not be fetched`), stderr);
+    await assert.rejects(readFile(join(dir.path, 'surface.json')), {
+      code: 'ENOENT',
+    });
+  } finally {
+    server.close();
+  }
 });

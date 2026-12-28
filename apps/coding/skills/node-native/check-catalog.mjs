@@ -12,7 +12,12 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { memberOf, parseSpec, readCatalog } from './scripts/src/catalog.mjs';
+import {
+  memberOf,
+  parseSpec,
+  pinnedSpecs,
+  readCatalog,
+} from './scripts/src/catalog.mjs';
 
 const skill = import.meta.dirname;
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -34,6 +39,35 @@ const lintRows = (entries) =>
       entry,
       row,
       where: `${id} lint ${name}`,
+    })),
+  );
+
+// The `<package>@<version>` pins of an entry, as the probe installs them.
+const pinsOf = (entry) =>
+  Object.values(pinnedSpecs(entry))
+    .flat()
+    .flatMap((spec) => {
+      const parsed = parseSpec(spec ?? '');
+      return parsed?.version
+        ? [{ name: parsed.name, version: parsed.version }]
+        : [];
+    });
+
+const rowsOf = (entry) =>
+  [
+    ...Object.values(entry.replaces ?? {}),
+    ...Object.values(entry.commands ?? {}),
+    entry.idioms ?? {},
+    entry.spellings ?? {},
+    entry.features ?? {},
+  ].flatMap((rows) => Object.keys(rows));
+
+const featureRows = (entries) =>
+  entries.flatMap(({ id, entry }) =>
+    Object.entries(entry.features ?? {}).map(([key, row]) => ({
+      api: `cli:${memberOf(key)}`,
+      row,
+      where: `${id} features ${key}`,
     })),
   );
 
@@ -76,15 +110,54 @@ const checks = {
     entries,
   }) =>
     entries
-      .filter(
-        ({ entry }) =>
-          Object.keys(entry.replaces ?? {}).length +
-            Object.keys(entry.idioms ?? {}).length ===
-          0,
-      )
+      .filter(({ entry }) => rowsOf(entry).length === 0)
       .map(({ id }) => id),
 
-  'every replaced member and idiom carries both sides of its probe, every gap says what is missing, every improvement what Node does better, and no row is both':
+  'every commands key is <package>@<version>': ({ entries }) =>
+    entries.flatMap(({ id, entry }) =>
+      Object.keys(entry.commands ?? {})
+        .filter((spec) => !versioned(spec) || parseSpec(spec)?.subpath)
+        .map((spec) => `${id} commands ${spec}`),
+    ),
+
+  'the catalog names one version of each package': ({ entries }) =>
+    [
+      ...Map.groupBy(
+        entries.flatMap(({ id, entry }) =>
+          pinsOf(entry).map((pin) => ({ id, ...pin })),
+        ),
+        ({ name }) => name,
+      ),
+    ]
+      .filter(([, pins]) => new Set(pins.map((pin) => pin.version)).size > 1)
+      .map(([name, pins]) => {
+        const uses = new Set(pins.map((pin) => `${pin.version} in ${pin.id}`));
+        return `${name}: ${[...uses].join(', ')}`;
+      }),
+
+  'every feature carries on() and off(), says its effect, and is neither a gap nor an improvement':
+    ({ entries }) =>
+      featureRows(entries).flatMap(({ where, row }) => [
+        ...['on', 'off']
+          .filter((side) => typeof row[side] !== 'function')
+          .map((side) => `${where}: no ${side}()`),
+        ...(typeof row.effect === 'string' && row.effect.trim()
+          ? []
+          : [`${where}: effect does not say what the feature changes`]),
+        ...['gap', 'improves']
+          .filter((claim) => claim in row)
+          .map((claim) => `${where}: a feature has no ${claim}`),
+      ]),
+
+  'every feature is a flag or variable the surface has': ({
+    entries,
+    surface,
+  }) =>
+    featureRows(entries)
+      .filter(({ api }) => !(api in surface.apis))
+      .map(({ api, where }) => `${where}: ${api} is not in surface.json`),
+
+  'every replaced member, idiom, command and spelling carries both sides of its probe, every gap says what is missing, every improvement what Node does better, and no row is both':
     ({ entries }) =>
       entries
         .flatMap(({ id, entry }) => [
@@ -110,6 +183,18 @@ const checks = {
             where: `${id} idioms ${name}`,
             row,
             side: 'idiom',
+          })),
+          ...Object.entries(entry.commands ?? {}).flatMap(([spec, members]) =>
+            Object.entries(members).map(([key, row]) => ({
+              where: `${id} commands ${spec} ${key}`,
+              row,
+              side: 'package',
+            })),
+          ),
+          ...Object.entries(entry.spellings ?? {}).map(([key, row]) => ({
+            where: `${id} spellings ${key}`,
+            row,
+            side: 'old',
           })),
         ])
         .flatMap((item) => {

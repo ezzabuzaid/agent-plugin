@@ -86,9 +86,30 @@ export default {
       idiom: () => JSON.parse(JSON.stringify({ at: new Date(0) })),
     },
   },
+  commands: {                                 // a program a start command runs, from a package's bin
+    'cross-env@10.1.0': {                     // <package>@<version>, no subpath
+      'cross-env': {                          // the program as typed, or '<program>: <case>'
+        native: () => output(['-p', 'process.env.A'], { env: { A: '1' } }),
+        package: ({ bin }) => output([bin(), 'A=1', process.execPath, '-p', 'process.env.A']),
+      },
+    },
+  },
+  spellings: {                                // an older way to write a Node start
+    '--experimental-strip-types': {           // the flag or variable as typed, or '<spelling>: <case>'
+      native: () => output(['app.ts']),
+      old: () => output(['--experimental-strip-types', 'app.ts']),
+    },
+  },
+  features: {                                 // an opt-in start feature nothing in userland does
+    '--permission': {                         // the flag or variable, or '<name>: <case>'
+      effect: 'a read of a path that no flag allows is refused',
+      on: async () => (await run(['--permission', '-p', "fs.readdirSync('/')"])).error,
+      off: async () => (await run(['-p', "fs.readdirSync('/')"])).error,
+    },
+  },
   lint: {                                     // an existing rule that catches the pattern
     preferStructuredClone: {
-      eslint: '10.12.0',
+      eslint: '10.16.0',
       plugin: 'eslint-plugin-unicorn@62.0.0',
       rule: 'unicorn/prefer-structured-clone',
       idiom: 'jsonClone',                     // what `code` is: idiom | dependency | api
@@ -152,6 +173,18 @@ Rules:
   marks deprecated or legacy (stability 0 or 3): cite what Node recommends
   instead (util.inherits → `js:syntax:class-extends`). `catalog:check` refuses
   it.
+- **A `commands` row is about a program, not a module.** It makes the claims of a
+  `replaces` row, but probe.mjs never imports the package (dotenv-cli has a bin
+  and no main): `package({ bin })` starts the file itself, with `run` or `output`
+  from `catalog/support/child.mjs`. `bin()` is the path of the row's own program,
+  `bin('<program>')` of another one in the package's `bin`.
+- **A `spellings` row compares `native()` with `old()`.** Equal says the old
+  spelling is noise; `improves` says Node refuses or deprecates it. The key need
+  not be in the surface: Node removed some of them.
+- **A `features` row claims that `on()` and `off()` differ,** and its `effect`
+  says what the feature changes. It has no `gap` and no `improves`: nothing in
+  userland does what it does. The key names a `cli:` id of the surface
+  (`--permission` for `cli:--permission`); `catalog:check` refuses any other.
 - **`flags` and `env`** are what the native side needs to run (a CLI flag, or an
   environment variable such as `NODE_DEBUG`). Add them only when a probe fails
   without them.
@@ -173,8 +206,8 @@ Rules:
   shape; before committing, run inventory.mjs on two or three real repos and
   open a few hits. Hundreds of hits, or hits that are not the idiom, mean the
   seed is too broad.
-- **Lint rows** pin the ESLint version `@zukhruf/eslint` resolves (10.12.0 on
-  2026-11-06; read it from `~/Desktop/experiments/zukhruf`) and a plugin version
+- **Lint rows** pin the ESLint version `@zukhruf/eslint` resolves (10.16.0 on
+  2026-12-28; read it from `~/Desktop/experiments/zukhruf`) and a plugin version
   that runs on it. The probe proves the pair works.
 - **A lint row says one thing about its rule:** `on` (the config that turns the
   rule on), `failed` (why the rule failed on real code), `off` (why the rule is
@@ -192,7 +225,8 @@ Rules:
   one idiom are two rows. rules.mjs reads this to say which findings of a run
   have a rule. `catalog:check` refuses a row with none, a row with two, and a
   name that the entry or the surface does not have.
-- An entry claims at least one `replaces` or `idioms` row.
+- An entry claims at least one row in `replaces`, `idioms`, `commands`,
+  `spellings` or `features`.
 
 ### 4. Prove
 
@@ -207,6 +241,8 @@ Every probe row must report `holds`:
 - `improvement-lost`: Node no longer does better, or the package caught up;
   read both sides again, then make the row a mapping or a gap.
 - `broken`: fix the mapping, or make it a gap whose probe shows the difference.
+- `no-effect`: the feature no longer changes anything; read it again, then delete
+  the row or correct its probe.
 - `probe-error`: the probe itself is wrong; fix it.
 
 `npx nx run node-native-skill:catalog:check` checks every entry against the snapshot.
