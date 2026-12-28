@@ -14,6 +14,7 @@ import {
   type Task,
   TaskSearch,
   TasksDatabase,
+  type WhileBusy,
   openRouterApiKey,
   openRouterEmbeddingModel,
 } from '@agent-plugin/google-tasks-cache';
@@ -33,8 +34,10 @@ Usage:
   google-tasks serve                  Start the web explorer with ADC and print its URL
 
 Storage:
-  The tasks at ~/.google-tasks/tasks.db, the search index at
-  ~/.google-tasks/search.sqlite, the OAuth client at ~/.google-tasks/credentials.json
+  In ~/.google-tasks: the tasks in tasks.db, the search indexes in search-*.sqlite
+  (made again when deleted), the vectors that the model gave in vectors.sqlite (paid
+  for: delete it only when an error says that it is damaged), the OAuth client in
+  credentials.json
 
 Search by meaning (similar):
   An OpenRouter API key in OPENROUTER_API_KEY, or in the OS keyring:
@@ -73,11 +76,21 @@ type Context = {
   readonly tasks: TasksDatabase;
 };
 
-async function taskSearch(context: Context): Promise<TaskSearch> {
+const whileBusy: Record<WhileBusy, string> = {
+  waits:
+    'Another google-tasks process works on the search index. Waiting for it.',
+  'reads the index as it is':
+    'Another google-tasks process, such as a sync, works on the search index. The newest tasks can be missing.',
+};
+
+function taskSearch(context: Context, apiKey: string | undefined): TaskSearch {
   return new TaskSearch({
     directory: context.directory,
     tasks: context.tasks,
-    model: openRouterEmbeddingModel(await openRouterApiKey(process.env)),
+    model: openRouterEmbeddingModel(apiKey),
+    onBusy: (does) => {
+      console.error(whileBusy[does]);
+    },
   });
 }
 
@@ -127,7 +140,8 @@ async function sync(context: Context, listNames: string[]): Promise<void> {
   }
 
   console.log(`\nSync complete: ${lists.length} lists, ${totalTasks} tasks`);
-  const { withoutVectors } = await (await taskSearch(context)).refresh();
+  const apiKey = await openRouterApiKey(process.env);
+  const { withoutVectors } = await taskSearch(context, apiKey).refresh();
   console.log(
     withoutVectors === 0
       ? 'Search index current'
@@ -137,7 +151,7 @@ async function sync(context: Context, listNames: string[]): Promise<void> {
 
 async function search(context: Context, query: string): Promise<void> {
   const results = context.tasks.found(
-    await (await taskSearch(context)).keywords(query),
+    await taskSearch(context, undefined).keywords(query),
   );
 
   if (results.length === 0) {
@@ -150,7 +164,8 @@ async function search(context: Context, query: string): Promise<void> {
 }
 
 async function similar(context: Context, text: string): Promise<void> {
-  const found = await (await taskSearch(context)).similar(text, 10);
+  const apiKey = await openRouterApiKey(process.env);
+  const found = await taskSearch(context, apiKey).similar(text, 10);
   if (found.found === 'by words') {
     console.error(`warning ${found.warning.code}: ${found.warning.message}`);
   }

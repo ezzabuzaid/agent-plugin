@@ -1123,16 +1123,16 @@ var require_stringifyString = __commonJS({
     function lineLengthOverLimit(str, lineWidth, indentLength) {
       if (!lineWidth || lineWidth < 0)
         return false;
-      const limit = lineWidth - indentLength;
+      const limit2 = lineWidth - indentLength;
       const strLen = str.length;
-      if (strLen <= limit)
+      if (strLen <= limit2)
         return false;
       for (let i = 0, start = 0; i < strLen; ++i) {
         if (str[i] === "\n") {
-          if (i - start > limit)
+          if (i - start > limit2)
             return true;
           start = i + 1;
-          if (strLen - start <= limit)
+          if (strLen - start <= limit2)
             return false;
         }
       }
@@ -7483,6 +7483,249 @@ var require_dist2 = __commonJS({
     var import_get_context = require_get_context();
     var import_auth_errors = require_auth_errors();
     var import_token_util = require_token_util();
+  }
+});
+
+// ../../../../node_modules/dataloader/index.js
+var require_dataloader = __commonJS({
+  "../../../../node_modules/dataloader/index.js"(exports, module) {
+    "use strict";
+    var DataLoader2 = /* @__PURE__ */ (function() {
+      function DataLoader3(batchLoadFn, options2) {
+        if (typeof batchLoadFn !== "function") {
+          throw new TypeError("DataLoader must be constructed with a function which accepts " + ("Array<key> and returns Promise<Array<value>>, but got: " + batchLoadFn + "."));
+        }
+        this._batchLoadFn = batchLoadFn;
+        this._maxBatchSize = getValidMaxBatchSize(options2);
+        this._batchScheduleFn = getValidBatchScheduleFn(options2);
+        this._cacheKeyFn = getValidCacheKeyFn(options2);
+        this._cacheMap = getValidCacheMap(options2);
+        this._batch = null;
+        this.name = getValidName(options2);
+      }
+      var _proto = DataLoader3.prototype;
+      _proto.load = function load(key) {
+        if (key === null || key === void 0) {
+          throw new TypeError("The loader.load() function must be called with a value, " + ("but got: " + String(key) + "."));
+        }
+        var batch = getCurrentBatch(this);
+        var cacheMap = this._cacheMap;
+        var cacheKey2;
+        if (cacheMap) {
+          cacheKey2 = this._cacheKeyFn(key);
+          var cachedPromise = cacheMap.get(cacheKey2);
+          if (cachedPromise) {
+            var cacheHits = batch.cacheHits || (batch.cacheHits = []);
+            return new Promise(function(resolve7) {
+              cacheHits.push(function() {
+                resolve7(cachedPromise);
+              });
+            });
+          }
+        }
+        batch.keys.push(key);
+        var promise2 = new Promise(function(resolve7, reject) {
+          batch.callbacks.push({
+            resolve: resolve7,
+            reject
+          });
+        });
+        if (cacheMap) {
+          cacheMap.set(cacheKey2, promise2);
+        }
+        return promise2;
+      };
+      _proto.loadMany = function loadMany(keys) {
+        if (!isArrayLike(keys)) {
+          throw new TypeError("The loader.loadMany() function must be called with Array<key> " + ("but got: " + keys + "."));
+        }
+        var loadPromises = [];
+        for (var i = 0; i < keys.length; i++) {
+          loadPromises.push(this.load(keys[i])["catch"](function(error62) {
+            return error62;
+          }));
+        }
+        return Promise.all(loadPromises);
+      };
+      _proto.clear = function clear(key) {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          var cacheKey2 = this._cacheKeyFn(key);
+          cacheMap["delete"](cacheKey2);
+        }
+        return this;
+      };
+      _proto.clearAll = function clearAll() {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          cacheMap.clear();
+        }
+        return this;
+      };
+      _proto.prime = function prime(key, value3) {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          var cacheKey2 = this._cacheKeyFn(key);
+          if (cacheMap.get(cacheKey2) === void 0) {
+            var promise2;
+            if (value3 instanceof Error) {
+              promise2 = Promise.reject(value3);
+              promise2["catch"](function() {
+              });
+            } else {
+              promise2 = Promise.resolve(value3);
+            }
+            cacheMap.set(cacheKey2, promise2);
+          }
+        }
+        return this;
+      };
+      return DataLoader3;
+    })();
+    var enqueuePostPromiseJob = typeof process === "object" && typeof process.nextTick === "function" ? function(fn) {
+      if (!resolvedPromise) {
+        resolvedPromise = Promise.resolve();
+      }
+      resolvedPromise.then(function() {
+        process.nextTick(fn);
+      });
+    } : typeof setImmediate === "function" ? function(fn) {
+      setImmediate(fn);
+    } : function(fn) {
+      setTimeout(fn);
+    };
+    var resolvedPromise;
+    function getCurrentBatch(loader) {
+      var existingBatch = loader._batch;
+      if (existingBatch !== null && !existingBatch.hasDispatched && existingBatch.keys.length < loader._maxBatchSize) {
+        return existingBatch;
+      }
+      var newBatch = {
+        hasDispatched: false,
+        keys: [],
+        callbacks: []
+      };
+      loader._batch = newBatch;
+      loader._batchScheduleFn(function() {
+        dispatchBatch(loader, newBatch);
+      });
+      return newBatch;
+    }
+    function dispatchBatch(loader, batch) {
+      batch.hasDispatched = true;
+      if (batch.keys.length === 0) {
+        resolveCacheHits(batch);
+        return;
+      }
+      var batchPromise;
+      try {
+        batchPromise = loader._batchLoadFn(batch.keys);
+      } catch (e) {
+        return failedDispatch(loader, batch, new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function " + ("errored synchronously: " + String(e) + ".")));
+      }
+      if (!batchPromise || typeof batchPromise.then !== "function") {
+        return failedDispatch(loader, batch, new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did " + ("not return a Promise: " + String(batchPromise) + ".")));
+      }
+      batchPromise.then(function(values) {
+        if (!isArrayLike(values)) {
+          throw new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did " + ("not return a Promise of an Array: " + String(values) + "."));
+        }
+        if (values.length !== batch.keys.length) {
+          throw new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did not return a Promise of an Array of the same length as the Array of keys." + ("\n\nKeys:\n" + String(batch.keys)) + ("\n\nValues:\n" + String(values)));
+        }
+        resolveCacheHits(batch);
+        for (var i = 0; i < batch.callbacks.length; i++) {
+          var _value = values[i];
+          if (_value instanceof Error) {
+            batch.callbacks[i].reject(_value);
+          } else {
+            batch.callbacks[i].resolve(_value);
+          }
+        }
+      })["catch"](function(error62) {
+        failedDispatch(loader, batch, error62);
+      });
+    }
+    function failedDispatch(loader, batch, error62) {
+      resolveCacheHits(batch);
+      for (var i = 0; i < batch.keys.length; i++) {
+        loader.clear(batch.keys[i]);
+        batch.callbacks[i].reject(error62);
+      }
+    }
+    function resolveCacheHits(batch) {
+      if (batch.cacheHits) {
+        for (var i = 0; i < batch.cacheHits.length; i++) {
+          batch.cacheHits[i]();
+        }
+      }
+    }
+    function getValidMaxBatchSize(options2) {
+      var shouldBatch = !options2 || options2.batch !== false;
+      if (!shouldBatch) {
+        return 1;
+      }
+      var maxBatchSize = options2 && options2.maxBatchSize;
+      if (maxBatchSize === void 0) {
+        return Infinity;
+      }
+      if (typeof maxBatchSize !== "number" || maxBatchSize < 1) {
+        throw new TypeError("maxBatchSize must be a positive number: " + maxBatchSize);
+      }
+      return maxBatchSize;
+    }
+    function getValidBatchScheduleFn(options2) {
+      var batchScheduleFn = options2 && options2.batchScheduleFn;
+      if (batchScheduleFn === void 0) {
+        return enqueuePostPromiseJob;
+      }
+      if (typeof batchScheduleFn !== "function") {
+        throw new TypeError("batchScheduleFn must be a function: " + batchScheduleFn);
+      }
+      return batchScheduleFn;
+    }
+    function getValidCacheKeyFn(options2) {
+      var cacheKeyFn = options2 && options2.cacheKeyFn;
+      if (cacheKeyFn === void 0) {
+        return function(key) {
+          return key;
+        };
+      }
+      if (typeof cacheKeyFn !== "function") {
+        throw new TypeError("cacheKeyFn must be a function: " + cacheKeyFn);
+      }
+      return cacheKeyFn;
+    }
+    function getValidCacheMap(options2) {
+      var shouldCache = !options2 || options2.cache !== false;
+      if (!shouldCache) {
+        return null;
+      }
+      var cacheMap = options2 && options2.cacheMap;
+      if (cacheMap === void 0) {
+        return /* @__PURE__ */ new Map();
+      }
+      if (cacheMap !== null) {
+        var cacheFunctions = ["get", "set", "delete", "clear"];
+        var missingFunctions = cacheFunctions.filter(function(fnName) {
+          return cacheMap && typeof cacheMap[fnName] !== "function";
+        });
+        if (missingFunctions.length !== 0) {
+          throw new TypeError("Custom cacheMap missing methods: " + missingFunctions.join(", "));
+        }
+      }
+      return cacheMap;
+    }
+    function getValidName(options2) {
+      if (options2 && options2.name) {
+        return options2.name;
+      }
+      return null;
+    }
+    function isArrayLike(x) {
+      return typeof x === "object" && x !== null && typeof x.length === "number" && (x.length === 0 || x.length > 0 && Object.prototype.hasOwnProperty.call(x, x.length - 1));
+    }
+    module.exports = DataLoader2;
   }
 });
 
@@ -23644,12 +23887,12 @@ var require_debug = __commonJS({
     exports.formatters = {};
     var prevTime;
     function selectColor(namespace) {
-      var hash15 = 0, i;
+      var hash17 = 0, i;
       for (i in namespace) {
-        hash15 = (hash15 << 5) - hash15 + namespace.charCodeAt(i);
-        hash15 |= 0;
+        hash17 = (hash17 << 5) - hash17 + namespace.charCodeAt(i);
+        hash17 |= 0;
       }
-      return exports.colors[Math.abs(hash15) % exports.colors.length];
+      return exports.colors[Math.abs(hash17) % exports.colors.length];
     }
     function createDebug(namespace) {
       function debug() {
@@ -28027,7 +28270,7 @@ var cac = (name14 = "") => new CAC(name14);
 
 // ../../../../node_modules/@agent-plugin/memory-recall/src/memory-index.ts
 import { mkdir as mkdir4 } from "node:fs/promises";
-import { dirname as dirname7, join as join11 } from "node:path";
+import { dirname as dirname7 } from "node:path";
 
 // ../../../../node_modules/@eltjs/elt/dist/core/formats/field-format.js
 var FieldFormat = class {
@@ -28163,8 +28406,8 @@ function declaredFormat(schema3) {
     return null;
   }
   const encoding = contentEncoding;
-  const types = typeof schema3.type === "string" ? [schema3.type] : schema3.type;
-  if (types.filter((type) => type !== "null").join() !== "string")
+  const types2 = typeof schema3.type === "string" ? [schema3.type] : schema3.type;
+  if (types2.filter((type) => type !== "null").join() !== "string")
     throw new TypeError(`${format === void 0 ? `contentEncoding ${String(encoding)}` : format} spells a string`);
   if (encoding !== void 0) {
     if (encoding !== "base64" || format !== void 0 || precision !== void 0 || scale !== void 0)
@@ -28792,9 +29035,9 @@ function declaredShape(schema3) {
   const declared = schema3;
   if (declared === null || typeof declared !== "object")
     throw new TypeError("a field schema is an object");
-  const types = declaredTypes(schema3);
-  const nullable3 = types.includes("null");
-  if (types.length !== (nullable3 ? 2 : 1))
+  const types2 = declaredTypes(schema3);
+  const nullable3 = types2.includes("null");
+  if (types2.length !== (nullable3 ? 2 : 1))
     throw new TypeError("a field has one type, and may be null beside it");
   if (isList(schema3))
     return { shape: listShape(schema3), nullable: nullable3 };
@@ -29128,10 +29371,10 @@ function passFailureType(outcomes) {
   const status2 = passStatus(outcomes);
   if (status2 === "succeeded" || status2 === "cancelled")
     return null;
-  const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
-  if (types.has("config"))
+  const types2 = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
+  if (types2.has("config"))
     return "config";
-  return types.has("system") ? "system" : "transient";
+  return types2.has("system") ? "system" : "transient";
 }
 function passError(outcomes) {
   return outcomes.some(({ failures }) => failures.length > 0) ? describeFailures(outcomes) : null;
@@ -29564,9 +29807,9 @@ var ErrGroup = class _ErrGroup {
   #allSettled = new Latch();
   /** Counts a new work in flight, until the run has settled. */
   #admission = this.#inFlight;
-  constructor({ limit, signal }) {
+  constructor({ limit: limit2, signal }) {
     this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
-    this.#places = limit === Infinity ? unlimited : new SemaphoreSlim(limit);
+    this.#places = limit2 === Infinity ? unlimited : new SemaphoreSlim(limit2);
   }
   /**
    * Runs `body(group)`, which starts works with `go`. Settles when the body
@@ -29575,9 +29818,9 @@ var ErrGroup = class _ErrGroup {
    * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
    */
   static async run(options2, body) {
-    const { limit, signal } = options2;
-    if (!(limit === Infinity || Number.isInteger(limit) && limit > 0))
-      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit}`);
+    const { limit: limit2, signal } = options2;
+    if (!(limit2 === Infinity || Number.isInteger(limit2) && limit2 > 0))
+      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit2}`);
     signal?.throwIfAborted();
     const group = new _ErrGroup(options2);
     group.#start(() => body(group), group.#admission.issue());
@@ -29849,8 +30092,8 @@ var ChangeWatcher = class {
   // The timer keeps the process alive, as the wait between checks does, so a
   // read that never answers fails at the timeout and the watch goes on.
   async #check(watchStarted, last, signal) {
-    using limit = timeout(this.#timeout, { clock: this.#clock, ref: true });
-    const check2 = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit.signal]));
+    using limit2 = timeout(this.#timeout, { clock: this.#clock, ref: true });
+    const check2 = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit2.signal]));
     const reads = await Promise.all(this.#gauges.map(async (gauge) => {
       try {
         const value3 = await untilRead(gauge.value(check2), check2.signal);
@@ -32845,7 +33088,7 @@ function selection(configuration) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-graph.js
-import { setImmediate } from "node:timers/promises";
+import { setImmediate as setImmediate2 } from "node:timers/promises";
 var DerivedGraph = class {
   // In declared order.
   datasets;
@@ -32951,7 +33194,7 @@ var DerivedGraph = class {
       if (!changed2)
         return given.reads;
     }
-    await setImmediate();
+    await setImmediate2();
     signal?.throwIfAborted();
     const reads = await dataset.reads({
       among: [...this.#nodes.keys()],
@@ -36763,16 +37006,16 @@ var Pipeline = class {
   // the source's failure type, as a RaisedFailure; a stop of signal rejects
   // with its reason.
   async #discover(source2, signal) {
-    const limit = new AbortController();
-    const timer = this.#clock.setTimeout(() => limit.abort(new DOMException(`Source ${source2.identity} did not describe its streams within ${discoveryLimitMs / 6e4} minutes`, "TimeoutError")), discoveryLimitMs);
+    const limit2 = new AbortController();
+    const timer = this.#clock.setTimeout(() => limit2.abort(new DOMException(`Source ${source2.identity} did not describe its streams within ${discoveryLimitMs / 6e4} minutes`, "TimeoutError")), discoveryLimitMs);
     try {
       return await source2.discover({
-        signal: signal === void 0 ? limit.signal : AbortSignal.any([signal, limit.signal])
+        signal: signal === void 0 ? limit2.signal : AbortSignal.any([signal, limit2.signal])
       });
     } catch (error62) {
       if (signal?.aborted === true && error62 === signal.reason)
         throw error62;
-      throw limit.signal.aborted && error62 === limit.signal.reason ? new RaisedFailure(error62, "transient") : raisedFrom(source2, error62);
+      throw limit2.signal.aborted && error62 === limit2.signal.reason ? new RaisedFailure(error62, "transient") : raisedFrom(source2, error62);
     } finally {
       this.#clock.clearTimeout(timer);
     }
@@ -37051,7 +37294,7 @@ var SomePartitions = class _SomePartitions {
 var wholeStream = new WholeStream();
 
 // ../../../../node_modules/@eltjs/elt/dist/core/snapshot.js
-import { setImmediate as setImmediate2 } from "node:timers/promises";
+import { setImmediate as setImmediate3 } from "node:timers/promises";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/deletion-policy.js
 var DeletionPolicy = class {
@@ -37384,7 +37627,7 @@ async function* untilStopped(items, signal) {
   let read2 = 0;
   for await (const item of items) {
     if (++read2 % turnItems === 0)
-      await setImmediate2();
+      await setImmediate3();
     signal?.throwIfAborted();
     yield item;
   }
@@ -39855,11 +40098,11 @@ var SQLiteWriter = class extends Writer {
       database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
     }
     database.exec(`CREATE TABLE ${this.table.definition(this.table.quotedRaw, stored2.filter(({ name: name14 }) => kept.includes(name14)))}`);
-    const copied2 = [
+    const copied3 = [
       rowid2,
       ...stored2.filter(({ name: name14 }) => !emptied.has(identifiers.key(name14))).map(({ name: name14 }) => quoteIdentifier3(name14))
     ].join(", ");
-    database.exec(`INSERT INTO ${this.table.quotedRaw} (${copied2}) SELECT ${copied2} FROM ${quoteIdentifier3(old)}`);
+    database.exec(`INSERT INTO ${this.table.quotedRaw} (${copied3}) SELECT ${copied3} FROM ${quoteIdentifier3(old)}`);
     database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
   // Changes the table with the reader view dropped, then installs the reader
@@ -39955,11 +40198,11 @@ var SQLiteWriter = class extends Writer {
     const stored2 = this.#shapes.stored(database, this.table.raw);
     const { kept, returning } = keptColumns(this.table.columns, stored2, this.#view.stored(database), identifiers);
     const reshaped = changedShapes(this.table.columns, stored2, identifiers);
-    const types = new Map(stored2.map(({ name: name14, type }) => [identifiers.key(name14), type]));
+    const types2 = new Map(stored2.map(({ name: name14, type }) => [identifiers.key(name14), type]));
     const recorded = describedTypes(database, this.table.raw);
     const retyped = ({ name: name14, storageType, dataType }) => {
       const key = identifiers.key(name14);
-      const type = types.get(key);
+      const type = types2.get(key);
       if (type === void 0)
         return false;
       return type !== storageType || returning.has(name14) && heldType(recorded.get(key) ?? type.toLowerCase()) !== heldType(dataType);
@@ -40073,9 +40316,9 @@ var SQLiteWriter = class extends Writer {
     const staging = (table) => `CREATE TEMP TABLE ${table} (${seq} INTEGER PRIMARY KEY, ${op} TEXT NOT NULL, ${this.table.columns.map((column2) => `${column2.quotedName} ${column2.storageType}`).join(", ")}, ${version} TEXT)`;
     let mode;
     let reloads = wholeStream;
-    const open31 = (at) => at === "reload" || at === "continue";
-    const into = () => open31(mode) ? hidden : this.table.quotedRaw;
-    const tables = () => [this.table.raw, ...open31(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
+    const open33 = (at) => at === "reload" || at === "continue";
+    const into = () => open33(mode) ? hidden : this.table.quotedRaw;
+    const tables = () => [this.table.raw, ...open33(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
       this.#view.refuse(database);
@@ -40114,7 +40357,7 @@ var SQLiteWriter = class extends Writer {
       resets = [];
     };
     const claimTarget = () => {
-      if (open31(mode)) {
+      if (open33(mode)) {
         this.own(database, writer);
         return false;
       }
@@ -40126,7 +40369,7 @@ var SQLiteWriter = class extends Writer {
     return {
       fresh,
       get reloading() {
-        return open31(mode);
+        return open33(mode);
       },
       values: this.values(database, tables),
       apply: async (operation) => {
@@ -40146,7 +40389,7 @@ var SQLiteWriter = class extends Writer {
           if (mode === "load") {
             mode = "reload";
             reloads = new SomePartitions([partition]);
-          } else if (open31(mode) && reloads instanceof SomePartitions)
+          } else if (open33(mode) && reloads instanceof SomePartitions)
             reloads = reloads.with(partition);
           return;
         }
@@ -40169,10 +40412,10 @@ var SQLiteWriter = class extends Writer {
             this.#shapes.record(database, this.#hiddenName);
             this.build(database, hidden);
           }
-          if (open31(mode))
+          if (open33(mode))
             this.#reload(database, reloads);
           const replacing = claim4();
-          const history = open31(mode) ? null : this.history;
+          const history = open33(mode) ? null : this.history;
           for (const partition of resets) {
             const [rows, values] = this.#scope(partition);
             history?.keep(database, committedIn, `FROM ${into()} AS "_elt_old"${rows}`, values);
@@ -40181,7 +40424,7 @@ var SQLiteWriter = class extends Writer {
           const stamp = { loadedAt, committedIn };
           if (replacing)
             this.#replace(database, stage, stamp);
-          else if (open31(mode) && reloads instanceof SomePartitions) {
+          else if (open33(mode) && reloads instanceof SomePartitions) {
             const [within, values] = this.#within(reloads.partitions);
             database.prepare(`INSERT INTO ${reloadStage} SELECT * FROM ${stage} WHERE (${within}) IS TRUE OR (${op} = 'D' AND (${within}) IS NULL)`).run(...values, ...values);
             database.prepare(`DELETE FROM ${stage} WHERE (${within}) IS TRUE`).run(...values);
@@ -40207,7 +40450,7 @@ var SQLiteWriter = class extends Writer {
       // The swap is one transaction, the checkpoint's when one commits with
       // it.
       complete: async (checkpoint) => {
-        if (!open31(mode))
+        if (!open33(mode))
           return;
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
@@ -41182,7 +41425,7 @@ var SQLitePartsTable = class {
   write(database, commit2, key, parts) {
     const table = quoteIdentifier3(this.name);
     const keyColumn = quoteIdentifier3(this.#key);
-    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash15 }) => [Number(seq2), String(hash15)]));
+    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash17 }) => [Number(seq2), String(hash17)]));
     const written = this.#written;
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
@@ -41193,14 +41436,14 @@ var SQLitePartsTable = class {
         seq2,
         ...ruleColumns.map((column2) => ruleValue(part[column2]))
       ];
-      const hash15 = rowHash(hashed2, row);
+      const hash17 = rowHash(hashed2, row);
       const before = stored2.get(seq2);
-      if (before === hash15)
+      if (before === hash17)
         continue;
       const number5 = commit2();
       if (before !== void 0)
         this.#history.keep(database, number5, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${keyColumn} = ? AND "_elt_old"."seq" = ?`, [key, seq2]);
-      upsert.run(...row, number5, hash15);
+      upsert.run(...row, number5, hash17);
     }
     if (!stored2.keys().some((seq2) => seq2 >= parts.length))
       return;
@@ -41760,13 +42003,13 @@ var ComputedDataset = class extends DerivedDataset {
         output2.error,
         ...Object.keys(this.#ruleColumns).map((column2) => ruleValue("values" in output2 ? output2.values[column2] : void 0))
       ];
-      const hash15 = rowHash(hashed2, row);
+      const hash17 = rowHash(hashed2, row);
       const before = version3.get(output2.key)?.hash;
-      if (before !== hash15) {
+      if (before !== hash17) {
         const number5 = commit2();
         if (before !== void 0)
           this.#history.keep(database, number5, byKey2, [output2.key]);
-        write3.run(...row, number5, hash15);
+        write3.run(...row, number5, hash17);
       }
       parts?.write(database, commit2, output2.key, "parts" in output2 ? output2.parts : []);
     };
@@ -57520,10 +57763,10 @@ function _properties(shape, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _mime(types, params) {
+function _mime(types2, params) {
   return new $ZodCheckMimeType({
     check: "mime_type",
-    mime: types,
+    mime: types2,
     ...normalizeParams(params)
   });
 }
@@ -58110,7 +58353,7 @@ function compactTypeUnion(schema3) {
   const options2 = schema3.anyOf;
   if (!Array.isArray(options2) || options2.length === 0 || schema3.type !== void 0)
     return;
-  const types = [];
+  const types2 = [];
   for (const option of options2) {
     if (!option || typeof option !== "object")
       return;
@@ -58122,12 +58365,12 @@ function compactTypeUnion(schema3) {
     for (const member of Array.isArray(type) ? type : [type]) {
       if (typeof member !== "string")
         return;
-      if (!types.includes(member))
-        types.push(member);
+      if (!types2.includes(member))
+        types2.push(member);
     }
   }
   delete schema3.anyOf;
-  schema3.type = types.length === 1 ? types[0] : types;
+  schema3.type = types2.length === 1 ? types2[0] : types2;
 }
 var FOLDABLE_KEYS = /* @__PURE__ */ new Set(["type", "properties", "required", "additionalProperties"]);
 var UNION_KEYS = ["oneOf", "anyOf"];
@@ -58926,8 +59169,8 @@ function stringifyKeyNames(bySchema, json4, visited) {
     if (mapped.some((branch, i) => branch !== branches[i]))
       json4 = { ...json4, [keyword]: mapped };
   }
-  const types = Array.isArray(json4.type) ? json4.type : [json4.type];
-  const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
+  const types2 = Array.isArray(json4.type) ? json4.type : [json4.type];
+  const numericType = !types2.includes("string") && types2.some((t) => t === "number" || t === "integer");
   const values = json4.enum ?? (json4.const !== void 0 ? [json4.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json4;
@@ -58940,7 +59183,7 @@ function stringifyKeyNames(bySchema, json4, visited) {
     return rest;
   rest.type = "string";
   if (!values)
-    rest.pattern = (types.includes("number") ? number : integer2).source;
+    rest.pattern = (types2.includes("number") ? number : integer2).source;
   return rest;
 }
 var pendingRecords = /* @__PURE__ */ new WeakMap();
@@ -60673,7 +60916,7 @@ var ZodFile = /* @__PURE__ */ $constructor("ZodFile", (inst, def) => {
   inst._zod.processJSONSchema = (ctx2, json4, params) => fileProcessor(inst, ctx2, json4, params);
   inst.min = (size, params) => inst.check(_minSize(size, params));
   inst.max = (size, params) => inst.check(_maxSize(size, params));
-  inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
+  inst.mime = (types2, params) => inst.check(_mime(Array.isArray(types2) ? types2 : [types2], params));
 });
 function file(params) {
   return _file(ZodFile, params);
@@ -63577,13 +63820,13 @@ var primitiveMappings = {
 function parseUnionDef(def, refs) {
   const options2 = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options2.every((x) => x._def.typeName in primitiveMappings && (!x._def.checks || !x._def.checks.length))) {
-    const types = options2.reduce((types2, x) => {
+    const types2 = options2.reduce((types3, x) => {
       const type = primitiveMappings[x._def.typeName];
-      return type && !types2.includes(type) ? [...types2, type] : types2;
+      return type && !types3.includes(type) ? [...types3, type] : types3;
     }, []);
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options2.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = options2.reduce((acc, x) => {
+    const types2 = options2.reduce((acc, x) => {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
@@ -63598,8 +63841,8 @@ function parseUnionDef(def, refs) {
           return acc;
       }
     }, []);
-    if (types.length === options2.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options2.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       return {
         type: uniqueTypes.length > 1 ? uniqueTypes : uniqueTypes[0],
         enum: options2.reduce((acc, x) => {
@@ -72172,19 +72415,19 @@ var Embedding = class extends UniformRule {
     return `${model} (${this.output.vector.dimensions} dimensions)`;
   }
   async compute(texts, signal) {
-    const limit = new AbortController();
-    const timer = this.#clock.setTimeout(() => limit.abort(), callLimitMs);
+    const limit2 = new AbortController();
+    const timer = this.#clock.setTimeout(() => limit2.abort(), callLimitMs);
     try {
       const { embeddings } = await embedMany({
         model: this.#model,
         values: [...texts],
-        abortSignal: signal === void 0 ? limit.signal : AbortSignal.any([signal, limit.signal])
+        abortSignal: signal === void 0 ? limit2.signal : AbortSignal.any([signal, limit2.signal])
       });
       return embeddings.map(unitVector);
     } catch (failure2) {
       if (signal?.aborted)
         return texts.map(() => ({ gone: true }));
-      if (limit.signal.aborted) {
+      if (limit2.signal.aborted) {
         const error63 = `The model did not answer within ${callLimitMs / 1e3} s.`;
         return texts.map(() => ({ error: error63 }));
       }
@@ -74972,8 +75215,8 @@ var LeaderElection = class {
   }
   /** Waits for the backend's change, up to `left` milliseconds; rejects with `signal.reason` when the caller leaves. */
   async #waitForChange(claim4, left, signal) {
-    using limit = left === Infinity ? void 0 : timeout(left, { clock: this.clock });
-    const stops = [signal, limit?.signal].filter((stop) => stop !== void 0);
+    using limit2 = left === Infinity ? void 0 : timeout(left, { clock: this.clock });
+    const stops = [signal, limit2?.signal].filter((stop) => stop !== void 0);
     const wait2 = AbortSignal.any(stops);
     try {
       await this.waitForChange(claim4, wait2);
@@ -76100,7 +76343,117 @@ var SocketStore = class {
 };
 
 // ../../../../node_modules/@agent-plugin/memory-recall/src/memory-index.ts
-import { open as open30 } from "@zukhruf/sqlite-open";
+import { open as open32 } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@agent-plugin/memory-recall/src/index-files.ts
+import { hash as hash15 } from "node:crypto";
+import { readdir as readdir4, rm as rm4, stat as stat3, utimes } from "node:fs/promises";
+import { join as join11 } from "node:path";
+import { MissingError as MissingError3, open as open30, sqliteResultCode as sqliteResultCode8 } from "@zukhruf/sqlite-open";
+var UNUSED_MS = 14 * 24 * 60 * 60 * 1e3;
+var entryName = /^(?:recall|flights)(-[0-9a-f]{16})?(?:\.|$)/;
+var IndexFileError = class extends Error {
+  name = "IndexFileError";
+  constructor(path, cause) {
+    super(
+      `The index ${path} failed again after it was built anew: ${Error.isError(cause) ? cause.message : String(cause)}`,
+      { cause }
+    );
+  }
+};
+var IndexFiles = class {
+  path;
+  /** Its own folder, since processes of two versions cannot share the outcome of a refresh. */
+  flights;
+  #directory;
+  #suffix;
+  /** `declaration` is what the file must hold beside elt's own objects. */
+  constructor(directory, declaration2) {
+    const identity2 = JSON.stringify([warehouse.statements, declaration2]);
+    this.#suffix = `-${hash15("sha256", identity2, "hex").slice(0, 16)}`;
+    this.#directory = directory;
+    this.path = join11(directory, `recall${this.#suffix}.sqlite`);
+    this.flights = join11(directory, `flights${this.#suffix}`);
+  }
+  /**
+   * Runs `work`, which makes the file when it is missing. When it fails, the file is deleted and
+   * `work` runs once more, so `work` must not fail for a fault of anything else. Each other index
+   * that no process used for 14 days goes.
+   */
+  async build(work) {
+    await this.#markUsed();
+    let result;
+    try {
+      result = await work();
+    } catch {
+      await this.#remove();
+      try {
+        result = await work();
+      } catch (cause) {
+        throw new IndexFileError(this.path, cause);
+      }
+    }
+    await this.#removeUnused();
+    return result;
+  }
+  open() {
+    return open30(this.path, { readOnly: true });
+  }
+  /**
+   * Runs `work` on a connection to the index. A refresh does not read every page, so damage can
+   * show only here: the file is then deleted, `refresh` builds it and `work` runs once more.
+   */
+  async read(work, refresh) {
+    try {
+      using database = this.open();
+      return await work(database);
+    } catch (error62) {
+      if (!isFileError(error62)) throw error62;
+    }
+    await this.#remove();
+    await refresh();
+    try {
+      using database = this.open();
+      return await work(database);
+    } catch (error62) {
+      throw isFileError(error62) ? new IndexFileError(this.path, error62) : error62;
+    }
+  }
+  async #remove() {
+    for (const suffix of ["", "-wal", "-shm", "-journal"])
+      await rm4(`${this.path}${suffix}`, { force: true });
+  }
+  /** The modification time marks a use, since a file system can be mounted without the access time. */
+  async #markUsed() {
+    const now2 = /* @__PURE__ */ new Date();
+    try {
+      await utimes(this.path, now2, now2);
+    } catch (error62) {
+      if (!(Error.isError(error62) && "code" in error62 && error62.code === "ENOENT"))
+        throw error62;
+    }
+  }
+  async #removeUnused() {
+    const names3 = (await readdir4(this.#directory)).filter(
+      (name14) => entryName.test(name14)
+    );
+    const indexes = Map.groupBy(names3, (name14) => entryName.exec(name14)?.[1]);
+    indexes.delete(this.#suffix);
+    for (const entries2 of indexes.values()) {
+      const paths = entries2.map((name14) => join11(this.#directory, name14));
+      const found = await Promise.all(
+        paths.map((path) => stat3(path, { throwIfNoEntry: false }))
+      );
+      const used = Math.max(...found.map((stats) => stats?.mtimeMs ?? 0));
+      if (Date.now() - used < UNUSED_MS) continue;
+      for (const path of paths)
+        await rm4(path, { recursive: true, force: true });
+    }
+  }
+};
+function isFileError(error62) {
+  return error62 instanceof MissingError3 || sqliteResultCode8(error62) !== void 0;
+}
 
 // ../../../../node_modules/@agent-plugin/memory-recall/src/transformers-embedding-model.ts
 var batchSize = 8;
@@ -76227,248 +76580,338 @@ function withPrefix(model, prefix) {
   });
 }
 
-// ../../../../node_modules/@agent-plugin/memory-recall/src/memory-index.ts
-var VECTORIZER = "memories";
-var loadingColumns = {
-  full: ["content"],
-  "name-description": ["name", "description"],
-  description: ["description"]
-};
-var refreshCodec = external_exports.object({ embedded: external_exports.number() });
-var MemoryIndex = class _MemoryIndex {
-  path;
-  contract;
-  /** The model of every stored vector; a query is embedded by it too. */
-  model;
-  #pipeline;
-  #datasets;
-  #embedded;
-  constructor(options2) {
-    const { path, memories } = options2;
-    const destination = new SQLiteDestination({ path });
-    const indexed = destination.table("memories");
-    const source2 = new IterableSource({
-      identity: "memory-curator",
-      streams: {
-        memories: {
-          description: "Every memory of every project. Each pass reads them all and replaces the copy, so a deleted memory is gone.",
-          jsonSchema: {
-            type: "object",
-            description: "A memory file.",
-            properties: {
-              path: { type: "string", description: "The path of the file." },
-              project: {
-                type: "string",
-                description: "The id of its project."
-              },
-              type: { type: "string", description: "The type it declares." },
-              name: { type: "string", description: "Its name." },
-              description: {
-                type: "string",
-                description: "Its description."
-              },
-              content: {
-                type: "string",
-                description: "Its type, name, description and body as one text."
-              }
-            },
-            required: [
-              "path",
-              "project",
-              "type",
-              "name",
-              "description",
-              "content"
-            ]
-          },
-          primaryKey: ["path"],
-          snapshot: () => memories.map((memory) => ({
-            path: memory.path,
-            project: memory.project,
-            type: memory.type,
-            name: memory.name,
-            description: memory.description,
-            content: memory.text()
-          }))
-        }
-      }
-    });
-    const vectorizer = options2.vectorizer(destination, indexed);
-    this.#pipeline = new Pipeline({
-      clock: globalThis,
-      history: new SQLiteSyncHistory(),
-      connections: [
-        new Connection({
-          name: "memories",
-          source: source2,
-          destination,
-          steps: [
-            new Copy(source2.streams.memories, indexed, {
-              syncMode: "full_refresh",
-              destinationSyncMode: "overwrite_dedup"
-            })
-          ]
-        })
-      ],
-      derived: [vectorizer],
-      admission: new SemaphoreSlim(1)
-    });
-    this.#datasets = vectorizer.members.map(({ name: name14 }) => name14);
-    this.path = destination.path;
-    this.contract = vectorizer.contract;
-    this.model = options2.model;
-    this.#embedded = options2.embedded;
-  }
-  static async create(options2) {
-    const { text: text6, dense, models } = options2;
-    const model = new TransformersEmbeddingModel({
-      cacheDir: models,
-      spec: dense.embedder
-    });
-    const dimensions = await model.dimensions();
-    const chunking = dense.chunking.kind === "off" ? "none" : {
-      tokenizer: await model.tokenizer(),
-      maxTokens: dense.chunking.tokens,
-      overlapTokens: dense.chunking.overlap
-    };
-    const embedded = { count: 0 };
-    const counted = wrapEmbeddingModel({
-      model: passageEmbeddingModel(model),
-      middleware: {
-        specificationVersion: "v4",
-        wrapEmbed: async ({ doEmbed, params }) => {
-          embedded.count += params.values.length;
-          return doEmbed();
-        }
-      }
-    });
-    await mkdir4(dirname7(options2.path), { recursive: true });
-    return new _MemoryIndex({
-      ...options2,
-      model,
-      embedded,
-      vectorizer: (into, from) => new Vectorizer({
-        into,
-        from,
-        name: VECTORIZER,
-        description: "Memories as passages, their vectors and keywords.",
-        key: "path",
-        loading: { columns: loadingColumns[text6] },
-        metadata: ["project", "type"],
-        chunking,
-        embedding: { model: counted, dimensions, clock: globalThis }
-      })
-    });
-  }
-  /**
-   * Brings the index in step with the memories and gives how many passages it embedded. A
-   * process that asks while another refreshes the same index gets that refresh's outcome.
-   */
-  async refresh() {
-    await using store = new SocketStore(
-      join11(dirname7(this.path), "flights"),
-      {
-        codec: {
-          encode: (refresh) => JSON.stringify(refresh),
-          decode: (text6) => refreshCodec.parse(JSON.parse(text6))
-        },
-        clock: globalThis
-      }
-    );
-    try {
-      const { value: value3 } = await new SingleFlight(store).run(
-        this.path,
-        () => this.#refresh()
-      );
-      return value3;
-    } catch (error62) {
-      throw error62 instanceof FlightFailedError ? error62.cause : error62;
-    }
-  }
-  /** A read-only connection to the index. */
-  open() {
-    return open30(this.path, { readOnly: true });
-  }
-  async #refresh() {
-    {
-      using database = open30(this.path);
-      warehouse.apply(database, { rows: "keep" });
-    }
-    this.#embedded.count = 0;
-    await this.#pipeline.run();
-    this.#throwOnIncomplete();
-    return { embedded: this.#embedded.count };
-  }
-  // elt keeps a row that failed, with its error, and does not throw: a search would miss it.
-  // The file can also hold datasets of an earlier version, whose status never changes again, so
-  // only the datasets of the vectorizer count.
-  #throwOnIncomplete() {
-    const statuses = new Map(
-      readDerivedStatus(this.path).datasets.map((status2) => [
-        status2.dataset,
-        status2
-      ])
-    );
-    const chunks = `${VECTORIZER}_chunks`;
-    const embeddings = `${VECTORIZER}_embeddings`;
-    const failedMemories = failedRows(statuses.get(chunks));
-    const failedVectors = failedRows(statuses.get(embeddings));
-    if (failedMemories > 0 || failedVectors > 0) {
-      using database = this.open();
-      const errors4 = [chunks, embeddings].flatMap(
-        (dataset) => database.prepare(
-          `SELECT DISTINCT "error" FROM ${quoteIdentifier3(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
-        ).all().map((row) => String(row.error))
-      );
-      throw new Error(
-        `The index ${this.path} failed ${failedMemories} memories and ${failedVectors} vectors: ${errors4.join("; ")}`
-      );
-    }
-    const incomplete = this.#datasets.flatMap((dataset) => {
-      const status2 = statuses.get(dataset);
-      if (status2 === void 0) return [`${dataset} has no status`];
-      if (status2.complete) return [];
-      const rows = "pending" in status2 ? ` with ${status2.failed} failed and ${status2.pending} pending rows` : "";
-      const reason = status2.error === null ? "" : `: ${status2.error}`;
-      return [`${dataset} is ${status2.state}${rows}${reason}`];
-    });
-    if (incomplete.length > 0)
-      throw new Error(
-        `The index ${this.path} is not complete: ${incomplete.join("; ")}`
-      );
+// ../../../../node_modules/@zukhruf/model-middleware/dist/budget.js
+var bridge4 = {
+  start: () => {
+    throw new Error("model-middleware: the UsageBudget class has not loaded");
+  },
+  charge: () => {
+    throw new Error("model-middleware: the UsageBudget class has not loaded");
   }
 };
-function failedRows(status2) {
-  return status2 !== void 0 && "failed" in status2 ? status2.failed : 0;
-}
-
-// ../../../../node_modules/@zukhruf/retrieval/dist/combinations.js
-function sum() {
-  return {
-    combine: (contributions) => contributions.reduce((total, { score, weight }) => total + weight * score, 0)
-  };
-}
-
-// ../../../../node_modules/@zukhruf/retrieval/dist/count.js
-function positiveInteger(name14, value3) {
-  if (!(Number.isInteger(value3) && value3 >= 1)) {
-    throw new RangeError(`The ${name14} is a positive integer, not ${value3}`);
-  }
+function limit(name14, value3) {
+  if (!(Number.isInteger(value3) && value3 >= 0))
+    throw new RangeError(`A usage budget's ${name14} must be an integer of 0 or more, not ${value3}`);
   return value3;
 }
-function callTopK(topK) {
-  const checked2 = topK ?? 10;
-  if (!(Number.isInteger(checked2) && checked2 >= 0)) {
-    throw new RangeError(`The topK is a whole number of 0 or more, not ${checked2}`);
+var UsageBudget = class {
+  #maxCalls;
+  #maxTokens;
+  #calls = 0;
+  #tokens = 0;
+  static {
+    bridge4.start = (budget) => {
+      if (budget.#tokens >= budget.#maxTokens)
+        throw new BudgetExceededError(`The usage budget allows ${budget.#maxTokens} tokens, and ${budget.#tokens} are spent`, budget);
+      if (budget.#calls >= budget.#maxCalls)
+        throw new BudgetExceededError(`The usage budget allows ${budget.#maxCalls} calls, and ${budget.#calls} have started`, budget);
+      budget.#calls++;
+    };
+    bridge4.charge = (budget, tokens2) => {
+      budget.#tokens += tokens2;
+    };
   }
-  return checked2;
-}
-var asksForNoPassages = (topK) => topK === 0;
+  constructor(limits) {
+    this.#maxCalls = "maxCalls" in limits ? limit("maxCalls", limits.maxCalls) : Infinity;
+    this.#maxTokens = "maxTokens" in limits ? limit("maxTokens", limits.maxTokens) : Infinity;
+  }
+  /** The calls that have started, each retry of the AI SDK too. */
+  get calls() {
+    return this.#calls;
+  }
+  /** The tokens that the answered calls reported. */
+  get tokens() {
+    return this.#tokens;
+  }
+  /** The calls that may still start: `Infinity` with no `maxCalls`. */
+  get remainingCalls() {
+    return this.#maxCalls - this.#calls;
+  }
+  /** The tokens that may still be spent, at least 0: `Infinity` with no `maxTokens`. */
+  get remainingTokens() {
+    return Math.max(0, this.#maxTokens - this.#tokens);
+  }
+};
+var BudgetExceededError = class extends Error {
+  /** The budget that refused the call. */
+  budget;
+  constructor(message, budget) {
+    super(message);
+    this.name = "BudgetExceededError";
+    this.budget = budget;
+  }
+};
 
-// ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/provider-utils/dist/index.js
-function asArray2(value3) {
-  return value3 === void 0 ? [] : Array.isArray(value3) ? value3 : [value3];
+// ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
+import { hash as hash16 } from "node:crypto";
+import { types } from "node:util";
+
+// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider/dist/index.js
+var marker$182 = "vercel.ai.error";
+var symbol$182 = Symbol.for(marker$182);
+var AISDKError3 = class AISDKError4 extends Error {
+  /**
+  * Creates an AI SDK Error.
+  *
+  * @param {Object} params - The parameters for creating the error.
+  * @param {string} params.name - The name of the error.
+  * @param {string} params.message - The error message.
+  * @param {unknown} [params.cause] - The underlying cause of the error.
+  */
+  constructor({ name: name14, message, cause }) {
+    super(message);
+    this[symbol$182] = true;
+    this.name = name14;
+    this.cause = cause;
+  }
+  /**
+  * Checks if the given error is an AI SDK Error.
+  * @param {unknown} error - The error to check.
+  * @returns {boolean} True if the error is an AI SDK Error, false otherwise.
+  */
+  static isInstance(error62) {
+    return AISDKError4.hasMarker(error62, marker$182);
+  }
+  static hasMarker(error62, marker13) {
+    const markerSymbol = Symbol.for(marker13);
+    return error62 != null && typeof error62 === "object" && markerSymbol in error62 && typeof error62[markerSymbol] === "boolean" && error62[markerSymbol] === true;
+  }
+};
+var name$172 = "AI_DecisionUnsupportedQuestionTypeError";
+var marker$172 = `vercel.ai.error.${name$172}`;
+var symbol$172 = Symbol.for(marker$172);
+var name$162 = "AI_APICallError";
+var marker$162 = `vercel.ai.error.${name$162}`;
+var symbol$162 = Symbol.for(marker$162);
+var APICallError2 = class extends AISDKError3 {
+  constructor({ message, url: url3, requestBodyValues, statusCode, responseHeaders, responseBody, cause, isRetryable = statusCode != null && (statusCode === 408 || statusCode === 409 || statusCode === 429 || statusCode >= 500), data }) {
+    super({
+      name: name$162,
+      message,
+      cause
+    });
+    this[symbol$162] = true;
+    this.url = url3;
+    this.requestBodyValues = requestBodyValues;
+    this.statusCode = statusCode;
+    this.responseHeaders = responseHeaders;
+    this.responseBody = responseBody;
+    this.isRetryable = isRetryable;
+    this.data = data;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$162);
+  }
+};
+var name$152 = "AI_EmptyResponseBodyError";
+var marker$152 = `vercel.ai.error.${name$152}`;
+var symbol$152 = Symbol.for(marker$152);
+var EmptyResponseBodyError2 = class extends AISDKError3 {
+  constructor({ message = "Empty response body" } = {}) {
+    super({
+      name: name$152,
+      message
+    });
+    this[symbol$152] = true;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$152);
+  }
+};
+var name$142 = "AI_DecisionRefusalError";
+var marker$142 = `vercel.ai.error.${name$142}`;
+var symbol$142 = Symbol.for(marker$142);
+var name$132 = "AI_ExtractionRefusalError";
+var marker$132 = `vercel.ai.error.${name$132}`;
+var symbol$132 = Symbol.for(marker$132);
+var name$122 = "AI_ExtractionUnsupportedFieldTypeError";
+var marker$122 = `vercel.ai.error.${name$122}`;
+var symbol$122 = Symbol.for(marker$122);
+var ExtractionUnsupportedFieldTypeError2 = class extends AISDKError3 {
+  constructor({ fieldId, fieldType, provider, modelId, message = `Field "${fieldId}" has type "${fieldType}", which is not supported by provider "${provider}" and model "${modelId}".` }) {
+    super({
+      name: name$122,
+      message
+    });
+    this[symbol$122] = true;
+    this.fieldId = fieldId;
+    this.fieldType = fieldType;
+    this.provider = provider;
+    this.modelId = modelId;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$122);
+  }
+};
+function getErrorMessage2(error62) {
+  if (error62 == null) return "unknown error";
+  if (typeof error62 === "string") return error62;
+  if (error62 instanceof Error) return error62.toString();
+  return JSON.stringify(error62);
 }
+var name$114 = "AI_InvalidArgumentError";
+var marker$115 = `vercel.ai.error.${name$114}`;
+var symbol$116 = Symbol.for(marker$115);
+var InvalidArgumentError3 = class extends AISDKError3 {
+  constructor({ message, cause, argument }) {
+    super({
+      name: name$114,
+      message,
+      cause
+    });
+    this[symbol$116] = true;
+    this.argument = argument;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$115);
+  }
+};
+var name$105 = "AI_InvalidPromptError";
+var marker$105 = `vercel.ai.error.${name$105}`;
+var symbol$105 = Symbol.for(marker$105);
+var name$95 = "AI_InvalidResponseDataError";
+var marker$95 = `vercel.ai.error.${name$95}`;
+var symbol$95 = Symbol.for(marker$95);
+var name$85 = "AI_JSONParseError";
+var marker$85 = `vercel.ai.error.${name$85}`;
+var symbol$85 = Symbol.for(marker$85);
+var JSONParseError2 = class extends AISDKError3 {
+  constructor({ text: text6, cause }) {
+    super({
+      name: name$85,
+      message: `JSON parsing failed: Text: ${text6}.
+Error message: ${getErrorMessage2(cause)}`,
+      cause
+    });
+    this[symbol$85] = true;
+    this.text = text6;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$85);
+  }
+};
+var name$75 = "AI_LoadAPIKeyError";
+var marker$75 = `vercel.ai.error.${name$75}`;
+var symbol$75 = Symbol.for(marker$75);
+var LoadAPIKeyError2 = class extends AISDKError3 {
+  constructor({ message }) {
+    super({
+      name: name$75,
+      message
+    });
+    this[symbol$75] = true;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$75);
+  }
+};
+var name$65 = "AI_LoadSettingError";
+var marker$65 = `vercel.ai.error.${name$65}`;
+var symbol$65 = Symbol.for(marker$65);
+var LoadSettingError2 = class extends AISDKError3 {
+  constructor({ message }) {
+    super({
+      name: name$65,
+      message
+    });
+    this[symbol$65] = true;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$65);
+  }
+};
+var name$55 = "AI_NoContentGeneratedError";
+var marker$55 = `vercel.ai.error.${name$55}`;
+var symbol$55 = Symbol.for(marker$55);
+var name$45 = "AI_NoSuchModelError";
+var marker$45 = `vercel.ai.error.${name$45}`;
+var symbol$45 = Symbol.for(marker$45);
+var NoSuchModelError2 = class extends AISDKError3 {
+  constructor({ errorName = name$45, modelId, modelType, message = `No such ${modelType}: ${modelId}` }) {
+    super({
+      name: errorName,
+      message
+    });
+    this[symbol$45] = true;
+    this.modelId = modelId;
+    this.modelType = modelType;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$45);
+  }
+};
+var name$35 = "AI_NoSuchProviderReferenceError";
+var marker$35 = `vercel.ai.error.${name$35}`;
+var symbol$35 = Symbol.for(marker$35);
+var name$25 = "AI_TooManyEmbeddingValuesForCallError";
+var marker$25 = `vercel.ai.error.${name$25}`;
+var symbol$25 = Symbol.for(marker$25);
+var name$115 = "AI_TypeValidationError";
+var marker$116 = `vercel.ai.error.${name$115}`;
+var symbol$117 = Symbol.for(marker$116);
+var TypeValidationError3 = class TypeValidationError4 extends AISDKError3 {
+  constructor({ value: value3, cause, context }) {
+    let contextPrefix = "Type validation failed";
+    if (context?.field) contextPrefix += ` for ${context.field}`;
+    if (context?.entityName || context?.entityId) {
+      contextPrefix += " (";
+      const parts = [];
+      if (context.entityName) parts.push(context.entityName);
+      if (context.entityId) parts.push(`id: "${context.entityId}"`);
+      contextPrefix += parts.join(", ");
+      contextPrefix += ")";
+    }
+    super({
+      name: name$115,
+      message: `${contextPrefix}: Value: ${JSON.stringify(value3)}.
+Error message: ${getErrorMessage2(cause)}`,
+      cause
+    });
+    this[symbol$117] = true;
+    this.value = value3;
+    this.context = context;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker$116);
+  }
+  /**
+  * Wraps an error into a TypeValidationError.
+  * If the cause is already a TypeValidationError with the same value and context, it returns the cause.
+  * Otherwise, it creates a new TypeValidationError.
+  *
+  * @param {Object} params - The parameters for wrapping the error.
+  * @param {unknown} params.value - The value that failed validation.
+  * @param {unknown} params.cause - The original error or cause of the validation failure.
+  * @param {TypeValidationContext} params.context - Optional context about what is being validated.
+  * @returns {TypeValidationError} A TypeValidationError instance.
+  */
+  static wrap({ value: value3, cause, context }) {
+    if (TypeValidationError4.isInstance(cause) && cause.value === value3 && cause.context?.field === context?.field && cause.context?.entityName === context?.entityName && cause.context?.entityId === context?.entityId) return cause;
+    return new TypeValidationError4({
+      value: value3,
+      cause,
+      context
+    });
+  }
+};
+var name6 = "AI_UnsupportedFunctionalityError";
+var marker6 = `vercel.ai.error.${name6}`;
+var symbol7 = Symbol.for(marker6);
+var UnsupportedFunctionalityError2 = class extends AISDKError3 {
+  constructor({ functionality, message = `'${functionality}' functionality not supported.` }) {
+    super({
+      name: name6,
+      message
+    });
+    this[symbol7] = true;
+    this.functionality = functionality;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker6);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
 function combineHeaders2(...headers) {
   const combinedHeaders = {};
   for (const currentHeaders of headers) if (currentHeaders != null) Object.assign(combinedHeaders, currentHeaders);
@@ -76508,11 +76951,11 @@ function getWebSocketConstructor2(webSocket) {
   if (WebSocketConstructor == null) throw new Error("No WebSocket implementation available.");
   return WebSocketConstructor;
 }
-var textDecoder$12 = new TextDecoder();
+var textDecoder2 = new TextDecoder();
 async function readWebSocketMessageText2(data) {
   if (typeof data === "string") return data;
-  if (data instanceof ArrayBuffer) return textDecoder$12.decode(data);
-  if (ArrayBuffer.isView(data)) return textDecoder$12.decode(data);
+  if (data instanceof ArrayBuffer) return textDecoder2.decode(data);
+  if (ArrayBuffer.isView(data)) return textDecoder2.decode(data);
   if (typeof Blob !== "undefined" && data instanceof Blob) return data.text();
   return String(data);
 }
@@ -76641,18 +77084,6 @@ function convertUint8ArrayToBase642(array3) {
 }
 var typedArrayTag2 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 var arrayBufferByteLength2 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
-function isUint8Array2(value3) {
-  return ArrayBuffer.isView(value3) && typedArrayTag2.call(value3) === "Uint8Array";
-}
-function isArrayBuffer2(value3) {
-  if (typeof value3 !== "object" || value3 === null || !("byteLength" in value3)) return false;
-  try {
-    arrayBufferByteLength2.call(value3);
-    return true;
-  } catch {
-    return false;
-  }
-}
 function extractResponseHeaders2(response) {
   return Object.fromEntries([...response.headers]);
 }
@@ -76693,7 +77124,7 @@ function handleFetchError2({ error: error62, url: url3, requestBodyValues }) {
   if (isAbortError2(error62)) return error62;
   if (error62 instanceof TypeError && FETCH_FAILED_ERROR_MESSAGES2.includes(error62.message.toLowerCase())) {
     const cause = error62.cause;
-    if (cause != null) return new APICallError({
+    if (cause != null) return new APICallError2({
       message: `Cannot connect to API: ${cause.message}`,
       cause,
       url: url3,
@@ -76703,7 +77134,7 @@ function handleFetchError2({ error: error62, url: url3, requestBodyValues }) {
   }
   const networkError = findNetworkError2(error62);
   if (networkError != null) {
-    if (APICallError.isInstance(error62)) return new APICallError({
+    if (APICallError2.isInstance(error62)) return new APICallError2({
       message: error62.message,
       cause: error62.cause,
       url: error62.url,
@@ -76714,7 +77145,7 @@ function handleFetchError2({ error: error62, url: url3, requestBodyValues }) {
       data: error62.data,
       isRetryable: true
     });
-    return new APICallError({
+    return new APICallError2({
       message: `Cannot connect to API: ${error62 instanceof Error ? error62.message : networkError.message}`,
       cause: error62,
       url: url3,
@@ -76724,7 +77155,7 @@ function handleFetchError2({ error: error62, url: url3, requestBodyValues }) {
   }
   return error62;
 }
-var VERSION4 = "5.0.92";
+var VERSION4 = "5.0.99";
 function normalizeHeaders2(headers) {
   if (headers == null) return {};
   const normalized = {};
@@ -76857,23 +77288,23 @@ async function cancelResponseBody2(response) {
   } catch {
   }
 }
-var name$114 = "AI_DownloadError";
-var marker$115 = `vercel.ai.error.${name$114}`;
-var symbol$116 = Symbol.for(marker$115);
-var DownloadError2 = class extends AISDKError {
+var name$116 = "AI_DownloadError";
+var marker$117 = `vercel.ai.error.${name$116}`;
+var symbol$118 = Symbol.for(marker$117);
+var DownloadError2 = class extends AISDKError3 {
   constructor({ url: url3, statusCode, statusText, cause, message = cause == null ? `Failed to download ${url3}: ${statusCode} ${statusText}` : `Failed to download ${url3}: ${cause}` }) {
     super({
-      name: name$114,
+      name: name$116,
       message,
       cause
     });
-    this[symbol$116] = true;
+    this[symbol$118] = true;
     this.url = url3;
     this.statusCode = statusCode;
     this.statusText = statusText;
   }
   static isInstance(error62) {
-    return AISDKError.hasMarker(error62, marker$115);
+    return AISDKError3.hasMarker(error62, marker$117);
   }
 };
 function isBrowserRuntime2(globalThisAny = globalThis) {
@@ -76928,7 +77359,10 @@ function validateDownloadUrl2(url3) {
     url: url3,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
-  const hostname3 = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  const lower = parsed.hostname.toLowerCase();
+  let end = lower.length;
+  while (end > 0 && lower[end - 1] === ".") end--;
+  const hostname3 = lower.slice(0, end);
   if (!hostname3) throw new DownloadError2({
     url: url3,
     message: `URL must have a hostname`
@@ -77080,40 +77514,6 @@ async function fetchWithValidatedRedirects2({ url: url3, headers, abortSignal, m
     message: `Too many redirects (max ${maxRedirects})`
   });
 }
-var SAFE_UNTRUSTED_FIRST_HOP_HEADERS2 = /* @__PURE__ */ new Set([
-  "accept",
-  "accept-language",
-  "baggage",
-  "cache-control",
-  "idempotency-key",
-  "if-match",
-  "if-modified-since",
-  "if-none-match",
-  "if-range",
-  "if-unmodified-since",
-  "pragma",
-  "range",
-  "traceparent",
-  "tracestate",
-  "user-agent",
-  "x-correlation-id",
-  "x-request-id"
-]);
-async function fetchUntrustedUrl2({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options2 }) {
-  let firstHopHeaders;
-  if (headers !== void 0) {
-    firstHopHeaders = sanitizeRequestHeaders2(headers);
-    const origin = credentialedOrigin ?? options2.trustedOrigin;
-    if (origin === void 0 || !isSameOrigin2(options2.url, origin)) {
-      const allowedHeaders = /* @__PURE__ */ new Set([...SAFE_UNTRUSTED_FIRST_HOP_HEADERS2, ...(untrustedFirstHopHeaders ?? []).map((name14) => name14.toLowerCase())]);
-      firstHopHeaders = new Headers([...firstHopHeaders].filter(([name14]) => allowedHeaders.has(name14)));
-    }
-  }
-  return fetchWithValidatedRedirects2({
-    ...options2,
-    headers: firstHopHeaders
-  });
-}
 var DEFAULT_MAX_DOWNLOAD_SIZE2 = 2147483648;
 async function readResponseWithSizeLimit2({ response, url: url3, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE2, onChunk }) {
   const contentLength = response.headers.get("content-length");
@@ -77163,23 +77563,6 @@ async function readResponseWithSizeLimit2({ response, url: url3, maxBytes = DEFA
   }
   return result;
 }
-var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
-var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
-var createIdGenerator2 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
-  const generator = () => {
-    const alphabetLength = alphabet.length;
-    const chars = new Array(size);
-    for (let i = 0; i < size; i++) chars[i] = alphabet[Math.random() * alphabetLength | 0];
-    return chars.join("");
-  };
-  if (prefix == null) return generator;
-  if (alphabet.includes(separator)) throw new InvalidArgumentError({
-    argument: "separator",
-    message: `The separator "${separator}" must not be part of the alphabet "${alphabet}".`
-  });
-  return () => `${prefix}${separator}${generator()}`;
-};
-var generateId2 = createIdGenerator2();
 var getOriginalFetch$22 = () => globalThis.fetch;
 var getFromApi2 = async ({ url: url3, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
   try {
@@ -77206,8 +77589,8 @@ var getFromApi2 = async ({ url: url3, headers = {}, successfulResponseHandler, f
           requestBodyValues: {}
         });
       } catch (error62) {
-        if (isAbortError2(error62) || APICallError.isInstance(error62)) throw error62;
-        throw new APICallError({
+        if (isAbortError2(error62) || APICallError2.isInstance(error62)) throw error62;
+        throw new APICallError2({
           message: "Failed to process error response",
           cause: error62,
           statusCode: response.status,
@@ -77226,9 +77609,9 @@ var getFromApi2 = async ({ url: url3, headers = {}, successfulResponseHandler, f
       });
     } catch (error62) {
       if (error62 instanceof Error) {
-        if (isAbortError2(error62) || APICallError.isInstance(error62)) throw error62;
+        if (isAbortError2(error62) || APICallError2.isInstance(error62)) throw error62;
       }
-      throw new APICallError({
+      throw new APICallError2({
         message: "Failed to process successful response",
         cause: error62,
         statusCode: response.status,
@@ -77245,9 +77628,6 @@ var getFromApi2 = async ({ url: url3, headers = {}, successfulResponseHandler, f
     });
   }
 };
-function isBuffer2(value3) {
-  return globalThis.Buffer?.isBuffer(value3) ?? false;
-}
 function isRecord10(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
@@ -77306,6 +77686,507 @@ function secureJsonParse2(text6) {
     Error.stackTraceLimit = stackTraceLimit;
   }
 }
+var getOriginalFetch2 = () => globalThis.fetch;
+var postJsonToApi2 = async ({ url: url3, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi2({
+  url: url3,
+  headers: {
+    "Content-Type": "application/json",
+    ...headers
+  },
+  body: {
+    content: JSON.stringify(body),
+    values: body
+  },
+  failedResponseHandler,
+  successfulResponseHandler,
+  abortSignal,
+  fetch: fetch2
+});
+var postToApi2 = async ({ url: url3, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch2() }) => {
+  try {
+    const response = await fetch2(url3, {
+      method: "POST",
+      headers: withUserAgentSuffix2(headers, `ai-sdk-provider-utils/${VERSION4}`, getRuntimeEnvironmentUserAgent2()),
+      body: body.content,
+      signal: abortSignal
+    });
+    const responseHeaders = extractResponseHeaders2(response);
+    if (!response.ok) {
+      let errorInformation;
+      try {
+        errorInformation = await failedResponseHandler({
+          response,
+          url: url3,
+          requestBodyValues: body.values
+        });
+      } catch (error62) {
+        if (isAbortError2(error62) || APICallError2.isInstance(error62)) throw error62;
+        throw new APICallError2({
+          message: "Failed to process error response",
+          cause: error62,
+          statusCode: response.status,
+          url: url3,
+          responseHeaders,
+          requestBodyValues: body.values
+        });
+      }
+      throw errorInformation.value;
+    }
+    try {
+      return await successfulResponseHandler({
+        response,
+        url: url3,
+        requestBodyValues: body.values
+      });
+    } catch (error62) {
+      if (error62 instanceof Error) {
+        if (isAbortError2(error62) || APICallError2.isInstance(error62)) throw error62;
+      }
+      throw new APICallError2({
+        message: "Failed to process successful response",
+        cause: error62,
+        statusCode: response.status,
+        url: url3,
+        responseHeaders,
+        requestBodyValues: body.values
+      });
+    }
+  } catch (error62) {
+    throw handleFetchError2({
+      error: error62,
+      url: url3,
+      requestBodyValues: body.values
+    });
+  }
+};
+function tool2(tool4) {
+  return tool4;
+}
+var telemetryRedaction2 = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
+function withTelemetryRedaction2(value3, redact) {
+  return Object.create(Object.getPrototypeOf(value3), {
+    ...Object.getOwnPropertyDescriptors(value3),
+    [telemetryRedaction2]: {
+      value: redact,
+      configurable: true
+    }
+  });
+}
+function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool2({
+    type: "provider",
+    isProviderExecuted: true,
+    id,
+    args: redactArgs == null ? args : withTelemetryRedaction2(args, redactArgs),
+    inputSchema,
+    outputSchema: outputSchema3,
+    onInputStart,
+    onInputDelta,
+    onInputAvailable,
+    supportsDeferredResults
+  });
+}
+async function resolve5(value3) {
+  if (typeof value3 === "function") value3 = value3();
+  return value3;
+}
+function isJSONSerializable2(value3) {
+  if (value3 === null || value3 === void 0) return true;
+  const type = typeof value3;
+  if (type === "string" || type === "number" || type === "boolean") return true;
+  if (type === "function" || type === "symbol" || type === "bigint") return false;
+  if (Array.isArray(value3)) return value3.every(isJSONSerializable2);
+  if (Object.getPrototypeOf(value3) === Object.prototype) return Object.values(value3).every(isJSONSerializable2);
+  return false;
+}
+var name7 = "AI_SerializationError";
+var marker7 = `vercel.ai.error.${name7}`;
+var symbol8 = Symbol.for(marker7);
+var SerializationError2 = class extends AISDKError3 {
+  constructor({ message = "Failed to serialize value.", cause } = {}) {
+    super({
+      name: name7,
+      message,
+      cause
+    });
+    this[symbol8] = true;
+  }
+  static isInstance(error62) {
+    return AISDKError3.hasMarker(error62, marker7);
+  }
+};
+function serializeModelOptions2(options2) {
+  const serializableConfig = {};
+  for (const [key, value3] of Object.entries(options2.config)) if (key === "headers") {
+    const resolvedHeaders = resolveSync2(value3);
+    if (isJSONSerializable2(resolvedHeaders)) serializableConfig[key] = resolvedHeaders;
+  } else if (isJSONSerializable2(value3)) serializableConfig[key] = value3;
+  return {
+    modelId: options2.modelId,
+    config: serializableConfig
+  };
+}
+function resolveSync2(value3) {
+  let next = value3;
+  if (typeof value3 === "function") next = value3();
+  if (next instanceof Promise) throw new SerializationError2({ message: "Cannot serialize asynchronous model options." });
+  return next;
+}
+var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
+var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
+var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
+function parseSpeechStreamPart2(text6) {
+  let value3;
+  try {
+    value3 = secureJsonParse2(text6);
+  } catch {
+    return;
+  }
+  if (!isRecord10(value3)) return;
+  const part = value3;
+  switch (part.type) {
+    case "stream-start": {
+      if (!Array.isArray(part.warnings)) return;
+      const warnings = part.warnings.filter((warning) => !isUnknownWarningType2(warning));
+      return warnings.every(isWarning$12) ? {
+        ...part,
+        warnings
+      } : void 0;
+    }
+    case "audio":
+      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
+    case "finish":
+      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord10))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString$12(value3) {
+  return typeof value3 === "string";
+}
+function isOptional$12(value3, check2) {
+  return value3 === void 0 || check2(value3);
+}
+var knownWarningTypes2 = /* @__PURE__ */ new Set([
+  "compatibility",
+  "deprecated",
+  "other",
+  "unsupported"
+]);
+function isUnknownWarningType2(value3) {
+  return isRecord10(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
+}
+function isWarning$12(value3) {
+  if (!isRecord10(value3)) return false;
+  switch (value3.type) {
+    case "compatibility":
+    case "unsupported":
+      return isString$12(value3.feature) && isOptional$12(value3.details, isString$12);
+    case "deprecated":
+      return isString$12(value3.setting) && isString$12(value3.message);
+    case "other":
+      return isString$12(value3.message);
+    default:
+      return false;
+  }
+}
+function isAudioFormat2(value3) {
+  return isRecord10(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+}
+function isUsage2(value3) {
+  return isRecord10(value3) && [
+    "inputCharacters",
+    "inputTokens",
+    "outputTokens"
+  ].every((key) => isOptional$12(value3[key], (count) => typeof count === "number"));
+}
+var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
+var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
+function parseTranscriptionStreamPart2(text6) {
+  let value3;
+  try {
+    value3 = secureJsonParse2(text6);
+  } catch {
+    return;
+  }
+  if (value3 == null || typeof value3 !== "object" || Array.isArray(value3)) return;
+  const part = value3;
+  switch (part.type) {
+    case "stream-start":
+      return Array.isArray(part.warnings) && part.warnings.every(isWarning2) ? part : void 0;
+    case "transcript-delta":
+      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
+    case "transcript-partial":
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
+    case "transcript-final":
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
+    case "finish":
+      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord10) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord10))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString2(value3) {
+  return typeof value3 === "string";
+}
+function isNumber2(value3) {
+  return typeof value3 === "number";
+}
+function isOptional2(value3, check2) {
+  return value3 === void 0 || check2(value3);
+}
+function isWarning2(value3) {
+  return isRecord10(value3) && isString2(value3.type);
+}
+function isSegment2(value3) {
+  return isRecord10(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
+}
+function withoutTrailingSlash2(url3) {
+  return url3?.replace(/\/$/, "");
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/validate-5f20661f.js
+var schemaSymbol2 = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
+function lazySchema2(createSchema) {
+  let schema3;
+  return () => {
+    if (schema3 == null) schema3 = createSchema();
+    return schema3;
+  };
+}
+function jsonSchema2(jsonSchema4, { validate: validate2 } = {}) {
+  return {
+    [schemaSymbol2]: true,
+    _type: void 0,
+    get jsonSchema() {
+      if (typeof jsonSchema4 === "function") jsonSchema4 = jsonSchema4();
+      return jsonSchema4;
+    },
+    validate: validate2
+  };
+}
+function isSchema2(value3) {
+  return typeof value3 === "object" && value3 !== null && schemaSymbol2 in value3 && value3[schemaSymbol2] === true && "jsonSchema" in value3 && "validate" in value3;
+}
+function isZod4Schema2(zodSchema4) {
+  return "_zod" in zodSchema4;
+}
+function ensureZod4DefaultLocale() {
+  if (!config().localeError) config(en_default());
+}
+async function validateZod4Schema(zodSchema4, value3) {
+  ensureZod4DefaultLocale();
+  const result = await safeParseAsync2(zodSchema4, value3);
+  return result.success ? {
+    success: true,
+    value: result.data
+  } : {
+    success: false,
+    error: result.error
+  };
+}
+async function validateZod3Schema(zodSchema4, value3) {
+  const result = await zodSchema4.safeParseAsync(value3);
+  return result.success ? {
+    success: true,
+    value: result.data
+  } : {
+    success: false,
+    error: result.error
+  };
+}
+async function validateStandardSchema(standardSchema4, value3) {
+  const result = await standardSchema4["~standard"].validate(value3);
+  return result.issues === void 0 && "value" in result ? {
+    success: true,
+    value: result.value
+  } : {
+    success: false,
+    error: new TypeValidationError3({
+      value: value3,
+      cause: result.issues
+    })
+  };
+}
+function isStandardSchema(value3) {
+  return (typeof value3 === "object" || typeof value3 === "function") && value3 !== null && "~standard" in value3 && typeof value3["~standard"] === "object" && value3["~standard"] !== null;
+}
+async function validateFlexibleSchema(schema3, value3) {
+  if (isSchema2(schema3)) return schema3.validate == null ? {
+    success: true,
+    value: value3
+  } : schema3.validate(value3);
+  if (isStandardSchema(schema3)) {
+    if (schema3["~standard"].vendor === "zod") {
+      const zodCandidate = schema3;
+      return isZod4Schema2(zodCandidate) ? validateZod4Schema(zodCandidate, value3) : validateZod3Schema(zodCandidate, value3);
+    }
+    return validateStandardSchema(schema3, value3);
+  }
+  if (typeof schema3 === "function") {
+    const resolved = schema3();
+    if (!isSchema2(resolved)) return {
+      success: false,
+      error: new TypeValidationError3({
+        value: value3,
+        cause: /* @__PURE__ */ new Error("Invalid lazy schema.")
+      })
+    };
+    return resolved.validate == null ? {
+      success: true,
+      value: value3
+    } : resolved.validate(value3);
+  }
+  return {
+    success: false,
+    error: new TypeValidationError3({
+      value: value3,
+      cause: /* @__PURE__ */ new Error("Invalid schema.")
+    })
+  };
+}
+async function validateTypes2({ value: value3, schema: schema3, context }) {
+  const result = await safeValidateTypes2({
+    value: value3,
+    schema: schema3,
+    context
+  });
+  if (!result.success) throw TypeValidationError3.wrap({
+    value: value3,
+    cause: result.error,
+    context
+  });
+  return result.value;
+}
+async function safeValidateTypes2({ value: value3, schema: schema3, context }) {
+  try {
+    const result = await validateFlexibleSchema(schema3, value3);
+    if (result.success) return {
+      success: true,
+      value: result.value,
+      rawValue: value3
+    };
+    return {
+      success: false,
+      error: TypeValidationError3.wrap({
+        value: value3,
+        cause: result.error,
+        context
+      }),
+      rawValue: value3
+    };
+  } catch (error62) {
+    return {
+      success: false,
+      error: TypeValidationError3.wrap({
+        value: value3,
+        cause: error62,
+        context
+      }),
+      rawValue: value3
+    };
+  }
+}
+async function parseJSON2({ text: text6, schema: schema3 }) {
+  try {
+    const value3 = secureJsonParse2(text6);
+    if (schema3 == null) return value3;
+    return await validateTypes2({
+      value: value3,
+      schema: schema3
+    });
+  } catch (error62) {
+    if (JSONParseError2.isInstance(error62) || TypeValidationError3.isInstance(error62)) throw error62;
+    throw new JSONParseError2({
+      text: text6,
+      cause: error62
+    });
+  }
+}
+async function safeParseJSON2({ text: text6, schema: schema3 }) {
+  try {
+    const value3 = secureJsonParse2(text6);
+    if (schema3 == null) return {
+      success: true,
+      value: value3,
+      rawValue: value3
+    };
+    return await safeValidateTypes2({
+      value: value3,
+      schema: schema3
+    });
+  } catch (error62) {
+    return {
+      success: false,
+      error: JSONParseError2.isInstance(error62) ? error62 : new JSONParseError2({
+        text: text6,
+        cause: error62
+      }),
+      rawValue: void 0
+    };
+  }
+}
+var DEFAULT_MAX_EVENT_SIZE2 = 67108864;
+function parseJsonEventStream2({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE2 }) {
+  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
+    if (data === "[DONE]") return;
+    controller.enqueue(await safeParseJSON2({
+      text: data,
+      schema: schema3
+    }));
+  } }));
+}
+async function parseProviderOptions2({ provider, providerOptions, schema: schema3 }) {
+  if (providerOptions?.[provider] == null) return;
+  const parsedProviderOptions = await safeValidateTypes2({
+    value: providerOptions[provider],
+    schema: schema3
+  });
+  if (!parsedProviderOptions.success) throw new InvalidArgumentError3({
+    argument: "providerOptions",
+    message: `invalid ${provider} provider options`,
+    cause: parsedProviderOptions.error
+  });
+  return parsedProviderOptions.value;
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/schema-ba7249aa.js
 function addAdditionalPropertiesToJsonSchema2(jsonSchema4) {
   if (jsonSchema4.type === "object" || Array.isArray(jsonSchema4.type) && jsonSchema4.type.includes("object")) {
     const { additionalProperties } = jsonSchema4;
@@ -77821,31 +78702,31 @@ var primitiveMappings2 = {
 function parseUnionDef2(def, refs) {
   const options2 = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options2.every((x) => x._def.typeName in primitiveMappings2 && (!x._def.checks || !x._def.checks.length))) {
-    const types = [];
+    const types2 = [];
     for (const x of options2) {
       const type = primitiveMappings2[x._def.typeName];
-      if (type && !types.includes(type)) types.push(type);
+      if (type && !types2.includes(type)) types2.push(type);
     }
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options2.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = [];
+    const types2 = [];
     for (const x of options2) {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
         case "number":
         case "boolean":
-          types.push(type);
+          types2.push(type);
           break;
         case "bigint":
-          types.push("integer");
+          types2.push("integer");
           break;
         case "object":
-          if (x._def.value === null) types.push("null");
+          if (x._def.value === null) types2.push("null");
       }
     }
-    if (types.length === options2.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options2.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       const values = [];
       for (const x of options2) if (!values.includes(x._def.value)) values.push(x._def.value);
       return {
@@ -78243,28 +79124,6 @@ var zod3ToJsonSchema2 = (schema3, options2) => {
   combined2.$schema = "http://json-schema.org/draft-07/schema#";
   return combined2;
 };
-var schemaSymbol2 = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
-function lazySchema2(createSchema) {
-  let schema3;
-  return () => {
-    if (schema3 == null) schema3 = createSchema();
-    return schema3;
-  };
-}
-function jsonSchema2(jsonSchema4, { validate: validate2 } = {}) {
-  return {
-    [schemaSymbol2]: true,
-    _type: void 0,
-    get jsonSchema() {
-      if (typeof jsonSchema4 === "function") jsonSchema4 = jsonSchema4();
-      return jsonSchema4;
-    },
-    validate: validate2
-  };
-}
-function isSchema2(value3) {
-  return typeof value3 === "object" && value3 !== null && schemaSymbol2 in value3 && value3[schemaSymbol2] === true && "jsonSchema" in value3 && "validate" in value3;
-}
 function asSchema2(schema3) {
   return schema3 == null ? jsonSchema2({
     type: "object",
@@ -78276,330 +79135,27 @@ function standardSchema2(standardSchema4) {
   return jsonSchema2(() => {
     if (!hasStandardJsonSchema2(standardSchema4)) throw new Error(`Standard schema vendor '${standardSchema4["~standard"].vendor}' does not support JSON Schema conversion.`);
     return addAdditionalPropertiesToJsonSchema2(standardSchema4["~standard"].jsonSchema.input({ target: "draft-07" }));
-  }, { validate: async (value3) => {
-    const result = await standardSchema4["~standard"].validate(value3);
-    return result.issues === void 0 && "value" in result ? {
-      success: true,
-      value: result.value
-    } : {
-      success: false,
-      error: new TypeValidationError({
-        value: value3,
-        cause: result.issues
-      })
-    };
-  } });
+  }, { validate: (value3) => validateStandardSchema(standardSchema4, value3) });
 }
 function hasStandardJsonSchema2(schema3) {
   return schema3["~standard"].jsonSchema != null;
 }
 function zod3Schema2(zodSchema4, options2) {
   const useReferences = options2?.useReferences ?? false;
-  return jsonSchema2(() => zod3ToJsonSchema2(zodSchema4, { $refStrategy: useReferences ? "root" : "none" }), { validate: async (value3) => {
-    const result = await zodSchema4.safeParseAsync(value3);
-    return result.success ? {
-      success: true,
-      value: result.data
-    } : {
-      success: false,
-      error: result.error
-    };
-  } });
+  return jsonSchema2(() => zod3ToJsonSchema2(zodSchema4, { $refStrategy: useReferences ? "root" : "none" }), { validate: (value3) => validateZod3Schema(zodSchema4, value3) });
 }
 function zod4Schema2(zodSchema4, options2) {
-  if (!config().localeError) config(en_default());
+  ensureZod4DefaultLocale();
   const useReferences = options2?.useReferences ?? false;
   return jsonSchema2(() => addAdditionalPropertiesToJsonSchema2(toJSONSchema(zodSchema4, {
     target: "draft-7",
     io: "input",
     reused: useReferences ? "ref" : "inline"
-  })), { validate: async (value3) => {
-    const result = await safeParseAsync2(zodSchema4, value3);
-    return result.success ? {
-      success: true,
-      value: result.data
-    } : {
-      success: false,
-      error: result.error
-    };
-  } });
-}
-function isZod4Schema2(zodSchema4) {
-  return "_zod" in zodSchema4;
+  })), { validate: (value3) => validateZod4Schema(zodSchema4, value3) });
 }
 function zodSchema2(zodSchema4, options2) {
   if (isZod4Schema2(zodSchema4)) return zod4Schema2(zodSchema4, options2);
   else return zod3Schema2(zodSchema4, options2);
-}
-async function validateTypes2({ value: value3, schema: schema3, context }) {
-  const result = await safeValidateTypes2({
-    value: value3,
-    schema: schema3,
-    context
-  });
-  if (!result.success) throw TypeValidationError.wrap({
-    value: value3,
-    cause: result.error,
-    context
-  });
-  return result.value;
-}
-async function safeValidateTypes2({ value: value3, schema: schema3, context }) {
-  const actualSchema = asSchema2(schema3);
-  try {
-    if (actualSchema.validate == null) return {
-      success: true,
-      value: value3,
-      rawValue: value3
-    };
-    const result = await actualSchema.validate(value3);
-    if (result.success) return {
-      success: true,
-      value: result.value,
-      rawValue: value3
-    };
-    return {
-      success: false,
-      error: TypeValidationError.wrap({
-        value: value3,
-        cause: result.error,
-        context
-      }),
-      rawValue: value3
-    };
-  } catch (error62) {
-    return {
-      success: false,
-      error: TypeValidationError.wrap({
-        value: value3,
-        cause: error62,
-        context
-      }),
-      rawValue: value3
-    };
-  }
-}
-async function parseJSON2({ text: text6, schema: schema3 }) {
-  try {
-    const value3 = secureJsonParse2(text6);
-    if (schema3 == null) return value3;
-    return await validateTypes2({
-      value: value3,
-      schema: schema3
-    });
-  } catch (error62) {
-    if (JSONParseError.isInstance(error62) || TypeValidationError.isInstance(error62)) throw error62;
-    throw new JSONParseError({
-      text: text6,
-      cause: error62
-    });
-  }
-}
-async function safeParseJSON2({ text: text6, schema: schema3 }) {
-  try {
-    const value3 = secureJsonParse2(text6);
-    if (schema3 == null) return {
-      success: true,
-      value: value3,
-      rawValue: value3
-    };
-    return await safeValidateTypes2({
-      value: value3,
-      schema: schema3
-    });
-  } catch (error62) {
-    return {
-      success: false,
-      error: JSONParseError.isInstance(error62) ? error62 : new JSONParseError({
-        text: text6,
-        cause: error62
-      }),
-      rawValue: void 0
-    };
-  }
-}
-var DEFAULT_MAX_EVENT_SIZE2 = 67108864;
-function parseJsonEventStream2({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE2 }) {
-  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
-    if (data === "[DONE]") return;
-    controller.enqueue(await safeParseJSON2({
-      text: data,
-      schema: schema3
-    }));
-  } }));
-}
-async function parseProviderOptions2({ provider, providerOptions, schema: schema3 }) {
-  if (providerOptions?.[provider] == null) return;
-  const parsedProviderOptions = await safeValidateTypes2({
-    value: providerOptions[provider],
-    schema: schema3
-  });
-  if (!parsedProviderOptions.success) throw new InvalidArgumentError({
-    argument: "providerOptions",
-    message: `invalid ${provider} provider options`,
-    cause: parsedProviderOptions.error
-  });
-  return parsedProviderOptions.value;
-}
-var getOriginalFetch2 = () => globalThis.fetch;
-var postJsonToApi2 = async ({ url: url3, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi2({
-  url: url3,
-  headers: {
-    "Content-Type": "application/json",
-    ...headers
-  },
-  body: {
-    content: JSON.stringify(body),
-    values: body
-  },
-  failedResponseHandler,
-  successfulResponseHandler,
-  abortSignal,
-  fetch: fetch2
-});
-var postToApi2 = async ({ url: url3, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch2() }) => {
-  try {
-    const response = await fetch2(url3, {
-      method: "POST",
-      headers: withUserAgentSuffix2(headers, `ai-sdk-provider-utils/${VERSION4}`, getRuntimeEnvironmentUserAgent2()),
-      body: body.content,
-      signal: abortSignal
-    });
-    const responseHeaders = extractResponseHeaders2(response);
-    if (!response.ok) {
-      let errorInformation;
-      try {
-        errorInformation = await failedResponseHandler({
-          response,
-          url: url3,
-          requestBodyValues: body.values
-        });
-      } catch (error62) {
-        if (isAbortError2(error62) || APICallError.isInstance(error62)) throw error62;
-        throw new APICallError({
-          message: "Failed to process error response",
-          cause: error62,
-          statusCode: response.status,
-          url: url3,
-          responseHeaders,
-          requestBodyValues: body.values
-        });
-      }
-      throw errorInformation.value;
-    }
-    try {
-      return await successfulResponseHandler({
-        response,
-        url: url3,
-        requestBodyValues: body.values
-      });
-    } catch (error62) {
-      if (error62 instanceof Error) {
-        if (isAbortError2(error62) || APICallError.isInstance(error62)) throw error62;
-      }
-      throw new APICallError({
-        message: "Failed to process successful response",
-        cause: error62,
-        statusCode: response.status,
-        url: url3,
-        responseHeaders,
-        requestBodyValues: body.values
-      });
-    }
-  } catch (error62) {
-    throw handleFetchError2({
-      error: error62,
-      url: url3,
-      requestBodyValues: body.values
-    });
-  }
-};
-function tool2(tool4) {
-  return tool4;
-}
-var telemetryRedaction2 = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
-function withTelemetryRedaction2(value3, redact) {
-  return Object.create(Object.getPrototypeOf(value3), {
-    ...Object.getOwnPropertyDescriptors(value3),
-    [telemetryRedaction2]: {
-      value: redact,
-      configurable: true
-    }
-  });
-}
-function redactTelemetryValue2(value3) {
-  if (value3 == null || typeof value3 !== "object") return value3;
-  const redact = Object.getOwnPropertyDescriptor(value3, telemetryRedaction2)?.value;
-  if (typeof redact !== "function") return value3;
-  try {
-    return redact(value3);
-  } catch {
-    return;
-  }
-}
-function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
-  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool2({
-    type: "provider",
-    isProviderExecuted: true,
-    id,
-    args: redactArgs == null ? args : withTelemetryRedaction2(args, redactArgs),
-    inputSchema,
-    outputSchema: outputSchema3,
-    onInputStart,
-    onInputDelta,
-    onInputAvailable,
-    supportsDeferredResults
-  });
-}
-async function resolve5(value3) {
-  if (typeof value3 === "function") value3 = value3();
-  return value3;
-}
-var retryWithExponentialBackoff2 = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal2(f, {
-  maxRetries,
-  delayInMs: initialDelayInMs,
-  backoffFactor,
-  abortSignal,
-  shouldRetry,
-  getDelayInMs,
-  createRetryError
-});
-async function retryWithExponentialBackoffInternal2(f, { maxRetries, delayInMs, backoffFactor, abortSignal, shouldRetry, getDelayInMs, createRetryError }, errors4 = []) {
-  try {
-    return await f();
-  } catch (error62) {
-    if (isAbortError2(error62)) throw error62;
-    if (maxRetries === 0) throw error62;
-    const errorMessage2 = getErrorMessage(error62);
-    const newErrors = [...errors4, error62];
-    const tryNumber = newErrors.length;
-    if (tryNumber > maxRetries) throw createRetryError({
-      message: `Failed after ${tryNumber} attempts. Last error: ${errorMessage2}`,
-      reason: "maxRetriesExceeded",
-      errors: newErrors
-    });
-    if (await shouldRetry(error62) && tryNumber <= maxRetries) {
-      await delay3(getDelayInMs({
-        error: error62,
-        exponentialBackoffDelay: delayInMs
-      }), { abortSignal });
-      return retryWithExponentialBackoffInternal2(f, {
-        maxRetries,
-        delayInMs: backoffFactor * delayInMs,
-        backoffFactor,
-        abortSignal,
-        shouldRetry,
-        getDelayInMs,
-        createRetryError
-      }, newErrors);
-    }
-    if (tryNumber === 1) throw error62;
-    throw createRetryError({
-      message: `Failed after ${tryNumber} attempts with non-retryable error: '${errorMessage2}'`,
-      reason: "errorNotRetryable",
-      errors: newErrors
-    });
-  }
 }
 var DEFAULT_BINARY_FIELD_MIN_BYTES2 = 65536;
 var QUOTE2 = 34;
@@ -78618,7 +79174,7 @@ var BLOB2 = 3;
 function compileBinaryFieldPaths2(paths) {
   const root = /* @__PURE__ */ new Map();
   for (const path of paths) {
-    if (!/^(?:[\w-]+|\[\*])(?:\.[\w-]+|\[\*])*$/.test(path)) throw new InvalidArgumentError({
+    if (!/^(?:[\w-]+|\[\*])(?:\.[\w-]+|\[\*])*$/.test(path)) throw new InvalidArgumentError3({
       argument: "experimental_binaryFields",
       message: `Invalid binary field path "${path}"`
     });
@@ -78827,7 +79383,7 @@ function withBinaryFields2(schema3, binaries) {
     return result;
   } });
 }
-var textDecoder2 = new TextDecoder();
+var textDecoder3 = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES2 = 67108864;
 function wrapResponseBodyStream2({ stream, url: url3, requestBodyValues, statusCode, responseHeaders }) {
   const reader3 = stream.getReader();
@@ -78853,7 +79409,7 @@ function wrapResponseBodyStream2({ stream, url: url3, requestBodyValues, statusC
           return;
         }
         controller.error(handleFetchError2({
-          error: new APICallError({
+          error: new APICallError2({
             message: "Failed to process successful response",
             cause: error62,
             statusCode,
@@ -78876,7 +79432,7 @@ function wrapResponseBodyStream2({ stream, url: url3, requestBodyValues, statusC
   });
 }
 async function readResponseBodyAsText2({ response, url: url3 }) {
-  return textDecoder2.decode(await readResponseWithSizeLimit2({
+  return textDecoder3.decode(await readResponseWithSizeLimit2({
     response,
     url: url3
   }));
@@ -78889,7 +79445,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
   const responseHeaders = extractResponseHeaders2(response);
   if (responseBody.trim() === "") return {
     responseHeaders,
-    value: new APICallError({
+    value: new APICallError2({
       message: response.statusText,
       url: url3,
       requestBodyValues,
@@ -78906,7 +79462,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
     });
     return {
       responseHeaders,
-      value: new APICallError({
+      value: new APICallError2({
         message: errorToMessage(parsedError),
         url: url3,
         requestBodyValues,
@@ -78920,7 +79476,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
   } catch {
     return {
       responseHeaders,
-      value: new APICallError({
+      value: new APICallError2({
         message: response.statusText,
         url: url3,
         requestBodyValues,
@@ -78934,7 +79490,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
 };
 var createEventSourceResponseHandler2 = (chunkSchema, { maxEventSize } = {}) => async ({ response, url: url3, requestBodyValues }) => {
   const responseHeaders = extractResponseHeaders2(response);
-  if (response.body == null) throw new EmptyResponseBodyError({});
+  if (response.body == null) throw new EmptyResponseBodyError2({});
   return {
     responseHeaders,
     value: parseJsonEventStream2({
@@ -78975,7 +79531,7 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
       schema: schema3
     });
     const responseHeaders = extractResponseHeaders2(response);
-    if (!parsedResult.success) throw new APICallError({
+    if (!parsedResult.success) throw new APICallError2({
       message: "Invalid JSON response",
       cause: parsedResult.error,
       statusCode: response.status,
@@ -78992,13 +79548,13 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
   };
 };
 var createJsonLinesResponseHandler2 = (responseSchema, { maxLineBytes = DEFAULT_MAX_JSON_LINE_BYTES2 } = {}) => {
-  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes <= 0) throw new InvalidArgumentError({
+  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes <= 0) throw new InvalidArgumentError3({
     argument: "maxLineBytes",
     message: "maxLineBytes must be a positive safe integer."
   });
   return async ({ response, url: url3 }) => {
     const responseHeaders = extractResponseHeaders2(response);
-    if (response.body == null) throw new EmptyResponseBodyError({});
+    if (response.body == null) throw new EmptyResponseBodyError2({});
     return {
       responseHeaders,
       value: parseJsonLines2({
@@ -79057,7674 +79613,671 @@ async function* parseJsonLines2({ stream, schema: schema3, url: url3, maxLineByt
     reader3.releaseLock();
   }
 }
-function isJSONSerializable2(value3) {
-  if (value3 === null || value3 === void 0) return true;
-  const type = typeof value3;
-  if (type === "string" || type === "number" || type === "boolean") return true;
-  if (type === "function" || type === "symbol" || type === "bigint") return false;
-  if (Array.isArray(value3)) return value3.every(isJSONSerializable2);
-  if (Object.getPrototypeOf(value3) === Object.prototype) return Object.values(value3).every(isJSONSerializable2);
-  return false;
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
+function cacheKey(kind2, format, model, ...input2) {
+  return hash16("sha256", canonicalJson([kind2, format, model.provider, model.modelId, ...input2]));
 }
-var name6 = "AI_SerializationError";
-var marker6 = `vercel.ai.error.${name6}`;
-var symbol7 = Symbol.for(marker6);
-var SerializationError2 = class extends AISDKError {
-  constructor({ message = "Failed to serialize value.", cause } = {}) {
-    super({
-      name: name6,
-      message,
-      cause
-    });
-    this[symbol7] = true;
+function canonicalJson(value3) {
+  const json4 = JSON.parse(JSON.stringify(value3, digestOfBytes));
+  return canonical3(json4);
+}
+function digestOfBytes(key, value3) {
+  const original = Reflect.get(this, key);
+  if (ArrayBuffer.isView(original))
+    return {
+      sha256: hash16("sha256", new Uint8Array(original.buffer, original.byteOffset, original.byteLength))
+    };
+  if (types.isAnyArrayBuffer(original))
+    return { sha256: hash16("sha256", new Uint8Array(original)) };
+  return value3;
+}
+function canonical3(value3) {
+  if (Array.isArray(value3))
+    return `[${value3.map(canonical3).join(",")}]`;
+  if (value3 !== null && typeof value3 === "object") {
+    const members2 = Object.entries(value3).toSorted(([a], [b]) => a < b ? -1 : 1).map(([key, member]) => `${JSON.stringify(key)}:${canonical3(member)}`);
+    return `{${members2.join(",")}}`;
   }
-  static isInstance(error62) {
-    return AISDKError.hasMarker(error62, marker6);
-  }
-};
-function serializeModelOptions2(options2) {
-  const serializableConfig = {};
-  for (const [key, value3] of Object.entries(options2.config)) if (key === "headers") {
-    const resolvedHeaders = resolveSync2(value3);
-    if (isJSONSerializable2(resolvedHeaders)) serializableConfig[key] = resolvedHeaders;
-  } else if (isJSONSerializable2(value3)) serializableConfig[key] = value3;
-  return {
-    modelId: options2.modelId,
-    config: serializableConfig
-  };
+  return JSON.stringify(value3);
 }
-function resolveSync2(value3) {
-  let next = value3;
-  if (typeof value3 === "function") next = value3();
-  if (next instanceof Promise) throw new SerializationError2({ message: "Cannot serialize asynchronous model options." });
-  return next;
-}
-var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
-var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
-var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
-function parseSpeechStreamPart2(text6) {
-  let value3;
-  try {
-    value3 = secureJsonParse2(text6);
-  } catch {
-    return;
-  }
-  if (!isRecord10(value3)) return;
-  const part = value3;
-  switch (part.type) {
-    case "stream-start": {
-      if (!Array.isArray(part.warnings)) return;
-      const warnings = part.warnings.filter((warning) => !isUnknownWarningType2(warning));
-      return warnings.every(isWarning$12) ? {
-        ...part,
-        warnings
-      } : void 0;
-    }
-    case "audio":
-      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
-    case "finish":
-      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
-    case "response-metadata": {
-      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord10))) return;
-      const timestamp = part.timestamp;
-      if (timestamp == null) return {
-        ...part,
-        timestamp: void 0
-      };
-      if (typeof timestamp !== "string") return;
-      const revived = new Date(timestamp);
-      return Number.isNaN(revived.getTime()) ? void 0 : {
-        ...part,
-        timestamp: revived
-      };
-    }
-    case "raw":
-      return "rawValue" in part ? part : void 0;
-    case "error":
-      return "error" in part ? part : void 0;
-    default:
-      return;
-  }
-}
-function isString$12(value3) {
-  return typeof value3 === "string";
-}
-function isOptional$12(value3, check2) {
-  return value3 === void 0 || check2(value3);
-}
-var knownWarningTypes2 = /* @__PURE__ */ new Set([
-  "compatibility",
-  "deprecated",
-  "other",
-  "unsupported"
-]);
-function isUnknownWarningType2(value3) {
-  return isRecord10(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
-}
-function isWarning$12(value3) {
-  if (!isRecord10(value3)) return false;
-  switch (value3.type) {
-    case "compatibility":
-    case "unsupported":
-      return isString$12(value3.feature) && isOptional$12(value3.details, isString$12);
-    case "deprecated":
-      return isString$12(value3.setting) && isString$12(value3.message);
-    case "other":
-      return isString$12(value3.message);
-    default:
-      return false;
-  }
-}
-function isAudioFormat2(value3) {
-  return isRecord10(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
-}
-function isUsage2(value3) {
-  return isRecord10(value3) && [
-    "inputCharacters",
-    "inputTokens",
-    "outputTokens"
-  ].every((key) => isOptional$12(value3[key], (count) => typeof count === "number"));
-}
-var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
-var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart2(text6) {
-  let value3;
-  try {
-    value3 = secureJsonParse2(text6);
-  } catch {
-    return;
-  }
-  if (value3 == null || typeof value3 !== "object" || Array.isArray(value3)) return;
-  const part = value3;
-  switch (part.type) {
-    case "stream-start":
-      return Array.isArray(part.warnings) && part.warnings.every(isWarning2) ? part : void 0;
-    case "transcript-delta":
-      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
-    case "transcript-partial":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
-    case "transcript-final":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
-    case "finish":
-      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord10) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
-    case "response-metadata": {
-      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord10))) return;
-      const timestamp = part.timestamp;
-      if (timestamp == null) return {
-        ...part,
-        timestamp: void 0
-      };
-      if (typeof timestamp !== "string") return;
-      const revived = new Date(timestamp);
-      return Number.isNaN(revived.getTime()) ? void 0 : {
-        ...part,
-        timestamp: revived
-      };
-    }
-    case "raw":
-      return "rawValue" in part ? part : void 0;
-    case "error":
-      return "error" in part ? part : void 0;
-    default:
-      return;
-  }
-}
-function isString2(value3) {
-  return typeof value3 === "string";
-}
-function isNumber2(value3) {
-  return typeof value3 === "number";
-}
-function isOptional2(value3, check2) {
-  return value3 === void 0 || check2(value3);
-}
-function isWarning2(value3) {
-  return isRecord10(value3) && isString2(value3.type);
-}
-function isSegment2(value3) {
-  return isRecord10(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
-}
-function withoutTrailingSlash2(url3) {
-  return url3?.replace(/\/$/, "");
+function undecodable(key, cause) {
+  return new Error(`The stored value of the key ${key} does not decode.`, cause === void 0 ? {} : { cause });
 }
 
-// ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/gateway/dist/index.js
-var import_oidc2 = __toESM(require_dist2(), 1);
-var GATEWAY_REALTIME_SUBPROTOCOL2 = "ai-gateway-realtime.v1";
-var GATEWAY_TRANSCRIPTION_SUBPROTOCOL2 = "ai-gateway-transcription.v1";
-var GATEWAY_SPEECH_SUBPROTOCOL2 = "ai-gateway-speech.v1";
-var GATEWAY_AUTH_SUBPROTOCOL_PREFIX2 = "ai-gateway-auth.";
-var GATEWAY_TEAM_SUBPROTOCOL_PREFIX2 = "ai-gateway-team.";
-function getGatewayRealtimeProtocols2(token, options2) {
-  return buildGatewayProtocols2(GATEWAY_REALTIME_SUBPROTOCOL2, token, options2);
-}
-function getGatewayTranscriptionProtocols2(token, options2) {
-  return buildGatewayProtocols2(GATEWAY_TRANSCRIPTION_SUBPROTOCOL2, token, options2);
-}
-function getGatewaySpeechProtocols2(token, options2) {
-  return buildGatewayProtocols2(GATEWAY_SPEECH_SUBPROTOCOL2, token, options2);
-}
-function buildGatewayProtocols2(marker13, token, options2) {
-  const protocols = [marker13, `${GATEWAY_AUTH_SUBPROTOCOL_PREFIX2}${token}`];
-  if (options2?.teamIdOrSlug) protocols.push(`${GATEWAY_TEAM_SUBPROTOCOL_PREFIX2}${encodeSubprotocolValue2(options2.teamIdOrSlug)}`);
-  return protocols;
-}
-function encodeSubprotocolValue2(value3) {
-  const bytes = new TextEncoder().encode(value3);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
-}
-var z4 = {
-  any: any2,
-  array: array2,
-  boolean: boolean4,
-  catchall,
-  describe: describe6,
-  discriminatedUnion: discriminatedUnion2,
-  enum: _enum3,
-  extend: extend2,
-  instanceof: _instanceof2,
-  int: int2,
-  json: json3,
-  length: _length,
-  literal: literal3,
-  maxLength: _maxLength,
-  maximum: _lte,
-  minLength: _minLength,
-  minimum: _gte,
-  never: never2,
-  nullable: nullable2,
-  nullish: nullish3,
-  number: number4,
-  object: object2,
-  optional: optional2,
-  pipe: pipe2,
-  record: record5,
-  refine: refine2,
-  string: string4,
-  transform: transform2,
-  union: union2,
-  unknown: unknown3,
-  url: url2
-};
-function describe6(schema3, description) {
-  const clone2 = schema3.clone();
-  globalRegistry.add(clone2, { description });
-  return clone2;
-}
-var symbol$117 = /* @__PURE__ */ Symbol.for("vercel.ai.gateway.error");
-var GatewayError3 = class GatewayError4 extends Error {
-  constructor({ message, statusCode = 500, cause, generationId, isRetryable = statusCode != null && (statusCode === 408 || statusCode === 409 || statusCode === 429 || statusCode >= 500) }) {
-    super(generationId ? `${message} [${generationId}]` : message);
-    this[symbol$117] = true;
-    this.statusCode = statusCode;
-    this.cause = cause;
-    this.generationId = generationId;
-    this.isRetryable = isRetryable;
-  }
-  /**
-  * Checks if the given error is a Gateway Error.
-  * @param {unknown} error - The error to check.
-  * @returns {boolean} True if the error is a Gateway Error, false otherwise.
-  */
-  static isInstance(error62) {
-    return GatewayError4.hasMarker(error62);
-  }
-  static hasMarker(error62) {
-    return typeof error62 === "object" && error62 !== null && symbol$117 in error62 && error62[symbol$117] === true;
-  }
-};
-var name$105 = "GatewayAuthenticationError";
-var marker$105 = `vercel.ai.gateway.error.${name$105}`;
-var symbol$105 = Symbol.for(marker$105);
-var GatewayAuthenticationError3 = class GatewayAuthenticationError4 extends GatewayError3 {
-  constructor({ message = "Authentication failed", statusCode = 401, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$105] = true;
-    this.name = name$105;
-    this.type = "authentication_error";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$105 in error62;
-  }
-  /**
-  * Creates a contextual error message when authentication fails
-  */
-  static createContextualError({ apiKeyProvided, oidcTokenProvided, statusCode = 401, cause, generationId }) {
-    let contextualMessage;
-    if (apiKeyProvided) contextualMessage = `AI Gateway authentication failed: Invalid API key or token.
-
-Create a new API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
-
-Provide an API key or Vercel access token via 'apiKey' option or 'AI_GATEWAY_API_KEY' environment variable.`;
-    else if (oidcTokenProvided) contextualMessage = `AI Gateway authentication failed: Invalid OIDC token.
-
-Run 'npx vercel link' to link your project, then 'vc env pull' to fetch the token.
-
-Alternatively, use an API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
-or pass a Vercel access token via the 'apiKey' option.`;
-    else contextualMessage = `AI Gateway authentication failed: No authentication provided.
-
-Option 1 - API key:
-Create an API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
-Provide via 'apiKey' option or 'AI_GATEWAY_API_KEY' environment variable.
-
-Option 2 - Vercel access token:
-Pass a Vercel personal access token or Vercel app access token via the 'apiKey' option.
-
-Option 3 - OIDC token:
-Run 'npx vercel link' to link your project, then 'vc env pull' to fetch the token.`;
-    return new GatewayAuthenticationError4({
-      message: contextualMessage,
-      statusCode,
-      cause,
-      generationId
-    });
-  }
-};
-var name$95 = "GatewayInvalidRequestError";
-var marker$95 = `vercel.ai.gateway.error.${name$95}`;
-var symbol$95 = Symbol.for(marker$95);
-var GatewayInvalidRequestError2 = class extends GatewayError3 {
-  constructor({ message = "Invalid request", statusCode = 400, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$95] = true;
-    this.name = name$95;
-    this.type = "invalid_request_error";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$95 in error62;
-  }
-};
-var name$85 = "GatewayRateLimitError";
-var marker$85 = `vercel.ai.gateway.error.${name$85}`;
-var symbol$85 = Symbol.for(marker$85);
-var GatewayRateLimitError2 = class extends GatewayError3 {
-  constructor({ message = "Rate limit exceeded", statusCode = 429, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$85] = true;
-    this.name = name$85;
-    this.type = "rate_limit_exceeded";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$85 in error62;
-  }
-};
-var name$75 = "GatewayModelNotFoundError";
-var marker$75 = `vercel.ai.gateway.error.${name$75}`;
-var symbol$75 = Symbol.for(marker$75);
-var modelNotFoundParamSchema2 = lazySchema2(() => zodSchema2(z4.object({ modelId: z4.string() })));
-var GatewayModelNotFoundError2 = class extends GatewayError3 {
-  constructor({ message = "Model not found", statusCode = 404, modelId, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$75] = true;
-    this.name = name$75;
-    this.type = "model_not_found";
-    this.modelId = modelId;
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$75 in error62;
-  }
-};
-var name$65 = "GatewayNotFoundError";
-var marker$65 = `vercel.ai.gateway.error.${name$65}`;
-var symbol$65 = Symbol.for(marker$65);
-var GatewayNotFoundError2 = class extends GatewayError3 {
-  constructor({ message = "Resource not found", statusCode = 404, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$65] = true;
-    this.name = name$65;
-    this.type = "not_found";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$65 in error62;
-  }
-};
-var name$55 = "GatewayInternalServerError";
-var marker$55 = `vercel.ai.gateway.error.${name$55}`;
-var symbol$55 = Symbol.for(marker$55);
-var GatewayInternalServerError2 = class extends GatewayError3 {
-  constructor({ message = "Internal server error", statusCode = 500, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$55] = true;
-    this.name = name$55;
-    this.type = "internal_server_error";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$55 in error62;
-  }
-};
-var name$45 = "GatewayFailedDependencyError";
-var marker$45 = `vercel.ai.gateway.error.${name$45}`;
-var symbol$45 = Symbol.for(marker$45);
-var GatewayFailedDependencyError2 = class extends GatewayError3 {
-  constructor({ message = "Failed dependency", statusCode = 424, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$45] = true;
-    this.name = name$45;
-    this.type = "failed_dependency";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$45 in error62;
-  }
-};
-var name$35 = "GatewayForbiddenError";
-var marker$35 = `vercel.ai.gateway.error.${name$35}`;
-var symbol$35 = Symbol.for(marker$35);
-var forbiddenParamSchema2 = lazySchema2(() => zodSchema2(z4.object({ ruleId: z4.string() })));
-var GatewayForbiddenError2 = class extends GatewayError3 {
-  constructor({ message = "Forbidden", statusCode = 403, cause, generationId, ruleId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$35] = true;
-    this.name = name$35;
-    this.type = "forbidden";
-    this.ruleId = ruleId;
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$35 in error62;
-  }
-};
-var name$25 = "GatewayAccessPolicyDeniedError";
-var marker$25 = `vercel.ai.gateway.error.${name$25}`;
-var symbol$25 = Symbol.for(marker$25);
-var accessPolicyDeniedParamSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  policyIds: z4.optional(z4.array(z4.string())),
-  removedModels: z4.optional(z4.array(z4.string())),
-  removedProviders: z4.optional(z4.array(z4.string()))
-})));
-var GatewayAccessPolicyDeniedError2 = class extends GatewayError3 {
-  constructor({ message = "Access policy denied", statusCode = 403, cause, generationId, policyIds, removedModels, removedProviders } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol$25] = true;
-    this.name = name$25;
-    this.type = "access_policy_denied";
-    this.policyIds = policyIds;
-    this.removedModels = removedModels;
-    this.removedProviders = removedProviders;
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$25 in error62;
-  }
-};
-var name$115 = "GatewayResponseError";
-var marker$116 = `vercel.ai.gateway.error.${name$115}`;
-var symbol$118 = Symbol.for(marker$116);
-var GatewayResponseError2 = class extends GatewayError3 {
-  constructor({ message = "Invalid response from Gateway", statusCode = 502, response, validationError, cause, generationId, isRetryable } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId,
-      isRetryable
-    });
-    this[symbol$118] = true;
-    this.name = name$115;
-    this.type = "response_error";
-    this.response = response;
-    this.validationError = validationError;
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol$118 in error62;
-  }
-};
-async function createGatewayErrorFromResponse2({ response, statusCode, defaultMessage = "Gateway request failed", cause, authMethod, isRetryable }) {
-  const parseResult = await safeValidateTypes2({
-    value: response,
-    schema: gatewayErrorResponseSchema2
-  });
-  if (!parseResult.success) {
-    const rawGenerationId = typeof response === "object" && response !== null && "generationId" in response ? response.generationId : void 0;
-    return new GatewayResponseError2({
-      message: `Invalid error response format: ${defaultMessage}`,
-      statusCode,
-      response,
-      validationError: parseResult.error,
-      cause,
-      generationId: rawGenerationId,
-      isRetryable
-    });
-  }
-  const validatedResponse = parseResult.value;
-  const errorType = validatedResponse.error.type;
-  const message = validatedResponse.error.message;
-  const generationId = validatedResponse.generationId ?? void 0;
-  switch (errorType) {
-    case "authentication_error":
-      return GatewayAuthenticationError3.createContextualError({
-        apiKeyProvided: authMethod === "api-key",
-        oidcTokenProvided: authMethod === "oidc",
-        statusCode,
-        cause,
-        generationId
-      });
-    case "invalid_request_error":
-      return new GatewayInvalidRequestError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-    case "rate_limit_exceeded":
-      return new GatewayRateLimitError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-    case "model_not_found": {
-      const modelResult = await safeValidateTypes2({
-        value: validatedResponse.error.param,
-        schema: modelNotFoundParamSchema2
-      });
-      return new GatewayModelNotFoundError2({
-        message,
-        statusCode,
-        modelId: modelResult.success ? modelResult.value.modelId : void 0,
-        cause,
-        generationId
-      });
-    }
-    case "not_found":
-      return new GatewayNotFoundError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-    case "internal_server_error":
-      return new GatewayInternalServerError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-    case "failed_dependency":
-      return new GatewayFailedDependencyError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-    case "forbidden": {
-      const ruleResult = await safeValidateTypes2({
-        value: validatedResponse.error.param,
-        schema: forbiddenParamSchema2
-      });
-      return new GatewayForbiddenError2({
-        message,
-        statusCode,
-        cause,
-        generationId,
-        ruleId: ruleResult.success ? ruleResult.value.ruleId : void 0
-      });
-    }
-    case "access_policy_denied": {
-      const paramResult = await safeValidateTypes2({
-        value: validatedResponse.error.param,
-        schema: accessPolicyDeniedParamSchema2
-      });
-      const param = paramResult.success ? paramResult.value : void 0;
-      return new GatewayAccessPolicyDeniedError2({
-        message,
-        statusCode,
-        cause,
-        generationId,
-        policyIds: param?.policyIds,
-        removedModels: param?.removedModels,
-        removedProviders: param?.removedProviders
-      });
-    }
-    default:
-      return new GatewayInternalServerError2({
-        message,
-        statusCode,
-        cause,
-        generationId
-      });
-  }
-}
-var gatewayErrorResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  error: z4.object({
-    message: z4.string(),
-    type: z4.nullish(z4.string()),
-    param: z4.nullish(z4.unknown()),
-    code: z4.nullish(z4.union([z4.string(), z4.number()]))
-  }),
-  generationId: z4.nullish(z4.string())
-})));
-function extractApiCallResponse2(error62) {
-  if (error62.data !== void 0) return error62.data;
-  if (error62.responseBody != null) try {
-    return secureJsonParse2(error62.responseBody);
-  } catch {
-    return error62.responseBody;
-  }
-  return {};
-}
-var name7 = "GatewayTimeoutError";
-var marker7 = `vercel.ai.gateway.error.${name7}`;
-var symbol8 = Symbol.for(marker7);
-var GatewayTimeoutError3 = class GatewayTimeoutError4 extends GatewayError3 {
-  constructor({ message = "Request timed out", statusCode = 408, cause, generationId } = {}) {
-    super({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-    this[symbol8] = true;
-    this.name = name7;
-    this.type = "timeout_error";
-  }
-  static isInstance(error62) {
-    return GatewayError3.hasMarker(error62) && symbol8 in error62;
-  }
-  /**
-  * Creates a helpful timeout error message with troubleshooting guidance
-  */
-  static createTimeoutError({ originalMessage, statusCode = 408, cause, generationId }) {
-    const message = `Gateway request timed out: ${originalMessage}
-
-    This is a client-side timeout. To resolve this, increase your timeout configuration: https://vercel.com/docs/ai-gateway/capabilities/video-generation#extending-timeouts-for-node.js`;
-    return new GatewayTimeoutError4({
-      message,
-      statusCode,
-      cause,
-      generationId
-    });
-  }
-};
-function isTimeoutError2(error62) {
-  if (!(error62 instanceof Error)) return false;
-  const errorCode = error62.code;
-  if (typeof errorCode === "string") return [
-    "UND_ERR_HEADERS_TIMEOUT",
-    "UND_ERR_BODY_TIMEOUT",
-    "UND_ERR_CONNECT_TIMEOUT"
-  ].includes(errorCode);
-  return false;
-}
-async function asGatewayError2(error62, authMethod) {
-  if ((error62 instanceof Error || typeof DOMException === "function" && error62 instanceof DOMException) && (error62.name === "AbortError" || error62.name === "TimeoutError")) throw error62;
-  if (GatewayError3.isInstance(error62)) return error62;
-  if (isTimeoutError2(error62)) return GatewayTimeoutError3.createTimeoutError({
-    originalMessage: error62 instanceof Error ? error62.message : "Unknown error",
-    cause: error62
-  });
-  if (APICallError.isInstance(error62)) {
-    if (error62.cause && isTimeoutError2(error62.cause)) return GatewayTimeoutError3.createTimeoutError({
-      originalMessage: error62.message,
-      cause: error62
-    });
-    return await createGatewayErrorFromResponse2({
-      response: extractApiCallResponse2(error62),
-      statusCode: error62.statusCode ?? 500,
-      defaultMessage: "Gateway request failed",
-      cause: error62,
-      authMethod,
-      isRetryable: error62.isRetryable && (error62.statusCode == null || error62.statusCode < 400) ? true : void 0
-    });
-  }
-  return await createGatewayErrorFromResponse2({
-    response: {},
-    statusCode: 500,
-    defaultMessage: error62 instanceof Error ? `Gateway request failed: ${error62.message}` : "Unknown Gateway error",
-    cause: error62,
-    authMethod
-  });
-}
-var GATEWAY_AUTH_METHOD_HEADER2 = "ai-gateway-auth-method";
-var VERCEL_AI_GATEWAY_TEAM_HEADER2 = "x-vercel-ai-gateway-team";
-async function parseAuthMethod2(headers) {
-  const result = await safeValidateTypes2({
-    value: headers[GATEWAY_AUTH_METHOD_HEADER2],
-    schema: gatewayAuthMethodSchema2
-  });
-  return result.success ? result.value : void 0;
-}
-var gatewayAuthMethodSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.literal("api-key"), z4.literal("oidc")])));
-var KNOWN_MODEL_TYPES2 = [
-  "embedding",
-  "decision",
-  "evaluation",
-  "extraction",
-  "image",
-  "language",
-  "realtime",
-  "reranking",
-  "speech",
-  "transcription",
-  "video"
-];
-var GatewayFetchMetadata2 = class {
-  constructor(config2) {
-    this.config = config2;
-  }
-  async getAvailableModels() {
-    try {
-      const { value: value3 } = await getFromApi2({
-        url: `${this.config.baseURL}/config`,
-        validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler2(gatewayAvailableModelsResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        fetch: this.config.fetch
-      });
-      return value3;
-    } catch (error62) {
-      throw await asGatewayError2(error62);
-    }
-  }
-  async getCredits() {
-    try {
-      const baseUrl = new URL(this.config.baseURL);
-      const headers = this.config.headers ? await resolve5(this.config.headers) : void 0;
-      const url3 = new URL("/v1/credits", baseUrl.origin);
-      const teamIdOrSlug = getTeamIdOrSlug2(headers);
-      if (teamIdOrSlug) url3.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
-      const { value: value3 } = await getFromApi2({
-        url: url3.toString(),
-        validateUrl: false,
-        headers,
-        successfulResponseHandler: createJsonResponseHandler2(gatewayCreditsResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        fetch: this.config.fetch
-      });
-      return value3;
-    } catch (error62) {
-      throw await asGatewayError2(error62);
-    }
-  }
-};
-function getTeamIdOrSlug2(headers) {
-  if (!headers) return void 0;
-  for (const [name14, value3] of Object.entries(headers)) if (name14.toLowerCase() === "x-vercel-ai-gateway-team") return value3?.trim() || void 0;
-}
-var gatewayAvailableModelsResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({ models: z4.pipe(z4.array(z4.object({
-  id: z4.string(),
-  name: z4.string(),
-  description: z4.nullish(z4.string()),
-  pricing: z4.nullish(z4.pipe(z4.object({
-    input: z4.string(),
-    output: z4.string(),
-    input_cache_read: z4.nullish(z4.string()),
-    input_cache_write: z4.nullish(z4.string())
-  }), z4.transform(({ input: input2, output: output2, input_cache_read, input_cache_write }) => ({
-    input: input2,
-    output: output2,
-    ...input_cache_read ? { cachedInputTokens: input_cache_read } : {},
-    ...input_cache_write ? { cacheCreationInputTokens: input_cache_write } : {}
-  })))),
-  specification: z4.object({
-    specificationVersion: z4.literal("v4"),
-    provider: z4.string(),
-    modelId: z4.string()
-  }),
-  modelType: z4.nullish(z4.string())
-})), z4.transform((models) => models.filter((m) => m.modelType == null || KNOWN_MODEL_TYPES2.includes(m.modelType)))) })));
-var gatewayCreditsResponseSchema2 = lazySchema2(() => zodSchema2(z4.pipe(z4.object({
-  balance: z4.string(),
-  total_used: z4.string()
-}), z4.transform(({ balance, total_used }) => ({
-  balance,
-  totalUsed: total_used
-})))));
-var GatewaySpendReport2 = class {
-  constructor(config2) {
-    this.config = config2;
-  }
-  async getSpendReport(params) {
-    try {
-      const baseUrl = new URL(this.config.baseURL);
-      const searchParams = new URLSearchParams();
-      searchParams.set("start_date", params.startDate);
-      searchParams.set("end_date", params.endDate);
-      if (params.groupBy) searchParams.set("group_by", params.groupBy);
-      if (params.datePart) searchParams.set("date_part", params.datePart);
-      if (params.userId) searchParams.set("user_id", params.userId);
-      if (params.model) searchParams.set("model", params.model);
-      if (params.provider) searchParams.set("provider", params.provider);
-      if (params.credentialType) searchParams.set("credential_type", params.credentialType);
-      if (params.tags && params.tags.length > 0) searchParams.set("tags", params.tags.join(","));
-      const { value: value3 } = await getFromApi2({
-        url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
-        validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler2(gatewaySpendReportResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        fetch: this.config.fetch
-      });
-      return value3;
-    } catch (error62) {
-      throw await asGatewayError2(error62);
-    }
-  }
-};
-var gatewaySpendReportResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({ results: z4.array(z4.pipe(z4.object({
-  day: z4.optional(z4.string()),
-  hour: z4.optional(z4.string()),
-  user: z4.optional(z4.string()),
-  model: z4.optional(z4.string()),
-  tag: z4.optional(z4.string()),
-  provider: z4.optional(z4.string()),
-  credential_type: z4.optional(z4.enum(["byok", "system"])),
-  total_cost: z4.number(),
-  market_cost: z4.optional(z4.number()),
-  input_tokens: z4.optional(z4.number()),
-  output_tokens: z4.optional(z4.number()),
-  cached_input_tokens: z4.optional(z4.number()),
-  cache_creation_input_tokens: z4.optional(z4.number()),
-  reasoning_tokens: z4.optional(z4.number()),
-  request_count: z4.optional(z4.number())
-}), z4.transform(({ credential_type, total_cost, market_cost, input_tokens, output_tokens, cached_input_tokens, cache_creation_input_tokens, reasoning_tokens, request_count, ...rest }) => ({
-  ...rest,
-  ...credential_type !== void 0 ? { credentialType: credential_type } : {},
-  totalCost: total_cost,
-  ...market_cost !== void 0 ? { marketCost: market_cost } : {},
-  ...input_tokens !== void 0 ? { inputTokens: input_tokens } : {},
-  ...output_tokens !== void 0 ? { outputTokens: output_tokens } : {},
-  ...cached_input_tokens !== void 0 ? { cachedInputTokens: cached_input_tokens } : {},
-  ...cache_creation_input_tokens !== void 0 ? { cacheCreationInputTokens: cache_creation_input_tokens } : {},
-  ...reasoning_tokens !== void 0 ? { reasoningTokens: reasoning_tokens } : {},
-  ...request_count !== void 0 ? { requestCount: request_count } : {}
-})))) })));
-var GatewayGenerationInfoFetcher2 = class {
-  constructor(config2) {
-    this.config = config2;
-  }
-  async getGenerationInfo(params) {
-    try {
-      const baseUrl = new URL(this.config.baseURL);
-      const { value: value3 } = await getFromApi2({
-        url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
-        validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler2(gatewayGenerationInfoResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        fetch: this.config.fetch
-      });
-      return value3;
-    } catch (error62) {
-      throw await asGatewayError2(error62);
-    }
-  }
-};
-var gatewayGenerationInfoResponseSchema2 = lazySchema2(() => zodSchema2(z4.pipe(z4.object({ data: z4.pipe(z4.object({
-  id: z4.string(),
-  total_cost: z4.number(),
-  market_cost: z4.nullish(z4.number()),
-  surcharge_cost: z4.nullish(z4.number()),
-  gateway_cost: z4.nullish(z4.number()),
-  upstream_inference_cost: z4.number(),
-  usage: z4.number(),
-  created_at: z4.string(),
-  model: z4.string(),
-  is_byok: z4.boolean(),
-  provider_name: z4.string(),
-  streamed: z4.boolean(),
-  finish_reason: z4.string(),
-  latency: z4.number(),
-  generation_time: z4.number(),
-  native_tokens_prompt: z4.number(),
-  native_tokens_completion: z4.number(),
-  native_tokens_reasoning: z4.number(),
-  native_tokens_cached: z4.number(),
-  native_tokens_cache_creation: z4.number(),
-  billable_web_search_calls: z4.number()
-}), z4.transform(({ total_cost, market_cost, surcharge_cost, gateway_cost, upstream_inference_cost, created_at, is_byok, provider_name, finish_reason, generation_time, native_tokens_prompt, native_tokens_completion, native_tokens_reasoning, native_tokens_cached, native_tokens_cache_creation, billable_web_search_calls, ...rest }) => ({
-  ...rest,
-  totalCost: total_cost,
-  ...market_cost != null ? { marketCost: market_cost } : {},
-  ...surcharge_cost != null ? { surchargeCost: surcharge_cost } : {},
-  ...gateway_cost != null ? { gatewayCost: gateway_cost } : {},
-  upstreamInferenceCost: upstream_inference_cost,
-  createdAt: created_at,
-  isByok: is_byok,
-  providerName: provider_name,
-  finishReason: finish_reason,
-  generationTime: generation_time,
-  promptTokens: native_tokens_prompt,
-  completionTokens: native_tokens_completion,
-  reasoningTokens: native_tokens_reasoning,
-  cachedTokens: native_tokens_cached,
-  cacheCreationTokens: native_tokens_cache_creation,
-  billableWebSearchCalls: billable_web_search_calls
-}))) }), z4.transform(({ data }) => data))));
-var REDACTED2 = "[redacted]";
-function withGatewayRequestTelemetryRedaction2(value3) {
-  if (!isRecord10(value3)) return value3;
-  const body = value3;
-  if (!hasByok2(body.providerOptions) && !hasRequestByok2(body.requests)) return value3;
-  return withTelemetryRedaction2(body, (redacted) => ({
-    ...redacted,
-    ...hasByok2(redacted.providerOptions) && { providerOptions: redactProviderOptions2(redacted.providerOptions) },
-    ...Array.isArray(redacted.requests) && { requests: redacted.requests.map(redactRequestProviderOptions2) }
-  }));
-}
-function redactRequestProviderOptions2(request) {
-  if (!isRecord10(request) || !isRecord10(request.options)) return request;
-  const options2 = request.options;
-  if (!hasByok2(options2.providerOptions)) return request;
-  return {
-    ...request,
-    options: {
-      ...options2,
-      providerOptions: redactProviderOptions2(options2.providerOptions)
-    }
-  };
-}
-function redactProviderOptions2(value3) {
-  if (!isRecord10(value3) || !isRecord10(value3.gateway)) return value3;
-  return {
-    ...value3,
-    gateway: {
-      ...value3.gateway,
-      byok: redactByok2(value3.gateway.byok)
-    }
-  };
-}
-function redactByok2(value3) {
-  if (Array.isArray(value3)) return value3.map(redactByok2);
-  if (isRecord10(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
-  return REDACTED2;
-}
-function hasByok2(providerOptions) {
-  return isRecord10(providerOptions) && isRecord10(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
-}
-function hasRequestByok2(requests) {
-  return Array.isArray(requests) && requests.some((request) => {
-    if (!isRecord10(request) || !isRecord10(request.options)) return false;
-    return hasByok2(request.options.providerOptions);
-  });
-}
-var GatewayBatch2 = class {
-  constructor(config2) {
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.supportedUrls = { "*/*": [/.*/] };
-    this.provider = `${config2.provider}.batch`;
-  }
-  /**
-  * Starts a durable batch of text-generation requests through the Gateway's
-  * async batch surface (`POST {baseURL}/batch/start`). The returned
-  * `batchId` is the Gateway job id — provider-native batch ids stay
-  * server-side, so status and results always route back through the
-  * Gateway job.
-  */
-  async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
-    assertTextBatchRequests2(requests);
-    const modelId = validateSingleModel2(requests);
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    const idempotencyKey = getGatewayBatchIdempotencyKey2(providerOptions);
-    const forwardedProviderOptions = omitGatewayIdempotencyKey2(providerOptions);
-    try {
-      const { value: responseBody } = await postJsonToApi2({
-        url: this.getBatchUrl("start"),
-        headers: combineHeaders2(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve5(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
-        body: withGatewayRequestTelemetryRedaction2({
-          ...webhookUrl != null && { callbackUrl: webhookUrl },
-          requests: requests.map((request) => ({
-            id: request.id,
-            type: request.type,
-            modelId: request.modelId,
-            options: maybeEncodeBatchFileParts2(request.options)
-          })),
-          ...forwardedProviderOptions != null && { providerOptions: forwardedProviderOptions }
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStartResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        batchId: responseBody.batchId,
-        ...convertGatewayBatchStatus2(responseBody),
-        warnings: responseBody.warnings ?? []
-      };
-    } catch (error62) {
-      if (isAbortOrTimeoutError2(error62)) throw error62;
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  /**
-  * Retrieves the lifecycle status of a Gateway batch job
-  * (`POST {baseURL}/batch/status`).
-  */
-  async doGetBatchStatus({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { value: responseBody } = await postJsonToApi2({
-        url: this.getBatchUrl("status"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
-        body: { batchId },
-        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return convertGatewayBatchStatus2(responseBody);
-    } catch (error62) {
-      if (isAbortOrTimeoutError2(error62)) throw error62;
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  /**
-  * Streams the per-request results of a terminal Gateway batch job
-  * (`POST {baseURL}/batch/results`, `application/x-ndjson`: one
-  * `BatchV4ItemResult` JSON object per line). Items are validated minimally
-  * (id + status) and passed through — the Gateway sanitizes them
-  * server-side. The route responds 400 while the batch is non-terminal.
-  */
-  async doGetBatchResults({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { value: lines } = await postJsonToApi2({
-        url: this.getBatchUrl("results"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
-        body: { batchId },
-        successfulResponseHandler: createJsonLinesResponseHandler2(gatewayBatchItemResultLineSchema2, { maxLineBytes: this.config.maxLineBytes }),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return convertAsyncIteratorToReadableStream2(convertGatewayBatchResultLines2(lines));
-    } catch (error62) {
-      if (isAbortOrTimeoutError2(error62)) throw error62;
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  /** Requests cancellation; status and partial results remain separate reads. */
-  async doCancelBatch({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { value: responseBody } = await postJsonToApi2({
-        url: this.getBatchUrl("cancel"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
-        body: { batchId },
-        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return { ...responseBody.providerMetadata != null && { providerMetadata: responseBody.providerMetadata } };
-    } catch (error62) {
-      if (isAbortOrTimeoutError2(error62)) throw error62;
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getBatchUrl(path) {
-    return `${this.config.baseURL}/batch/${path}`;
-  }
-};
-function maybeEncodeBatchFileParts2(options2) {
-  for (const message of options2.prompt) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content) if (part.type === "file" || part.type === "reasoning-file") part.data = maybeBase64EncodeFileData$12(part.data);
-    else if (part.type === "tool-result" && part.output.type === "content") {
-      for (const contentPart of part.output.value) if (contentPart.type === "file") contentPart.data = maybeBase64EncodeFileData$12(contentPart.data);
-    }
-  }
-  return options2;
-}
-function maybeBase64EncodeFileData$12(data) {
-  if (data.type === "data") {
-    const bytes = data.data;
-    if (bytes instanceof Uint8Array) return {
-      ...data,
-      data: Buffer.from(bytes).toString("base64")
-    };
-  }
-  return data;
-}
-function validateSingleModel2(requests) {
-  const modelId = requests[0]?.modelId;
-  if (modelId == null) throw new InvalidArgumentError({
-    argument: "requests",
-    message: "The AI Gateway Batch API requires at least one request."
-  });
-  for (const request of requests) if (request.modelId !== modelId) throw new InvalidArgumentError({
-    argument: "requests",
-    message: `The AI Gateway Batch API requires all requests in a batch to use the same model. Found "${modelId}" and "${request.modelId}".`
-  });
-  return modelId;
-}
-function assertTextBatchRequests2(requests) {
-  for (const request of requests) {
-    const requestType = request.type;
-    if (requestType !== "text") throw new UnsupportedFunctionalityError({
-      functionality: `batch request type: ${requestType}`,
-      message: `The AI Gateway Batch API does not support batch requests with type "${requestType}".`
-    });
-  }
-}
-function getGatewayBatchIdempotencyKey2(providerOptions) {
-  const gatewayOptions = providerOptions?.gateway;
-  if (gatewayOptions == null || typeof gatewayOptions !== "object" || Array.isArray(gatewayOptions)) return;
-  const key = gatewayOptions.idempotencyKey;
-  return typeof key === "string" && key.length > 0 ? key : void 0;
-}
-function omitGatewayIdempotencyKey2(providerOptions) {
-  const gatewayOptions = providerOptions?.gateway;
-  if (gatewayOptions == null || typeof gatewayOptions !== "object" || Array.isArray(gatewayOptions) || !("idempotencyKey" in gatewayOptions)) return providerOptions;
-  const { idempotencyKey: _idempotencyKey, ...restGatewayOptions } = gatewayOptions;
-  const restProviderOptions = { ...providerOptions };
-  if (Object.keys(restGatewayOptions).length === 0) delete restProviderOptions.gateway;
-  else restProviderOptions.gateway = restGatewayOptions;
-  if (Object.keys(restProviderOptions).length === 0) return;
-  return restProviderOptions;
-}
-function isAbortOrTimeoutError2(error62) {
-  if (!(error62 instanceof Error || error62 instanceof DOMException)) return false;
-  return error62.name === "AbortError" || error62.name === "TimeoutError";
-}
-function convertGatewayBatchStatus2(body) {
-  const requestCounts = normalizeBatchRequestCounts2({
-    total: body.requestCounts?.total,
-    pending: body.requestCounts?.pending,
-    completed: body.requestCounts?.completed,
-    failed: body.requestCounts?.failed
-  });
-  return {
-    status: body.status,
-    ...body.rawStatus != null && { rawStatus: body.rawStatus },
-    ...requestCounts != null && { requestCounts },
-    ...body.error != null && { error: {
-      message: body.error.message,
-      ...body.error.type != null && { type: body.error.type },
-      ...body.error.code != null && { code: body.error.code },
-      ...body.error.statusCode != null && { statusCode: body.error.statusCode }
-    } },
-    ...body.createdAt != null && { createdAt: body.createdAt },
-    ...body.expiresAt != null && { expiresAt: body.expiresAt },
-    ...body.providerMetadata != null && { providerMetadata: body.providerMetadata }
-  };
-}
-async function* convertGatewayBatchResultLines2(lines) {
-  for await (const line of lines) {
-    const item = line;
-    if (item.status === "succeeded") {
-      const response = item.result?.response;
-      if (response !== void 0 && typeof response.timestamp === "string") response.timestamp = new Date(response.timestamp);
-    }
-    yield item;
-  }
-}
-var gatewayBatchItemResultLineSchema2 = lazySchema2(() => zodSchema2(z4.catchall(z4.object({
-  type: z4.literal("text"),
-  id: z4.string(),
-  status: z4.enum([
-    "cancelled",
-    "expired",
-    "failed",
-    "succeeded"
-  ])
-}), z4.unknown())));
-var gatewayBatchErrorSchema2 = () => z4.object({
-  message: z4.string(),
-  type: z4.nullish(z4.string()),
-  code: z4.nullish(z4.string()),
-  statusCode: z4.nullish(z4.number())
-});
-var gatewayBatchRequestCountsSchema2 = () => z4.object({
-  total: z4.nullish(z4.number()),
-  pending: z4.nullish(z4.number()),
-  completed: z4.nullish(z4.number()),
-  failed: z4.nullish(z4.number())
-});
-var gatewayBatchProviderMetadataSchema2 = () => z4.record(z4.string(), z4.record(z4.string(), z4.unknown()));
-var gatewayBatchStatusFieldsSchema2 = () => z4.object({
-  status: z4.enum([
-    "completed",
-    "failed",
-    "pending"
-  ]),
-  rawStatus: z4.nullish(z4.string()),
-  requestCounts: z4.nullish(gatewayBatchRequestCountsSchema2()),
-  error: z4.nullish(gatewayBatchErrorSchema2()),
-  createdAt: z4.nullish(z4.string()),
-  expiresAt: z4.nullish(z4.string()),
-  providerMetadata: z4.nullish(gatewayBatchProviderMetadataSchema2())
-});
-var gatewayBatchStartResponseSchema2 = lazySchema2(() => zodSchema2(z4.extend(gatewayBatchStatusFieldsSchema2(), {
-  batchId: z4.string(),
-  warnings: z4.nullish(z4.array(z4.catchall(z4.object({
-    requestId: z4.nullish(z4.string()),
-    warning: z4.unknown()
-  }), z4.unknown())))
-})));
-var gatewayBatchStatusResponseSchema2 = lazySchema2(() => zodSchema2(gatewayBatchStatusFieldsSchema2()));
-var GatewayLanguageModel3 = class GatewayLanguageModel4 {
-  static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
-      modelId: model.modelId,
-      config: model.config
-    });
-  }
-  static [WORKFLOW_DESERIALIZE](options2) {
-    return new GatewayLanguageModel4(options2.modelId, options2.config);
-  }
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.supportedUrls = { "*/*": [/.*/] };
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async getArgs(options2) {
-    const { abortSignal: _abortSignal, ...optionsWithoutSignal } = options2;
-    return {
-      args: withGatewayRequestTelemetryRedaction2(this.maybeEncodeFileParts(optionsWithoutSignal)),
-      warnings: []
-    };
-  }
-  async doGenerate(options2) {
-    const { args, warnings } = await this.getArgs(options2);
-    const { abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, false), await resolve5(this.config.o11yHeaders)),
-        body: args,
-        successfulResponseHandler: createJsonResponseHandler2(z4.any()),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        ...responseBody,
-        request: { body: args },
-        response: {
-          headers: responseHeaders,
-          body: rawResponse
-        },
-        warnings: [...responseBody.warnings ?? [], ...warnings]
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  async doStream(options2) {
-    const { args, warnings } = await this.getArgs(options2);
-    const { abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { value: response, responseHeaders } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, true), await resolve5(this.config.o11yHeaders)),
-        body: args,
-        successfulResponseHandler: createEventSourceResponseHandler2(z4.any()),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        stream: response.pipeThrough(new TransformStream({
-          start(controller) {
-            if (warnings.length > 0) controller.enqueue({
-              type: "stream-start",
-              warnings
-            });
-          },
-          transform(chunk, controller) {
-            if (chunk.success) {
-              const streamPart = chunk.value;
-              if (streamPart.type === "raw" && !options2.includeRawChunks) return;
-              if (streamPart.type === "response-metadata" && streamPart.timestamp && typeof streamPart.timestamp === "string") streamPart.timestamp = new Date(streamPart.timestamp);
-              controller.enqueue(streamPart);
-            } else controller.error(chunk.error);
-          }
-        })),
-        request: { body: args },
-        response: { headers: responseHeaders }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  /**
-  * Encodes inline `Uint8Array` file data to a base64 string in place.
-  * @param options - The options to encode.
-  * @returns The options with the file data encoded.
-  */
-  maybeEncodeFileParts(options2) {
-    for (const message of options2.prompt) {
-      if (!Array.isArray(message.content)) continue;
-      for (const part of message.content) if (part.type === "file" || part.type === "reasoning-file") part.data = maybeBase64EncodeFileData2(part.data);
-      else if (part.type === "tool-result" && part.output.type === "content") {
-        for (const contentPart of part.output.value) if (contentPart.type === "file") contentPart.data = maybeBase64EncodeFileData2(contentPart.data);
-      }
-    }
-    return options2;
-  }
-  getUrl() {
-    return `${this.config.baseURL}/language-model`;
-  }
-  getModelConfigHeaders(modelId, streaming) {
-    return {
-      "ai-language-model-specification-version": "4",
-      "ai-language-model-id": modelId,
-      "ai-language-model-streaming": String(streaming)
-    };
-  }
-};
-function maybeBase64EncodeFileData2(data) {
-  if (data.type === "data") {
-    const bytes = data.data;
-    if (bytes instanceof Uint8Array) return {
-      ...data,
-      data: Buffer.from(bytes).toString("base64")
-    };
-  }
-  return data;
-}
-var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
-  static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
-      modelId: model.modelId,
-      config: model.config
-    });
-  }
-  static [WORKFLOW_DESERIALIZE](options2) {
-    return new GatewayEmbeddingModel4(options2.modelId, options2.config);
-  }
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.maxEmbeddingsPerCall = 2048;
-    this.supportsParallelCalls = true;
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          values,
-          dimensions,
-          ...providerOptions ? { providerOptions } : {}
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayEmbeddingResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        embeddings: responseBody.embeddings,
-        usage: responseBody.usage ?? void 0,
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          headers: responseHeaders,
-          body: rawValue
-        },
-        warnings: responseBody.warnings ?? []
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getUrl() {
-    return `${this.config.baseURL}/embedding-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-embedding-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-var gatewayEmbeddingWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewayEmbeddingResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  embeddings: z4.array(z4.array(z4.number())),
-  usage: z4.nullish(z4.object({ tokens: z4.number() })),
-  warnings: z4.optional(z4.array(gatewayEmbeddingWarningSchema2())),
-  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
-})));
-var GatewayImageModel3 = class GatewayImageModel4 {
-  static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
-      modelId: model.modelId,
-      config: model.config
-    });
-  }
-  static [WORKFLOW_DESERIALIZE](options2) {
-    return new GatewayImageModel4(options2.modelId, options2.config);
-  }
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.maxImagesPerCall = Number.MAX_SAFE_INTEGER;
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doGenerate({ prompt, n, size, aspectRatio, seed, files, mask, providerOptions, headers, abortSignal }) {
-    const gatewayOptions = providerOptions?.gateway;
-    const streamingImageDecoding = gatewayOptions?.experimental_streamingImageDecoding === true;
-    let requestProviderOptions = providerOptions;
-    if (gatewayOptions && "experimental_streamingImageDecoding" in gatewayOptions) {
-      const { experimental_streamingImageDecoding: _, ...serviceOptions } = gatewayOptions;
-      requestProviderOptions = { ...providerOptions };
-      if (Object.keys(serviceOptions).length > 0) requestProviderOptions.gateway = serviceOptions;
-      else delete requestProviderOptions.gateway;
-      if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
-    }
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          prompt,
-          n,
-          ...size && { size },
-          ...aspectRatio && { aspectRatio },
-          ...seed != null && { seed },
-          ...requestProviderOptions && { providerOptions: requestProviderOptions },
-          ...files && { files: files.map((file2) => maybeEncodeImageFile2(file2)) },
-          ...mask && { mask: maybeEncodeImageFile2(mask) }
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayImageResponseSchema2, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        images: toImageModelImages2(responseBody.images),
-        ...responseBody.isRetryable != null && { isRetryable: responseBody.isRetryable },
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: this.modelId,
-          headers: responseHeaders
-        },
-        ...responseBody.usage != null && { usage: {
-          inputTokens: responseBody.usage.inputTokens ?? void 0,
-          outputTokens: responseBody.usage.outputTokens ?? void 0,
-          totalTokens: responseBody.usage.totalTokens ?? void 0
-        } }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getUrl() {
-    return `${this.config.baseURL}/image-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-image-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-function maybeEncodeImageFile2(file2) {
-  if (file2.type === "file" && file2.data instanceof Uint8Array) return {
-    ...file2,
-    data: convertUint8ArrayToBase642(file2.data)
-  };
-  return file2;
-}
-function toImageModelImages2(images) {
-  if (images.every((image) => typeof image === "string")) return images;
-  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array2(image) : image);
-}
-var providerMetadataEntrySchema$32 = () => z4.catchall(z4.object({ images: z4.optional(z4.array(z4.unknown())) }), z4.unknown());
-var gatewayImageWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewayImageUsageSchema2 = () => z4.object({
-  inputTokens: z4.nullish(z4.number()),
-  outputTokens: z4.nullish(z4.number()),
-  totalTokens: z4.nullish(z4.number())
-});
-var gatewayImageResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  images: z4.array(z4.union([z4.string(), z4.instanceof(Uint8Array)])),
-  isRetryable: z4.optional(z4.boolean()),
-  warnings: z4.optional(z4.array(gatewayImageWarningSchema2())),
-  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$32())),
-  usage: z4.optional(gatewayImageUsageSchema2())
-})));
-var MAX_RESULT_EVENT_SIZE2 = 536870912;
-var GatewayVideoModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.maxVideosPerCall = Number.MAX_SAFE_INTEGER;
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doGenerate(options2) {
-    const { headers, abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders), { accept: "text/event-stream" }),
-        body: withGatewayRequestTelemetryRedaction2(this.buildRequestBody(options2)),
-        successfulResponseHandler: async ({ response, url: url3, requestBodyValues }) => {
-          if (response.body == null) throw new APICallError({
-            message: "SSE response body is empty",
-            url: url3,
-            requestBodyValues,
-            statusCode: response.status
-          });
-          const reader3 = parseJsonEventStream2({
-            stream: response.body,
-            schema: gatewayVideoEventSchema2,
-            maxEventSize: MAX_RESULT_EVENT_SIZE2
-          }).getReader();
-          const { done, value: parseResult } = await reader3.read();
-          reader3.releaseLock();
-          if (done || !parseResult) throw new APICallError({
-            message: "SSE stream ended without a data event",
-            url: url3,
-            requestBodyValues,
-            statusCode: response.status
-          });
-          if (!parseResult.success) throw new APICallError({
-            message: "Failed to parse video SSE event",
-            cause: parseResult.error,
-            url: url3,
-            requestBodyValues,
-            statusCode: response.status
-          });
-          const event = parseResult.value;
-          if (event.type === "error") throw new APICallError({
-            message: event.message,
-            statusCode: event.statusCode,
-            url: url3,
-            requestBodyValues,
-            responseHeaders: Object.fromEntries([...response.headers]),
-            responseBody: JSON.stringify(event),
-            data: { error: {
-              message: event.message,
-              type: event.errorType,
-              param: event.param
-            } }
-          });
-          return {
-            value: {
-              videos: event.videos,
-              warnings: event.warnings,
-              providerMetadata: event.providerMetadata
-            },
-            responseHeaders: Object.fromEntries([...response.headers])
-          };
-        },
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        videos: responseBody.videos,
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: this.modelId,
-          headers: responseHeaders
-        }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  async handleWebhookOption({ webhook }) {
-    const { url: url3, received } = await webhook();
-    return {
-      webhookUrl: url3,
-      received
-    };
-  }
-  async doStart(options2) {
-    const { headers, abortSignal, webhookUrl } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
-        url: this.getStartUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          ...this.buildRequestBody(options2),
-          ...webhookUrl && { callbackUrl: webhookUrl }
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStartResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        operation: responseBody.operation,
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: this.modelId,
-          headers: responseHeaders
-        }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  async doStatus({ operation, abortSignal, headers }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
-        url: this.getStatusUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: { operation },
-        successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStatusResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      const response = {
-        timestamp: /* @__PURE__ */ new Date(),
-        modelId: this.modelId,
-        headers: responseHeaders
-      };
-      if (responseBody.status === "completed") return {
-        status: "completed",
-        videos: responseBody.videos,
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response
-      };
-      if (responseBody.status === "error") return {
-        status: "error",
-        error: responseBody.error,
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response
-      };
-      if (responseBody.status === "cancelled") return {
-        status: "error",
-        error: "Video generation was cancelled.",
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response
-      };
-      return {
-        status: "pending",
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  buildRequestBody({ prompt, n, aspectRatio, resolution, duration: duration3, fps, seed, generateAudio, image, frameImages, inputReferences, providerOptions }) {
-    return {
-      prompt,
-      n,
-      ...aspectRatio && { aspectRatio },
-      ...resolution && { resolution },
-      ...duration3 && { duration: duration3 },
-      ...fps && { fps },
-      ...seed != null && { seed },
-      ...generateAudio !== void 0 && { generateAudio },
-      ...providerOptions && { providerOptions },
-      ...image && { image: maybeEncodeVideoFile2(image) },
-      ...frameImages && { frameImages: frameImages.map((frame) => ({
-        ...frame,
-        image: maybeEncodeVideoFile2(frame.image)
-      })) },
-      ...inputReferences && { inputReferences: inputReferences.map((reference) => maybeEncodeVideoFile2(reference)) }
-    };
-  }
-  getUrl() {
-    return `${this.config.baseURL}/video-model`;
-  }
-  getStartUrl() {
-    return `${this.config.baseURL}/video-model/start`;
-  }
-  getStatusUrl() {
-    return `${this.config.baseURL}/video-model/status`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-video-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-function maybeEncodeVideoFile2(file2) {
-  if (file2.type === "file" && file2.data instanceof Uint8Array) return {
-    ...file2,
-    data: convertUint8ArrayToBase642(file2.data)
-  };
-  return file2;
-}
-var providerMetadataEntrySchema$22 = () => z4.catchall(z4.object({ videos: z4.optional(z4.array(z4.unknown())) }), z4.unknown());
-var gatewayVideoDataSchema2 = () => z4.union([
-  z4.object({
-    type: z4.literal("uploaded"),
-    mediaType: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("url"),
-    url: z4.string(),
-    mediaType: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("base64"),
-    data: z4.string(),
-    mediaType: z4.string()
-  })
-]);
-var gatewayVideoWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewayVideoEventSchema2 = lazySchema2(() => zodSchema2(z4.discriminatedUnion("type", [z4.object({
-  type: z4.literal("result"),
-  videos: z4.array(gatewayVideoDataSchema2()),
-  warnings: z4.optional(z4.array(gatewayVideoWarningSchema2())),
-  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-}), z4.object({
-  type: z4.literal("error"),
-  message: z4.string(),
-  errorType: z4.string(),
-  statusCode: z4.number(),
-  param: z4.nullable(z4.unknown())
-})])));
-var gatewayVideoStartResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  operation: z4.unknown(),
-  warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
-  providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-})));
-var gatewayVideoStatusResponseSchema2 = lazySchema2(() => zodSchema2(z4.discriminatedUnion("status", [
-  z4.object({
-    status: z4.literal("pending"),
-    warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
-    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-  }),
-  z4.object({
-    status: z4.literal("completed"),
-    videos: z4.array(gatewayVideoDataSchema2()),
-    warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
-    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-  }),
-  z4.object({
-    status: z4.literal("error"),
-    error: z4.string(),
-    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-  }),
-  z4.object({
-    status: z4.literal("cancelled"),
-    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
-  })
-])));
-var gatewayDecisionProviderOptionsSchema2 = lazySchema2(() => zodSchema2(z4.catchall(z4.object({ models: z4.optional(gatewayModelFallbacksSchema2()) }), z4.unknown())));
-var probabilitySchema2 = () => z4.number().check(z4.minimum(0)).check(z4.maximum(1));
-var questionSchema2 = () => z4.string().check(z4.minLength(1)).check(z4.maxLength(256));
-var directConditionSchema2 = () => z4.union([z4.catchall(z4.object({
-  question: z4.optional(questionSchema2()),
-  confidenceBelow: probabilitySchema2()
-}), z4.never()), z4.catchall(z4.object({
-  question: z4.optional(questionSchema2()),
-  probabilityBetween: z4.array(probabilitySchema2()).check(z4.length(2)).check(z4.refine(([minimum, maximum]) => minimum <= maximum, { message: "probabilityBetween minimum must be less than or equal to maximum" }))
-}), z4.never())]);
-var groupBeyondMaxDepthSchema2 = () => z4.union([
-  z4.object({ any: z4.unknown() }),
-  z4.object({ all: z4.unknown() }),
-  z4.object({ atLeast: z4.unknown() })
-]).check((context) => {
-  context.issues.push({
-    input: context.value,
-    continue: true,
-    code: "custom",
-    message: `conditions can be nested at most 5 levels deep`
-  });
-});
-var conditionalModelFallbackSchema2 = () => z4.catchall(z4.object({
-  model: z4.string().check(z4.minLength(1)),
-  when: conditionSchema2(1)
-}), z4.never());
-var gatewayModelFallbacksSchema2 = () => z4.array(z4.union([z4.string(), conditionalModelFallbackSchema2()])).check((context) => {
-  const conditionalIndexes = context.value.flatMap((entry, index) => typeof entry === "string" ? [] : [index]);
-  if (conditionalIndexes.length > 1) context.issues.push({
-    input: context.value,
-    continue: true,
-    code: "custom",
-    message: "models supports at most one conditional decision fallback"
-  });
-  if (conditionalIndexes[0] !== void 0 && conditionalIndexes[0] !== 0) context.issues.push({
-    input: context.value,
-    continue: true,
-    code: "custom",
-    message: "a conditional decision fallback must be the first models entry",
-    path: [conditionalIndexes[0]]
-  });
-});
-function conditionSchema2(depth) {
-  if (depth === 5) return z4.union([directConditionSchema2(), groupBeyondMaxDepthSchema2()]);
-  const childConditionSchema = conditionSchema2(depth + 1);
-  const conditionListSchema = z4.array(childConditionSchema).check(z4.minLength(1)).check(z4.maxLength(20));
-  return z4.union([
-    directConditionSchema2(),
-    z4.catchall(z4.object({ any: conditionListSchema }), z4.never()),
-    z4.catchall(z4.object({ all: conditionListSchema }), z4.never()),
-    z4.catchall(z4.object({ atLeast: z4.catchall(z4.object({
-      count: z4.number().check(z4.int()).check(z4.minimum(1)),
-      conditions: conditionListSchema
-    }), z4.never()).check(z4.refine(({ count, conditions }) => count <= conditions.length, {
-      message: "atLeast count cannot exceed the number of conditions",
-      path: ["count"]
-    })) }), z4.never())
-  ]);
-}
-var gatewayWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-function toGatewayStateParts2({ state, modelType, allowReferences = false }) {
-  return state.map((part) => {
-    if (part.type !== "file") return part;
-    if (allowReferences && part.data.type === "reference") return part;
-    if (part.data.type !== "data") throw new UnsupportedFunctionalityError({ functionality: `Gateway ${modelType} file input: ${part.data.type} data` });
-    const { data } = part.data;
-    return {
-      ...part,
-      data: {
-        type: "data",
-        data: typeof data === "string" ? data : convertUint8ArrayToBase642(data)
-      }
-    };
-  });
-}
-var GatewayDecisionModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.supportedQuestionTypes = [
-      "choice",
-      "score",
-      "boolean"
-    ];
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  /** @deprecated Use `doDecide` instead. */
-  doEvaluate(options2) {
-    return this.doDecide(options2);
-  }
-  async doDecide({ state, questions, maxOutputTokens, reasoning, headers, abortSignal, providerOptions }) {
-    const stateParts = toGatewayStateParts2({
-      state,
-      modelType: "decision"
-    });
-    const gatewayOptions = await parseProviderOptions2({
-      provider: "gateway",
-      providerOptions,
-      schema: gatewayDecisionProviderOptionsSchema2
-    });
-    const validatedProviderOptions = gatewayOptions == null ? providerOptions : {
-      ...providerOptions,
-      gateway: gatewayOptions
-    };
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          stateParts,
-          questions,
-          maxOutputTokens,
-          reasoning,
-          ...validatedProviderOptions ? { providerOptions: validatedProviderOptions } : {}
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayDecisionResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        answers: responseBody.answers,
-        ...responseBody.rounding ? { rounding: responseBody.rounding } : {},
-        ...responseBody.usage ? { usage: responseBody.usage } : {},
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          modelId: responseBody.model ?? this.modelId,
-          headers: responseHeaders,
-          body: rawValue
-        }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getUrl() {
-    return `${this.config.baseURL}/decision-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-decision-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-var gatewayDecisionAnswerSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("choice"),
-    choice: z4.string(),
-    probabilities: z4.optional(z4.record(z4.string(), z4.number()))
-  }),
-  z4.object({
-    type: z4.literal("score"),
-    score: z4.number(),
-    probabilities: z4.optional(z4.record(z4.string(), z4.number()))
-  }),
-  z4.object({
-    type: z4.literal("boolean"),
-    probability: z4.number()
-  }),
-  z4.object({ type: z4.literal("refusal") })
-]);
-var gatewayDecisionResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  answers: z4.record(z4.string(), gatewayDecisionAnswerSchema2()),
-  model: z4.optional(z4.string()),
-  rounding: z4.optional(z4.object({
-    probabilityDecimals: z4.optional(z4.number()),
-    scoreDecimals: z4.optional(z4.number())
-  })),
-  usage: z4.optional(z4.object({
-    inputTokens: z4.optional(z4.number()),
-    outputTokens: z4.optional(z4.number())
-  })),
-  warnings: z4.optional(z4.array(gatewayWarningSchema2())),
-  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
-})));
-var GatewayExtractionModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-    this.supportedFieldTypes = [
-      "text",
-      "number",
-      "date",
-      "time",
-      "datetime",
-      "duration",
-      "list"
-    ];
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doExtract({ state, fields, referenceDate, maxOutputTokens, reasoning, headers, abortSignal, providerOptions }) {
-    const stateParts = toGatewayStateParts2({
-      state,
-      modelType: "extraction",
-      allowReferences: true
-    });
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          stateParts,
-          fields,
-          referenceDate,
-          maxOutputTokens,
-          reasoning,
-          ...providerOptions ? { providerOptions } : {}
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayExtractionResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        answers: omitNulls2(responseBody.answers),
-        ...responseBody.usage ? { usage: {
-          inputTokens: responseBody.usage.inputTokens ?? void 0,
-          outputTokens: responseBody.usage.outputTokens ?? void 0
-        } } : {},
-        warnings: responseBody.warnings ?? [],
-        providerMetadata: responseBody.providerMetadata ?? void 0,
-        response: {
-          modelId: responseBody.model ?? this.modelId,
-          headers: responseHeaders,
-          body: rawValue
-        }
-      };
-    } catch (error62) {
-      const unsupportedField = await getUnsupportedField2(error62);
-      if (unsupportedField != null) throw new ExtractionUnsupportedFieldTypeError({
-        ...unsupportedField,
-        provider: this.provider,
-        modelId: this.modelId
-      });
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getUrl() {
-    return `${this.config.baseURL}/extraction-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-extraction-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-var gatewayExtractionSourceSchema2 = () => z4.discriminatedUnion("type", [z4.object({
-  type: z4.literal("text"),
-  part: z4.number(),
-  start: z4.number(),
-  end: z4.number()
-}), z4.object({
-  type: z4.literal("file"),
-  part: z4.number()
-})]);
-var stringAnswerSchema2 = (type) => z4.object({
-  type: z4.literal(type),
-  value: z4.nullable(z4.string()),
-  guess: z4.nullish(z4.string()),
-  pNull: z4.nullish(z4.number()),
-  confidence: z4.nullish(z4.number()),
-  source: z4.nullish(gatewayExtractionSourceSchema2())
-});
-var numberAnswerSchema2 = (type) => z4.object({
-  type: z4.literal(type),
-  value: z4.nullable(z4.number()),
-  guess: z4.nullish(z4.number()),
-  pNull: z4.nullish(z4.number()),
-  confidence: z4.nullish(z4.number()),
-  source: z4.nullish(gatewayExtractionSourceSchema2())
-});
-var gatewayExtractionAnswerSchema2 = () => z4.discriminatedUnion("type", [
-  stringAnswerSchema2("text"),
-  numberAnswerSchema2("number"),
-  stringAnswerSchema2("date"),
-  stringAnswerSchema2("time"),
-  stringAnswerSchema2("datetime"),
-  numberAnswerSchema2("duration"),
-  z4.object({
-    type: z4.literal("list"),
-    value: z4.nullable(z4.union([z4.array(z4.string()), z4.array(z4.number())])),
-    pNull: z4.nullish(z4.number()),
-    confidence: z4.nullish(z4.number()),
-    items: z4.nullish(z4.array(z4.object({
-      confidence: z4.nullish(z4.number()),
-      source: z4.nullish(gatewayExtractionSourceSchema2())
-    })))
-  }),
-  z4.object({ type: z4.literal("refusal") })
-]);
-var gatewayExtractionWarningSchema2 = () => z4.union([gatewayWarningSchema2(), z4.pipe(z4.unknown(), z4.transform((warning) => ({
-  type: "other",
-  message: `Unknown warning: ${JSON.stringify(warning)}`
-})))]);
-var gatewayExtractionResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  answers: z4.record(z4.string(), gatewayExtractionAnswerSchema2()),
-  model: z4.nullish(z4.string()),
-  usage: z4.nullish(z4.object({
-    inputTokens: z4.nullish(z4.number()),
-    outputTokens: z4.nullish(z4.number())
-  })),
-  warnings: z4.nullish(z4.array(gatewayExtractionWarningSchema2())),
-  providerMetadata: z4.nullish(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
-})));
-var gatewayUnsupportedFieldErrorSchema2 = lazySchema2(() => zodSchema2(z4.object({ error: z4.object({
-  type: z4.literal("invalid_request_error"),
-  param: z4.object({
-    name: z4.literal("AI_ExtractionUnsupportedFieldTypeError"),
-    fieldId: z4.string(),
-    fieldType: z4.string()
-  })
-}) })));
-async function getUnsupportedField2(error62) {
-  if (!APICallError.isInstance(error62)) return void 0;
-  const result = await safeValidateTypes2({
-    value: extractApiCallResponse2(error62),
-    schema: gatewayUnsupportedFieldErrorSchema2
-  });
-  if (!result.success) return void 0;
-  const { fieldId, fieldType } = result.value.error.param;
-  return {
-    fieldId,
-    fieldType
-  };
-}
-function omitNulls2(value3) {
-  if (Array.isArray(value3)) return value3.map(omitNulls2);
-  if (value3 == null || typeof value3 !== "object") return value3;
-  return Object.fromEntries(Object.entries(value3).filter(([key, entry]) => entry !== null || key === "value").map(([key, entry]) => [key, omitNulls2(entry)]));
-}
-var GatewayRerankingModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          documents,
-          query,
-          ...topN != null ? { topN } : {},
-          ...providerOptions ? { providerOptions } : {}
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayRerankingResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        ranking: responseBody.ranking,
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          headers: responseHeaders,
-          body: rawValue
-        },
-        warnings: responseBody.warnings ?? []
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  getUrl() {
-    return `${this.config.baseURL}/reranking-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-reranking-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-var gatewayRerankingWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewayRerankingResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  ranking: z4.array(z4.object({
-    index: z4.number(),
-    relevanceScore: z4.number()
-  })),
-  warnings: z4.optional(z4.array(gatewayRerankingWarningSchema2())),
-  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
-})));
-async function errorControllerWithGatewayError2(controller, error62, authMethod) {
-  controller.error(await asGatewayError2(error62, authMethod).catch((error63) => error63));
-}
-function getServerErrorMessage2(error62) {
-  if (error62 != null && typeof error62 === "object" && "message" in error62 && typeof error62.message === "string") return error62.message;
-  return getErrorMessage(error62);
-}
-var SERVER_ERROR_STATUS_CODES2 = {
-  authentication_error: 401,
-  failed_dependency: 424,
-  forbidden: 403,
-  internal_server_error: 500,
-  invalid_request_error: 400,
-  model_not_found: 404,
-  rate_limit_exceeded: 429
-};
-async function createErrorFromServerErrorPart2(error62, authMethod, streamLabel = "transcription") {
-  if (typeof error62 === "object" && error62 != null && "message" in error62 && typeof error62.message === "string" && "type" in error62 && typeof error62.type === "string" && error62.type in SERVER_ERROR_STATUS_CODES2) return createGatewayErrorFromResponse2({
-    response: { error: {
-      message: error62.message,
-      type: error62.type
-    } },
-    statusCode: SERVER_ERROR_STATUS_CODES2[error62.type],
-    authMethod
-  });
-  return /* @__PURE__ */ new Error(`AI Gateway ${streamLabel} stream failed: ${getServerErrorMessage2(error62)}`);
-}
-var GatewayTranscriptionModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase642(audio) : audio,
-          mediaType,
-          ...providerOptions && { providerOptions }
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewayTranscriptionResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      const warnings = [...responseBody.warnings ?? []];
-      if (timestampGranularities?.length) warnings.push({
-        type: "unsupported",
-        feature: "timestampGranularities",
-        details: "The AI Gateway adapter does not forward the shared timestampGranularities option."
-      });
-      if (isXaiTranscriptionModel2(this.modelId) && requestsXaiDiarization2(providerOptions) && !containsSpeaker2(rawValue)) warnings.push({
-        type: "unsupported",
-        feature: "providerOptions.xai.diarize",
-        details: "AI Gateway does not currently expose xAI speaker diarization metadata."
-      });
-      return {
-        text: responseBody.text,
-        segments: responseBody.segments ?? [],
-        ...responseBody.words != null && { words: responseBody.words },
-        language: responseBody.language ?? void 0,
-        durationInSeconds: responseBody.durationInSeconds ?? void 0,
-        warnings,
-        ...responseBody.usage != null && { usage: responseBody.usage },
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: this.modelId,
-          headers: responseHeaders,
-          body: rawValue
-        }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  async doStream(options2) {
-    const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders2(await resolve5(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
-    const authMethod = await parseAuthMethod2(headers);
-    const startFrame = withGatewayRequestTelemetryRedaction2({
-      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE2,
-      inputAudioFormat: options2.inputAudioFormat,
-      ...options2.providerOptions != null && { providerOptions: options2.providerOptions },
-      ...options2.includeRawChunks != null && { includeRawChunks: options2.includeRawChunks }
-    });
-    return {
-      stream: createGatewayTranscriptionStream2({
-        webSocket: this.config.webSocket,
-        url: toGatewayTranscriptionUrl2(this.config.baseURL, this.modelId),
-        protocols: getProtocolsFromHeaders2(headers),
-        headers,
-        startFrame,
-        audio: options2.audio,
-        abortSignal: options2.abortSignal,
-        authMethod
-      }),
-      request: { body: startFrame },
-      response: {
-        timestamp: currentDate,
-        modelId: this.modelId
-      }
-    };
-  }
-  getUrl() {
-    return `${this.config.baseURL}/transcription-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-transcription-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-function isXaiTranscriptionModel2(modelId) {
-  return modelId.startsWith("spacexai/") || modelId.startsWith("xai/");
-}
-function requestsXaiDiarization2(providerOptions) {
-  return providerOptions?.xai?.diarize === true || providerOptions?.spacexai?.diarize === true;
-}
-function containsSpeaker2(value3) {
-  if (Array.isArray(value3)) return value3.some(containsSpeaker2);
-  if (value3 == null || typeof value3 !== "object") return false;
-  return Object.entries(value3).some(([key, nestedValue]) => key === "speaker" && nestedValue != null || containsSpeaker2(nestedValue));
-}
-function toGatewayTranscriptionUrl2(baseURL, modelId) {
-  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/transcription-model`);
-  url3.searchParams.set("ai-model-id", modelId);
-  return url3.toString();
-}
-function getProtocolsFromHeaders2(headers, { marker: marker13 = GATEWAY_TRANSCRIPTION_SUBPROTOCOL2, getProtocols = getGatewayTranscriptionProtocols2 } = {}) {
-  const normalizedHeaders = normalizeHeaders2(headers);
-  const authorization = normalizedHeaders.authorization;
-  const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : void 0;
-  return token == null ? [marker13] : getProtocols(token, { teamIdOrSlug: normalizedHeaders[VERCEL_AI_GATEWAY_TEAM_HEADER2] });
-}
-var MAX_AUDIO_FRAME_BYTES2 = 65536;
-function createGatewayTranscriptionStream2({ webSocket, url: url3, protocols, headers, startFrame, audio, abortSignal, authMethod }) {
-  let finished = false;
-  let cleanup = () => {
-  };
-  return new ReadableStream({
-    start: (controller) => {
-      let audioReader;
-      let hasServerErrorPart = false;
-      let lastServerError;
-      let audioStopped = false;
-      let connection;
-      cleanup = (closeCode) => {
-        if (audioReader != null) audioReader.cancel().catch(() => {
-        });
-        else audio.cancel().catch(() => {
-        });
-        connection?.close(closeCode);
-      };
-      const stopAudio = () => {
-        audioStopped = true;
-        if (audioReader != null) {
-          audioReader.cancel().catch(() => {
-          });
-          audioReader = void 0;
-        } else audio.cancel().catch(() => {
-        });
-      };
-      const finishWithError = (error62) => {
-        if (finished) return;
-        finished = true;
-        cleanup();
-        errorControllerWithGatewayError2(controller, error62, authMethod);
-      };
-      const sendAudio = async (socket) => {
-        const reader3 = audio.getReader();
-        audioReader = reader3;
-        try {
-          while (true) {
-            const { done, value: value3 } = await reader3.read();
-            if (done || finished) break;
-            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
-            for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES2) {
-              if (finished) break;
-              socket.send(bytes.subarray(offset, offset + MAX_AUDIO_FRAME_BYTES2));
-              await waitForWebSocketBufferDrain2(socket);
-            }
-          }
-        } finally {
-          reader3.releaseLock();
-          if (audioReader === reader3) audioReader = void 0;
-        }
-        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
-      };
-      connection = connectToWebSocket2({
-        url: url3,
-        protocols,
-        headers,
-        webSocket,
-        abortSignal,
-        onAbort: (reason) => {
-          if (finished) return;
-          finished = true;
-          cleanup();
-          controller.error(reason);
-        },
-        onProcessingError: finishWithError,
-        onOpen: (socket) => {
-          socket.send(JSON.stringify(startFrame));
-          sendAudio(socket).catch(finishWithError);
-        },
-        onMessageText: (text6) => {
-          if (finished) return;
-          const part = parseTranscriptionStreamPart2(text6);
-          if (part == null) return;
-          if (part.type === "finish") {
-            finished = true;
-            controller.enqueue(part);
-            controller.close();
-            cleanup(1e3);
-            return;
-          }
-          if (part.type === "error") {
-            hasServerErrorPart = true;
-            lastServerError = part.error;
-            stopAudio();
-          }
-          controller.enqueue(part);
-        },
-        onSocketError: () => {
-          finishWithError(/* @__PURE__ */ new Error("Connection error on AI Gateway transcription stream"));
-        },
-        onClose: () => {
-          if (hasServerErrorPart) {
-            if (finished) return;
-            createErrorFromServerErrorPart2(lastServerError, authMethod).then(finishWithError);
-            return;
-          }
-          finishWithError(/* @__PURE__ */ new Error("AI Gateway transcription stream closed before a finish part was received"));
-        }
-      });
-    },
-    cancel: () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-    }
-  });
-}
-var providerMetadataEntrySchema$12 = () => z4.catchall(z4.object({}), z4.unknown());
-var gatewayTranscriptionWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewayTranscriptionResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  text: z4.string(),
-  segments: z4.optional(z4.array(z4.object({
-    text: z4.string(),
-    startSecond: z4.number(),
-    endSecond: z4.number()
-  }))),
-  words: z4.nullish(z4.array(z4.object({
-    text: z4.string(),
-    startSecond: z4.number(),
-    endSecond: z4.number()
-  }))),
-  language: z4.nullish(z4.string()),
-  durationInSeconds: z4.nullish(z4.number()),
-  warnings: z4.optional(z4.array(gatewayTranscriptionWarningSchema2())),
-  usage: z4.optional(z4.record(z4.string(), z4.json())),
-  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$12()))
-})));
-var GatewaySpeechModel2 = class {
-  constructor(modelId, config2) {
-    this.modelId = modelId;
-    this.config = config2;
-    this.specificationVersion = "v4";
-  }
-  get provider() {
-    return this.config.provider;
-  }
-  async doGenerate({ text: text6, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
-    try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
-        url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
-        body: withGatewayRequestTelemetryRedaction2({
-          text: text6,
-          ...voice && { voice },
-          ...outputFormat && { outputFormat },
-          ...instructions && { instructions },
-          ...speed != null && { speed },
-          ...language && { language },
-          ...providerOptions && { providerOptions }
-        }),
-        successfulResponseHandler: createJsonResponseHandler2(gatewaySpeechResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        ...abortSignal && { abortSignal },
-        fetch: this.config.fetch
-      });
-      return {
-        audio: responseBody.audio,
-        warnings: responseBody.warnings ?? [],
-        ...responseBody.usage != null && { usage: responseBody.usage },
-        providerMetadata: responseBody.providerMetadata,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: this.modelId,
-          headers: responseHeaders,
-          body: rawValue
-        }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    }
-  }
-  async doStream(options2) {
-    const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders2(await resolve5(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
-    const authMethod = await parseAuthMethod2(headers);
-    const startFrame = withGatewayRequestTelemetryRedaction2({
-      type: SPEECH_STREAM_START_FRAME_TYPE2,
-      ...options2.voice != null && { voice: options2.voice },
-      ...options2.outputFormat != null && { outputFormat: options2.outputFormat },
-      ...options2.instructions != null && { instructions: options2.instructions },
-      ...options2.speed != null && { speed: options2.speed },
-      ...options2.language != null && { language: options2.language },
-      ...options2.providerOptions != null && { providerOptions: options2.providerOptions },
-      ...options2.includeRawChunks != null && { includeRawChunks: options2.includeRawChunks }
-    });
-    return {
-      stream: createGatewaySpeechStream2({
-        webSocket: this.config.webSocket,
-        url: toGatewaySpeechUrl2(this.config.baseURL, this.modelId),
-        protocols: getProtocolsFromHeaders2(headers, {
-          marker: GATEWAY_SPEECH_SUBPROTOCOL2,
-          getProtocols: getGatewaySpeechProtocols2
-        }),
-        headers,
-        startFrame,
-        text: options2.text,
-        abortSignal: options2.abortSignal,
-        authMethod
-      }),
-      request: { body: startFrame },
-      response: {
-        timestamp: currentDate,
-        modelId: this.modelId
-      }
-    };
-  }
-  getUrl() {
-    return `${this.config.baseURL}/speech-model`;
-  }
-  getModelConfigHeaders() {
-    return {
-      "ai-speech-model-specification-version": "4",
-      "ai-model-id": this.modelId
-    };
-  }
-};
-function toGatewaySpeechUrl2(baseURL, modelId) {
-  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/speech-model`);
-  url3.searchParams.set("ai-model-id", modelId);
-  return url3.toString();
-}
-var MAX_TEXT_DELTA_CODE_UNITS2 = 8192;
-function splitTextDelta2(delta) {
-  const pieces = [];
-  let offset = 0;
-  while (offset < delta.length) {
-    let end = Math.min(offset + MAX_TEXT_DELTA_CODE_UNITS2, delta.length);
-    const lastCodeUnit = delta.charCodeAt(end - 1);
-    if (end < delta.length && lastCodeUnit >= 55296 && lastCodeUnit <= 56319) end--;
-    pieces.push(delta.slice(offset, end));
-    offset = end;
-  }
-  return pieces;
-}
-function createGatewaySpeechStream2({ webSocket, url: url3, protocols, headers, startFrame, text: text6, abortSignal, authMethod }) {
-  let finished = false;
-  let cleanup = () => {
-  };
-  return new ReadableStream({
-    start: (controller) => {
-      let textReader;
-      let hasServerErrorPart = false;
-      let lastServerError;
-      let textStopped = false;
-      let connection;
-      const cancelText = () => {
-        if (textReader != null) {
-          textReader.cancel().catch(() => {
-          });
-          textReader = void 0;
-        } else text6.cancel().catch(() => {
-        });
-      };
-      cleanup = (closeCode) => {
-        cancelText();
-        connection?.close(closeCode);
-      };
-      const finishWithError = (error62) => {
-        if (finished) return;
-        finished = true;
-        cleanup();
-        errorControllerWithGatewayError2(controller, error62, authMethod);
-      };
-      const sendText = async (socket) => {
-        const reader3 = text6.getReader();
-        textReader = reader3;
-        try {
-          while (true) {
-            const { done, value: value3 } = await reader3.read();
-            if (done || finished || textStopped) break;
-            let first = true;
-            const pieces = splitTextDelta2(value3.text);
-            if (pieces.length === 0 && (value3.voice != null || value3.providerOptions != null)) pieces.push("");
-            for (const delta of pieces) {
-              if (finished || textStopped) break;
-              const frame = {
-                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2,
-                delta,
-                ...value3.voice != null && { voice: value3.voice },
-                ...first && value3.providerOptions != null && { providerOptions: value3.providerOptions }
-              };
-              first = false;
-              socket.send(JSON.stringify(frame));
-              await waitForWebSocketBufferDrain2(socket);
-            }
-          }
-        } finally {
-          reader3.releaseLock();
-          if (textReader === reader3) textReader = void 0;
-        }
-        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
-      };
-      connection = connectToWebSocket2({
-        url: url3,
-        protocols,
-        headers,
-        webSocket,
-        abortSignal,
-        onAbort: (reason) => {
-          if (finished) return;
-          finished = true;
-          cleanup();
-          controller.error(reason);
-        },
-        onProcessingError: finishWithError,
-        onOpen: (socket) => {
-          socket.send(JSON.stringify(startFrame));
-          sendText(socket).catch(finishWithError);
-        },
-        onMessageText: async (messageText) => {
-          if (finished) return;
-          const part = parseSpeechStreamPart2(messageText);
-          if (part == null) return;
-          if (part.type === "finish") {
-            finished = true;
-            controller.enqueue(part);
-            controller.close();
-            cleanup(1e3);
-            return;
-          }
-          if (part.type === "error") {
-            hasServerErrorPart = true;
-            lastServerError = part.error;
-            textStopped = true;
-            cancelText();
-            part.error = await createErrorFromServerErrorPart2(part.error, authMethod, "speech");
-            if (finished) return;
-          }
-          controller.enqueue(part);
-        },
-        onSocketError: () => {
-          finishWithError(/* @__PURE__ */ new Error("Connection error on AI Gateway speech stream"));
-        },
-        onClose: ({ code, reason }) => {
-          if (hasServerErrorPart) {
-            if (finished) return;
-            createErrorFromServerErrorPart2(lastServerError, authMethod, "speech").then(finishWithError);
-            return;
-          }
-          finishWithError(/* @__PURE__ */ new Error("AI Gateway speech stream closed before a finish part was received" + (code != null ? ` (code ${code}${reason ? `: ${reason}` : ""})` : "") + "."));
-        }
-      });
-    },
-    cancel: () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-    }
-  });
-}
-var providerMetadataEntrySchema2 = () => z4.catchall(z4.object({}), z4.unknown());
-var gatewaySpeechWarningSchema2 = () => z4.discriminatedUnion("type", [
-  z4.object({
-    type: z4.literal("unsupported"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("compatibility"),
-    feature: z4.string(),
-    details: z4.optional(z4.string())
-  }),
-  z4.object({
-    type: z4.literal("deprecated"),
-    setting: z4.string(),
-    message: z4.string()
-  }),
-  z4.object({
-    type: z4.literal("other"),
-    message: z4.string()
-  })
-]);
-var gatewaySpeechResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  audio: z4.string(),
-  warnings: z4.optional(z4.array(gatewaySpeechWarningSchema2())),
-  usage: z4.optional(z4.record(z4.string(), z4.json())),
-  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema2()))
-})));
-var supportedSessionSettings2 = /* @__PURE__ */ new Set([
-  "instructions",
-  "voice",
-  "inputAudioFormat",
-  "outputAudioFormat",
-  "providerOptions"
-]);
-var GatewayRealtimeModelLive2 = class {
-  constructor(modelId, config2) {
-    this.specificationVersion = "v4";
-    this.capabilities = {
-      conversation: "continuous",
-      transports: ["websocket"],
-      connections: ["client-secret-websocket", "server-websocket"],
-      startup: "session-start",
-      finalization: "session-close"
-    };
-    this.modelId = modelId;
-    this.provider = config2.provider;
-    this.config = config2;
-  }
-  /**
-  * Mints a short-lived client secret bound to this Live model. The browser
-  * opens the Live WebSocket with it through the `ai-gateway-auth.<token>`
-  * subprotocol; the session configuration is sent later in `session-start`.
-  */
-  async doCreateClientSecret(options2) {
-    const secret = await this.config.createClientSecret({
-      modelId: this.modelId,
-      routeKind: "live",
-      ...options2?.expiresAfterSeconds != null && { expiresAfterSeconds: options2.expiresAfterSeconds }
-    });
-    return {
-      token: secret.token,
-      url: toGatewayLiveUrl2(this.config.baseURL, this.modelId),
-      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
-    };
-  }
-  getWebSocketConfig(options2) {
-    return {
-      url: options2.url,
-      protocols: getGatewayRealtimeProtocols2(options2.token, { teamIdOrSlug: this.config.teamIdOrSlug })
-    };
-  }
-  async getServerWebSocketConfig(options2) {
-    this.assertConversationIntent(options2);
-    return {
-      url: toGatewayLiveUrl2(this.config.baseURL, this.modelId),
-      headers: removeUndefinedEntries2(await this.config.getHeaders())
-    };
-  }
-  parseServerEvent(frame) {
-    if (!isRecord10(frame) || typeof frame.type !== "string") return {
-      type: "error",
-      code: "invalid_server_event",
-      message: "Invalid AI Gateway Live server event.",
-      raw: frame
-    };
-    if (frame.type === "error" && !("raw" in frame)) return {
-      ...frame,
-      raw: frame
-    };
-    return frame;
-  }
-  serializeClientEvent(event, options2) {
-    this.assertConversationIntent(options2);
-    const eventId = "eventId" in event && event.eventId != null ? { eventId: event.eventId } : {};
-    switch (event.type) {
-      case "session-start":
-        return {
-          type: "session-start",
-          modelId: this.modelId,
-          config: this.buildSessionConfig(event.config),
-          ...eventId
-        };
-      case "session-close":
-      case "input-audio-mute":
-      case "input-audio-unmute":
-        return {
-          type: event.type,
-          ...eventId
-        };
-      case "input-audio-append":
-        return {
-          type: "input-audio-append",
-          audio: event.audio,
-          ...eventId
-        };
-      case "context-append":
-        validateContextOptions2(event.providerOptions);
-        return {
-          type: "context-append",
-          content: event.content,
-          delegationId: event.delegationId,
-          ...event.providerOptions != null && { providerOptions: event.providerOptions },
-          ...eventId
-        };
-      default:
-        throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live client event: ${event.type}` });
-    }
-  }
-  buildSessionConfig(config2, options2) {
-    this.assertConversationIntent(options2);
-    for (const [key, value3] of Object.entries(config2)) if (value3 != null && !supportedSessionSettings2.has(key)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live session setting: ${key}` });
-    validateSessionProviderOptions2(config2.providerOptions);
-    const input2 = config2.inputAudioFormat;
-    const output2 = config2.outputAudioFormat;
-    for (const [argument, format] of [["inputAudioFormat", input2], ["outputAudioFormat", output2]]) if (format != null && !isSupportedAudioFormat2(format)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live ${argument} ${format.type} at ${format.rate ?? "an unspecified"} Hz; use audio/pcm at 16000 or 24000 Hz, or audio/pcma or audio/pcmu at 8000 Hz` });
-    if (input2 != null && output2 != null && (input2.type !== output2.type || input2.rate !== output2.rate)) throw new InvalidArgumentError({
-      argument: "outputAudioFormat",
-      message: "AI Gateway Live requires the same input and output audio format."
-    });
-    return removeUndefinedEntries2(config2);
-  }
-  assertConversationIntent(options2) {
-    if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway Live does not support the '${options2.intent}' session intent.`);
-  }
-};
-var cachedLiveSchemas;
-function getLiveSchemas() {
-  return cachedLiveSchemas ??= createLiveSchemas();
-}
-function createLiveSchemas() {
-  const closedObject = (shape) => z4.catchall(z4.object(shape), z4.optional(z4.never()));
-  const inputMessageSchema = z4.discriminatedUnion("role", [closedObject({
-    type: z4.literal("message"),
-    role: z4.enum(["developer", "user"]),
-    content: z4.array(closedObject({
-      type: z4.literal("input_text"),
-      text: z4.string()
-    })).check(z4.length(1))
-  }), closedObject({
-    type: z4.literal("message"),
-    role: z4.literal("assistant"),
-    content: z4.array(closedObject({
-      type: z4.enum(["text", "output_text"]),
-      text: z4.string()
-    })).check(z4.length(1))
-  })]);
-  return {
-    openaiOptions: {
-      delegation: z4.nullable(closedObject({ type: z4.literal("client") })),
-      input: z4.array(inputMessageSchema).check(z4.maxLength(128)),
-      store: z4.boolean(),
-      voice: closedObject({ id: z4.string().check(z4.minLength(1)) })
-    },
-    contextProviderOptions: closedObject({ openai: z4.optional(closedObject({ channel: z4.optional(z4.enum([
-      "commentary",
-      "instructions",
-      "thinking"
-    ])) })) })
-  };
-}
-var openaiLiveOptionMessages2 = {
-  input: 'input must be at most 128 messages, each { type: "message", role, content: [{ type, text }] }.',
-  store: "store must be a boolean.",
-  voice: "voice must be { id: string } with a nonempty id."
-};
-function validateSessionProviderOptions2(providerOptions) {
-  if (providerOptions == null) return;
-  if (!isRecord10(providerOptions)) throw new InvalidArgumentError({
-    argument: "providerOptions",
-    message: "providerOptions must be an object."
-  });
-  for (const [namespace, options2] of Object.entries(providerOptions)) {
-    if (options2 === void 0) continue;
-    if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord10(options2)) throw new InvalidArgumentError({
-      argument: `providerOptions.${namespace}`,
-      message: `providerOptions.${namespace} must be an object.`
-    });
-  }
-  const openai = providerOptions.openai;
-  if (!isRecord10(openai)) return;
-  const { openaiOptions } = getLiveSchemas();
-  for (const [key, value3] of Object.entries(openai)) {
-    if (value3 === void 0) continue;
-    if (!Object.hasOwn(openaiOptions, key)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live OpenAI option: ${key}` });
-    const optionKey = key;
-    if (!openaiOptions[optionKey].safeParse(value3).success) {
-      if (optionKey === "delegation") throw new UnsupportedFunctionalityError({ functionality: 'AI Gateway Live delegation other than { type: "client" } or null' });
-      throw new InvalidArgumentError({
-        argument: `providerOptions.openai.${optionKey}`,
-        message: openaiLiveOptionMessages2[optionKey]
-      });
-    }
-  }
-}
-function validateContextOptions2(providerOptions) {
-  if (providerOptions == null) return;
-  if (!getLiveSchemas().contextProviderOptions.safeParse(providerOptions).success) throw new UnsupportedFunctionalityError({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
-}
-function isSupportedAudioFormat2(format) {
-  return format.type === "audio/pcm" ? format.rate === 16e3 || format.rate === 24e3 : (format.type === "audio/pcma" || format.type === "audio/pcmu") && format.rate === 8e3;
-}
-function toGatewayLiveUrl2(baseURL, modelId) {
-  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/live-model`);
-  url3.searchParams.set("ai-model-id", modelId);
-  return url3.toString();
-}
-var GatewayRealtimeModel2 = class {
-  constructor(modelId, config2) {
-    this.specificationVersion = "v4";
-    this.capabilities = {
-      conversation: "turn-based",
-      transports: ["websocket"],
-      connections: ["client-secret-websocket", "server-websocket"]
-    };
-    this.modelId = modelId;
-    this.provider = config2.provider;
-    this.config = config2;
-  }
-  /**
-  * Mints a single-use, short-lived client secret (`vcst_`) the browser uses to
-  * open the realtime WebSocket without ever holding the long-lived Gateway
-  * credential. The customer's server calls this (via
-  * `gateway.experimental_realtime.getToken`) and hands the returned token to
-  * the browser, which connects with it through the `ai-gateway-auth.<token>`
-  * subprotocol. `expiresAfterSeconds` is forwarded to the mint endpoint;
-  * `sessionConfig` is intentionally unused here — it is applied later via the
-  * normalized `session-update` event.
-  */
-  async doCreateClientSecret(options2) {
-    const secret = await this.config.createClientSecret({
-      modelId: this.modelId,
-      ...options2?.expiresAfterSeconds != null && { expiresAfterSeconds: options2.expiresAfterSeconds }
-    });
-    return {
-      token: secret.token,
-      url: toGatewayRealtimeUrl2(this.config.baseURL, this.modelId),
-      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
-    };
-  }
-  getWebSocketConfig(options2) {
-    return {
-      url: options2.url,
-      protocols: getGatewayRealtimeProtocols2(options2.token, { teamIdOrSlug: this.config.teamIdOrSlug })
-    };
-  }
-  async getServerWebSocketConfig(options2) {
-    this.assertConversationIntent(options2);
-    return {
-      url: toGatewayRealtimeUrl2(this.config.baseURL, this.modelId),
-      headers: removeUndefinedEntries2(await this.config.getHeaders())
-    };
-  }
-  assertConversationIntent(options2) {
-    if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway realtime does not support the '${options2.intent}' session intent on the normalized realtime route.`);
-  }
-  parseServerEvent(raw) {
-    return raw;
-  }
-  serializeClientEvent(event, options2) {
-    this.assertConversationIntent(options2);
-    return event;
-  }
-  buildSessionConfig(config2, options2) {
-    this.assertConversationIntent(options2);
-    return config2;
-  }
-};
-function toGatewayRealtimeUrl2(baseURL, modelId) {
-  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/realtime-model`);
-  url3.searchParams.set("ai-model-id", modelId);
-  return url3.toString();
-}
-var gatewayLiveModelIds2 = ["openai/gpt-live-1", "openai/gpt-live-1.1"];
-var jsonObjectSchema2 = () => z4.record(z4.string(), z4.unknown());
-var browserbaseFetchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  url: z4.describe(z4.url(), "URL of the page to fetch."),
-  allow_redirects: z4.describe(z4.optional(z4.boolean()), "Whether to follow HTTP redirects (default: false)."),
-  allow_insecure_ssl: z4.describe(z4.optional(z4.boolean()), "Whether to bypass TLS certificate verification (default: false). Only use for trusted hosts."),
-  proxies: z4.describe(z4.optional(z4.boolean()), "Whether to route the request through Browserbase proxies (default: false)."),
-  format: z4.describe(z4.optional(z4.enum([
-    "raw",
-    "json",
-    "markdown"
-  ])), "Output format. raw returns the response body unchanged, markdown returns page content as Markdown, and json returns structured content using schema."),
-  schema: z4.describe(z4.optional(jsonObjectSchema2()), "JSON Schema for structured extraction. Only use with format set to json.")
-})));
-var browserbaseFetchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.object({
-  id: z4.string(),
-  content: z4.union([z4.string(), jsonObjectSchema2()]),
-  contentType: z4.string(),
-  encoding: z4.string(),
-  headers: z4.record(z4.string(), z4.string()),
-  statusCode: z4.number()
-}), z4.object({
-  error: z4.enum([
-    "api_error",
-    "configuration_error",
-    "execution_error",
-    "invalid_input",
-    "rate_limit",
-    "timeout",
-    "unknown"
-  ]),
-  statusCode: z4.optional(z4.number()),
-  message: z4.string()
-})])));
-var browserbaseFetchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.browserbase_fetch",
-  inputSchema: browserbaseFetchInputSchema2,
-  outputSchema: browserbaseFetchOutputSchema2
-});
-var browserbaseFetch2 = (config2 = {}) => browserbaseFetchToolFactory2(config2);
-var browserbaseSearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  query: z4.describe(z4.string().check(z4.minLength(1)).check(z4.maxLength(200)), "Web search query. Must be between 1 and 200 characters."),
-  num_results: z4.describe(z4.optional(z4.number().check(z4.int()).check(z4.minimum(1)).check(z4.maximum(25))), "Maximum number of results to return (1-25, default: 10).")
-})));
-var browserbaseSearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.object({
-  query: z4.string(),
-  requestId: z4.string(),
-  results: z4.array(z4.object({
-    id: z4.string(),
-    title: z4.string(),
-    url: z4.string(),
-    author: z4.optional(z4.string()),
-    favicon: z4.optional(z4.string()),
-    image: z4.optional(z4.string()),
-    publishedDate: z4.optional(z4.string())
-  }))
-}), z4.object({
-  error: z4.enum([
-    "api_error",
-    "configuration_error",
-    "execution_error",
-    "invalid_input",
-    "rate_limit",
-    "timeout",
-    "unknown"
-  ]),
-  statusCode: z4.optional(z4.number()),
-  message: z4.string()
-})])));
-var browserbaseSearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.browserbase_search",
-  inputSchema: browserbaseSearchInputSchema2,
-  outputSchema: browserbaseSearchOutputSchema2
-});
-var browserbaseSearch2 = (config2 = {}) => browserbaseSearchToolFactory2(config2);
-var gatewayToolErrorSchema2 = () => z4.catchall(z4.object({
-  error: z4.enum([
-    "api_error",
-    "configuration_error",
-    "execution_error",
-    "gateway_rate_limit",
-    "invalid_input",
-    "rate_limit",
-    "timeout",
-    "unknown",
-    "unknown_tool"
-  ]),
-  message: z4.string(),
-  statusCode: z4.optional(z4.number()),
-  retryAfter: z4.optional(z4.string()),
-  statusText: z4.optional(z4.string())
-}), z4.unknown());
-var deepseekFetchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({ url: z4.describe(z4.string(), "URL to fetch, at most 8192 characters; HTTP(S) only, without a username or password.") })));
-var deepseekFetchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.catchall(z4.object({
-  title: z4.nullish(z4.string()),
-  content: z4.string()
-}), z4.unknown()), gatewayToolErrorSchema2()])));
-var deepseekFetchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.deepseek_fetch",
-  inputSchema: deepseekFetchInputSchema2,
-  outputSchema: deepseekFetchOutputSchema2
-});
-var deepseekFetch2 = (config2 = {}) => deepseekFetchToolFactory2(config2);
-var deepseekSearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  query: z4.describe(z4.string(), "Web search query, 1 to 128 Unicode characters. Supports site:, -site:, lang:, after:, before:, and quoted phrases."),
-  count: z4.describe(z4.optional(z4.number().check(z4.int())), "Number of results, 1 to 50 (default: 10)."),
-  need_content: z4.describe(z4.optional(z4.boolean()), "Include available page content (default: false)."),
-  ori_question: z4.describe(z4.optional(z4.nullable(z4.string())), "Original user question, 1 to 128 Unicode characters.")
-})));
-var deepseekSearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.catchall(z4.object({ results: z4.array(z4.catchall(z4.object({
-  authority: z4.nullish(z4.number()),
-  content: z4.nullish(z4.string()),
-  date: z4.nullish(z4.string()),
-  rerank_score: z4.nullish(z4.number()),
-  site_icon: z4.nullish(z4.string()),
-  site_name: z4.nullish(z4.string()),
-  snippet: z4.nullish(z4.string()),
-  summary: z4.nullish(z4.string()),
-  title: z4.nullish(z4.string()),
-  url: z4.nullish(z4.string())
-}), z4.unknown())) }), z4.unknown()), gatewayToolErrorSchema2()])));
-var deepseekSearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.deepseek_search",
-  inputSchema: deepseekSearchInputSchema2,
-  outputSchema: deepseekSearchOutputSchema2
-});
-var deepseekSearch2 = (config2 = {}) => deepseekSearchToolFactory2(config2);
-var exaSearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  query: z4.describe(z4.string(), "Natural-language web search query. This is required."),
-  type: z4.describe(z4.optional(z4.enum([
-    "auto",
-    "fast",
-    "instant"
-  ])), "Search method. Use auto for the default balance of speed and quality."),
-  num_results: z4.describe(z4.optional(z4.number()), "Maximum number of results to return (1-100, default: 10)."),
-  category: z4.describe(z4.optional(z4.enum([
-    "company",
-    "people",
-    "research paper",
-    "news",
-    "personal site",
-    "financial report"
-  ])), "Optional content category to focus results."),
-  user_location: z4.describe(z4.optional(z4.string()), "Two-letter ISO country code such as 'US'."),
-  include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Only return results from these domains."),
-  exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Exclude results from these domains."),
-  start_published_date: z4.describe(z4.optional(z4.string()), "Only return links published after this ISO 8601 date."),
-  end_published_date: z4.describe(z4.optional(z4.string()), "Only return links published before this ISO 8601 date."),
-  contents: z4.describe(z4.optional(z4.object({
-    text: z4.optional(z4.union([z4.boolean(), z4.object({
-      max_characters: z4.optional(z4.number()),
-      include_html_tags: z4.optional(z4.boolean()),
-      verbosity: z4.optional(z4.enum([
-        "compact",
-        "standard",
-        "full"
-      ])),
-      include_sections: z4.optional(z4.array(z4.enum([
-        "header",
-        "navigation",
-        "banner",
-        "body",
-        "sidebar",
-        "footer",
-        "metadata"
-      ]))),
-      exclude_sections: z4.optional(z4.array(z4.enum([
-        "header",
-        "navigation",
-        "banner",
-        "body",
-        "sidebar",
-        "footer",
-        "metadata"
-      ])))
-    })])),
-    highlights: z4.optional(z4.union([z4.boolean(), z4.object({
-      query: z4.optional(z4.string()),
-      max_characters: z4.optional(z4.number())
-    })])),
-    max_age_hours: z4.optional(z4.number()),
-    livecrawl_timeout: z4.optional(z4.number()),
-    subpages: z4.optional(z4.number()),
-    subpage_target: z4.optional(z4.union([z4.string(), z4.array(z4.string())])),
-    extras: z4.optional(z4.object({
-      links: z4.optional(z4.number()),
-      image_links: z4.optional(z4.number())
-    }))
-  })), "Controls extracted page content and freshness.")
-})));
-var exaSearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.object({
-  requestId: z4.string(),
-  searchType: z4.optional(z4.string()),
-  resolvedSearchType: z4.optional(z4.string()),
-  results: z4.array(z4.object({
-    title: z4.string(),
-    url: z4.string(),
-    id: z4.string(),
-    publishedDate: z4.optional(z4.nullable(z4.string())),
-    author: z4.optional(z4.nullable(z4.string())),
-    image: z4.optional(z4.nullable(z4.string())),
-    favicon: z4.optional(z4.nullable(z4.string())),
-    text: z4.optional(z4.string()),
-    highlights: z4.optional(z4.array(z4.string())),
-    highlightScores: z4.optional(z4.array(z4.number())),
-    summary: z4.optional(z4.string()),
-    subpages: z4.optional(z4.array(z4.any())),
-    extras: z4.optional(z4.object({
-      links: z4.optional(z4.array(z4.string())),
-      imageLinks: z4.optional(z4.array(z4.string()))
-    }))
-  })),
-  costDollars: z4.optional(z4.object({
-    total: z4.optional(z4.number()),
-    search: z4.optional(z4.record(z4.string(), z4.number()))
-  }))
-}), z4.object({
-  error: z4.enum([
-    "api_error",
-    "rate_limit",
-    "timeout",
-    "invalid_input",
-    "configuration_error",
-    "execution_error",
-    "unknown"
-  ]),
-  statusCode: z4.optional(z4.number()),
-  message: z4.string()
-})])));
-var exaSearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.exa_search",
-  inputSchema: exaSearchInputSchema2,
-  outputSchema: exaSearchOutputSchema2
-});
-var exaSearch2 = (config2 = {}) => exaSearchToolFactory2(config2);
-var parallelSearchModes2 = [
-  "turbo",
-  "fast",
-  "basic",
-  "advanced",
-  "one-shot",
-  "agentic"
-];
-var parallelSearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  objective: z4.describe(z4.string(), "Natural-language description of the web research goal, including source or freshness guidance and broader context from the task. Maximum 5000 characters."),
-  search_queries: z4.describe(z4.optional(z4.array(z4.string())), "Provide 2-3 concise keyword queries, 3-6 words each (max 5, 200 chars each). Strongly recommended; the search runs on these queries."),
-  mode: z4.describe(z4.optional(z4.enum(parallelSearchModes2)), 'Search mode: "turbo" and "fast" return quickly with shorter excerpts, "basic" is balanced (default), "advanced" is the most thorough. "turbo" supports English and Japanese only. "one-shot" and "agentic" are deprecated aliases of "basic" and "advanced".'),
-  max_results: z4.describe(z4.optional(z4.number()), "Maximum number of results to return (1-20). Defaults to 10 if not specified."),
-  source_policy: z4.describe(z4.optional(z4.object({
-    include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Domains or domain/path prefixes to restrict results to, without scheme or port. Example: ['wikipedia.org', 'docs.python.org/3']."),
-    exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Domains or domain/path prefixes to exclude, without scheme or port. Example: ['reddit.com']."),
-    after_date: z4.describe(z4.optional(z4.string()), "Only include results published on or after this date. Use an ISO 8601 calendar date formatted YYYY-MM-DD (e.g. 2025-01-01); do not include a time.")
-  })), "Source policy for controlling which domains to include/exclude and freshness."),
-  excerpts: z4.describe(z4.optional(z4.object({
-    max_chars_per_result: z4.describe(z4.optional(z4.number()), "Maximum characters per result."),
-    max_chars_total: z4.describe(z4.optional(z4.number()), "Deprecated: use the top-level max_chars_total.")
-  })), "Excerpt configuration for controlling result length."),
-  max_chars_total: z4.describe(z4.optional(z4.number()), "Maximum total characters across all result excerpts."),
-  fetch_policy: z4.describe(z4.optional(z4.object({
-    max_age_seconds: z4.describe(z4.optional(z4.number()), "Maximum age of cached content in seconds before a live fetch, minimum 600."),
-    timeout_seconds: z4.describe(z4.optional(z4.number()), "Timeout in seconds for a live fetch when content is not cached. Capped by the gateway tool timeout."),
-    disable_cache_fallback: z4.describe(z4.optional(z4.boolean()), "Return an error instead of older cached content when a live fetch fails.")
-  })), "Fetch policy for controlling content freshness."),
-  location: z4.describe(z4.optional(z4.string()), 'ISO 3166-1 alpha-2 country code to localize results, e.g. "us".')
-})));
-var parallelSearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.object({
-  search_id: z4.string(),
-  results: z4.array(z4.object({
-    url: z4.string(),
-    title: z4.optional(z4.nullable(z4.string())),
-    publish_date: z4.optional(z4.nullable(z4.string())),
-    excerpts: z4.array(z4.string())
-  })),
-  warnings: z4.optional(z4.nullable(z4.array(z4.object({
-    type: z4.string(),
-    message: z4.string(),
-    detail: z4.optional(z4.nullable(z4.record(z4.string(), z4.unknown())))
-  })))),
-  usage: z4.optional(z4.nullable(z4.array(z4.object({
-    name: z4.string(),
-    count: z4.optional(z4.number())
-  })))),
-  session_id: z4.optional(z4.string())
-}), gatewayToolErrorSchema2()])));
-var parallelSearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.parallel_search",
-  inputSchema: parallelSearchInputSchema2,
-  outputSchema: parallelSearchOutputSchema2
-});
-var parallelSearch2 = (config2 = {}) => parallelSearchToolFactory2(config2);
-var perplexitySearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  query: z4.describe(z4.union([z4.string(), z4.array(z4.string())]), "Search query (string) or multiple queries (array of up to 5 strings). Multi-query searches return combined results from all queries."),
-  max_results: z4.describe(z4.optional(z4.number()), "Maximum number of search results to return (1-20, default: 10)"),
-  max_tokens_per_page: z4.describe(z4.optional(z4.number()), "Maximum number of tokens to extract per search result page (256-2048, default: 2048)"),
-  max_tokens: z4.describe(z4.optional(z4.number()), "Maximum total tokens across all search results (default: 25000, max: 1000000)"),
-  country: z4.describe(z4.optional(z4.string()), "Two-letter ISO 3166-1 alpha-2 country code for regional search results (e.g., 'US', 'GB', 'FR')"),
-  search_domain_filter: z4.describe(z4.optional(z4.array(z4.string())), "List of domains to include or exclude from search results (max 20). To include: ['nature.com', 'science.org']. To exclude: ['-example.com', '-spam.net']"),
-  search_language_filter: z4.describe(z4.optional(z4.array(z4.string())), "List of ISO 639-1 language codes to filter results (max 10, lowercase). Examples: ['en', 'fr', 'de']"),
-  search_after_date: z4.describe(z4.optional(z4.string()), "Include only results published after this date. Format: 'MM/DD/YYYY' (e.g., '3/1/2025'). Cannot be used with search_recency_filter."),
-  search_before_date: z4.describe(z4.optional(z4.string()), "Include only results published before this date. Format: 'MM/DD/YYYY' (e.g., '3/15/2025'). Cannot be used with search_recency_filter."),
-  last_updated_after_filter: z4.describe(z4.optional(z4.string()), "Include only results last updated after this date. Format: 'MM/DD/YYYY' (e.g., '3/1/2025'). Cannot be used with search_recency_filter."),
-  last_updated_before_filter: z4.describe(z4.optional(z4.string()), "Include only results last updated before this date. Format: 'MM/DD/YYYY' (e.g., '3/15/2025'). Cannot be used with search_recency_filter."),
-  search_recency_filter: z4.describe(z4.optional(z4.enum([
-    "day",
-    "week",
-    "month",
-    "year"
-  ])), "Filter results by relative time period. Cannot be used with search_after_date or search_before_date.")
-})));
-var perplexitySearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.object({
-  results: z4.array(z4.object({
-    title: z4.string(),
-    url: z4.string(),
-    snippet: z4.string(),
-    date: z4.optional(z4.string()),
-    lastUpdated: z4.optional(z4.string())
-  })),
-  id: z4.string()
-}), z4.object({
-  error: z4.enum([
-    "api_error",
-    "rate_limit",
-    "timeout",
-    "invalid_input",
-    "unknown"
-  ]),
-  statusCode: z4.optional(z4.number()),
-  message: z4.string()
-})])));
-var perplexitySearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.perplexity_search",
-  inputSchema: perplexitySearchInputSchema2,
-  outputSchema: perplexitySearchOutputSchema2
-});
-var perplexitySearch2 = (config2 = {}) => perplexitySearchToolFactory2(config2);
-var takoDataSourceInputSchema2 = () => z4.object({
-  count: z4.describe(z4.optional(z4.number()), "Maximum number of data results to return (1-20). When include_contents is true, each additional result adds its own data surcharge."),
-  include_contents: z4.describe(z4.optional(z4.boolean()), "Inline rows for each data result. This adds a data surcharge based on row count and dataset source. To estimate cost, search with include_contents disabled and inspect cards.content.export_pricing. This applies to every returned card; limit sources.data.count and sources.data.max_rows to control cost."),
-  mode: z4.describe(z4.optional(z4.enum(["inline", "url"])), "Requested data delivery mode. Search card data is always inline."),
-  content_format: z4.describe(z4.optional(z4.enum([
-    "card_json",
-    "csv",
-    "json_compact",
-    "json_records"
-  ])), "Serialization for inlined card data."),
-  max_rows: z4.describe(z4.optional(z4.number()), "Maximum rows to inline per result. Omit to use the allowance in cards.content.export_pricing. A data surcharge applies per 1,000 exported rows; lower values reduce cost."),
-  node_ids: z4.describe(z4.optional(z4.array(z4.string())), "Data Graph node IDs to prioritize. Maximum 20."),
-  strict: z4.describe(z4.optional(z4.boolean()), "Only return cards matching node_ids. Requires a non-empty node_ids.")
-});
-var takoWebSourceInputSchema2 = () => z4.object({
-  count: z4.describe(z4.optional(z4.number()), "Maximum number of web results to return (1-20)."),
-  include_contents: z4.describe(z4.optional(z4.boolean()), "Inline extracted web page text. This can add a data charge."),
-  category: z4.describe(z4.optional(z4.enum([
-    "finance",
-    "news",
-    "sports"
-  ])), "Optional web-result category filter."),
-  include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Only return results from these bare domains."),
-  exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Exclude results from these bare domains."),
-  snippet_max_chars: z4.describe(z4.optional(z4.number()), "Maximum characters in each web-result snippet."),
-  highlights: z4.describe(z4.optional(z4.boolean()), "Include highlighted passages in web results. Defaults to true in AI Gateway."),
-  article_content_max_chars: z4.describe(z4.optional(z4.number()), "Maximum extracted characters per web page when including contents."),
-  published_after: z4.describe(z4.optional(z4.string()), "Keep results published on or after this ISO date (YYYY-MM-DD)."),
-  published_before: z4.describe(z4.optional(z4.string()), "Keep results published on or before this ISO date (YYYY-MM-DD).")
-});
-var takoSearchInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  query: z4.describe(z4.string(), 'Natural-language search query. Include the entity, metric, and time period. Quote a phrase to force it to one entity, for example "Tesla":PRODUCT price.'),
-  effort: z4.describe(z4.optional(z4.enum([
-    "deep",
-    "fast",
-    "instant"
-  ])), "Search effort. fast is the balanced default, instant favors cached results and low latency, and deep broadens retrieval with reranking at higher cost and latency."),
-  sources: z4.describe(z4.optional(z4.object({
-    data: z4.optional(takoDataSourceInputSchema2()),
-    web: z4.optional(takoWebSourceInputSchema2())
-  })), "Sources to search. Omit to search both curated data and the web. When provided, only keys present are searched."),
-  location: z4.describe(z4.optional(z4.object({
-    latitude: z4.describe(z4.number(), "Latitude between -90 and 90."),
-    longitude: z4.describe(z4.number(), "Longitude between -180 and 180.")
-  })), "End-user coordinates for localized results."),
-  country_code: z4.describe(z4.optional(z4.string()), "Two-letter ISO 3166-1 country code, such as 'US'."),
-  locale: z4.describe(z4.optional(z4.string()), "BCP-47 locale, such as 'en-US'."),
-  timezone: z4.describe(z4.optional(z4.string()), "IANA timezone, such as 'America/New_York'."),
-  output_settings: z4.describe(z4.optional(z4.object({
-    image_dark_mode: z4.describe(z4.optional(z4.boolean()), "Render card preview images in dark mode."),
-    force_refresh: z4.describe(z4.optional(z4.boolean()), "Instant-effort only. Request a refreshed instant result.")
-  })), "Controls card rendering in the search response."),
-  include_related: z4.describe(z4.optional(z4.number()), "Maximum related search suggestions to include (1-20).")
-})));
-var takoDatasetCellSchema2 = () => z4.nullable(z4.union([
-  z4.boolean(),
-  z4.number(),
-  z4.string()
-]));
-var takoResultContentSchema2 = () => z4.catchall(z4.object({
-  content_format: z4.nullish(z4.enum([
-    "card_json",
-    "csv",
-    "json_compact",
-    "json_records"
-  ])),
-  cost: z4.optional(z4.number()),
-  data: z4.nullish(z4.string()),
-  records: z4.nullish(z4.array(z4.record(z4.string(), takoDatasetCellSchema2()))),
-  dataset: z4.nullish(z4.object({
-    columns: z4.array(z4.object({
-      name: z4.string(),
-      type: z4.enum([
-        "boolean",
-        "date",
-        "datetime",
-        "number",
-        "string"
-      ]),
-      unit: z4.nullish(z4.string())
-    })),
-    rows: z4.array(z4.array(takoDatasetCellSchema2())),
-    total_rows: z4.number(),
-    truncated: z4.boolean(),
-    ref: z4.string(),
-    sources: z4.array(z4.object({
-      name: z4.string(),
-      index: z4.optional(z4.enum(["data", "web"]))
-    })),
-    provenance: z4.optional(z4.enum(["query", "web_extraction"]))
-  })),
-  card_data: z4.nullish(z4.catchall(z4.object({}), z4.unknown())),
-  card_data_schema: z4.nullish(z4.catchall(z4.object({}), z4.unknown())),
-  url: z4.nullish(z4.string()),
-  expires_at: z4.nullish(z4.string()),
-  total_rows: z4.nullish(z4.number()),
-  truncated: z4.optional(z4.boolean()),
-  premium_rows: z4.nullish(z4.record(z4.string(), z4.number())),
-  redacted_cells: z4.nullish(z4.record(z4.string(), z4.array(z4.number()))),
-  total_matching: z4.nullish(z4.number()),
-  export_pricing: z4.nullish(z4.catchall(z4.object({
-    baseline_usd: z4.number(),
-    free_rows: z4.optional(z4.number()),
-    max_rows_ceiling: z4.number(),
-    row_cpm_usd: z4.number(),
-    premium_row_cpm_usd: z4.nullish(z4.record(z4.string(), z4.number())),
-    variable_cost_max_usd: z4.nullish(z4.number())
-  }), z4.unknown())),
-  manifest: z4.nullish(z4.array(z4.object({
-    dtype: z4.nullish(z4.enum([
-      "boolean",
-      "date",
-      "datetime",
-      "number",
-      "string"
-    ])),
-    entity: z4.nullish(z4.string()),
-    metric: z4.nullish(z4.string()),
-    name: z4.nullish(z4.string()),
-    unit: z4.nullish(z4.string())
-  })))
-}), z4.unknown());
-var takoCardSchema2 = () => z4.catchall(z4.object({
-  card_id: z4.nullish(z4.string()),
-  title: z4.nullish(z4.string()),
-  description: z4.nullish(z4.string()),
-  semantic_description: z4.nullish(z4.string()),
-  webpage_url: z4.nullish(z4.string()),
-  image_url: z4.nullish(z4.string()),
-  embed_url: z4.nullish(z4.string()),
-  sources: z4.nullish(z4.array(z4.object({
-    source_name: z4.nullish(z4.string()),
-    source_description: z4.nullish(z4.string()),
-    source_index: z4.enum(["data", "web"]),
-    source_text: z4.nullish(z4.string()),
-    url: z4.nullish(z4.string())
-  }))),
-  methodologies: z4.nullish(z4.array(z4.object({
-    methodology_name: z4.nullable(z4.string()),
-    methodology_description: z4.nullable(z4.string())
-  }))),
-  source_indexes: z4.nullish(z4.array(z4.enum(["data", "web"]))),
-  card_type: z4.nullish(z4.string()),
-  relevance: z4.nullish(z4.enum([
-    "High",
-    "Low",
-    "Medium"
-  ])),
-  relevance_score: z4.nullish(z4.number()),
-  content: z4.nullish(takoResultContentSchema2()),
-  exportable: z4.optional(z4.boolean()),
-  nodes: z4.nullish(z4.array(z4.object({
-    id: z4.string(),
-    type: z4.enum(["entity", "metric"]),
-    name: z4.string(),
-    description: z4.nullish(z4.string())
-  }))),
-  metric_definitions: z4.nullish(z4.array(z4.object({
-    name: z4.string(),
-    definition: z4.string()
-  }))),
-  data_freshness: z4.nullish(z4.object({
-    coverage_end: z4.nullish(z4.string()),
-    data_as_of: z4.nullish(z4.string()),
-    last_updated: z4.nullish(z4.string())
-  })),
-  placeholder: z4.nullish(z4.catchall(z4.object({
-    withheld_source: z4.string(),
-    reason: z4.nullish(z4.enum(["not_served", "over_cap"]))
-  }), z4.unknown()))
-}), z4.unknown());
-var takoWebResultSchema2 = () => z4.catchall(z4.object({
-  title: z4.string(),
-  url: z4.string(),
-  snippet: z4.nullish(z4.string()),
-  source_name: z4.nullish(z4.string()),
-  publish_date: z4.nullish(z4.string()),
-  content: z4.nullish(takoResultContentSchema2())
-}), z4.unknown());
-var takoSearchOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.catchall(z4.object({
-  request_id: z4.string(),
-  cards: z4.optional(z4.array(takoCardSchema2())),
-  web_results: z4.optional(z4.array(takoWebResultSchema2())),
-  usage: z4.nullish(z4.catchall(z4.object({
-    total_cost_usd: z4.number(),
-    compute: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown())),
-    data: z4.nullish(z4.catchall(z4.object({
-      cost_usd: z4.number(),
-      datasets: z4.number(),
-      data_points: z4.nullish(z4.number())
-    }), z4.unknown())),
-    variable_cost: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown()))
-  }), z4.unknown())),
-  related: z4.nullish(z4.array(z4.catchall(z4.object({}), z4.unknown())))
-}), z4.unknown()), gatewayToolErrorSchema2()])));
-var takoSearchToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.tako_search",
-  inputSchema: takoSearchInputSchema2,
-  outputSchema: takoSearchOutputSchema2
-});
-var takoSearch2 = (config2 = {}) => takoSearchToolFactory2(config2);
-var takoContentsInputSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  url: z4.describe(z4.string(), "The result to fetch: a Tako card's webpage_url or a web result's url, usually from Tako Search. A card URL returns the card's data, and any other URL returns the page's extracted text."),
-  mode: z4.describe(z4.optional(z4.enum(["inline", "url"])), "Delivery mode. inline, the default, returns the content in the result. url returns a signed download link that expires after a few minutes; use it only when the application saves the content to a file. A url export without max_rows exports and bills the whole card, up to 100,000 rows."),
-  content_format: z4.describe(z4.optional(z4.enum([
-    "card_json",
-    "csv",
-    "json_compact",
-    "json_records"
-  ])), "Serialization for Tako card data. card_json returns the card's own structure, and not every card type supports it. Web pages always return text."),
-  max_rows: z4.describe(z4.optional(z4.number()), "Maximum card rows to return and bill. A data surcharge applies per 1,000 exported rows; lower values reduce cost. In inline mode it defaults to and is capped at 2,000. A card with a date column keeps its newest rows. Web pages ignore it."),
-  offset: z4.describe(z4.optional(z4.number()), "Card rows to skip before the export starts (0-100,000). Use it with max_rows to page through a long list, and stop when a call returns fewer rows than max_rows. Cards with a date column, sports cards, and card_json reject an offset above 0. Web pages ignore it."),
-  max_chars: z4.describe(z4.optional(z4.number()), "Maximum characters of a web page's full extracted text (1-1,000,000). Omit it to return the whole page. It doesn't apply to highlights, which use highlights.max_characters. Tako cards ignore it."),
-  highlights: z4.describe(z4.optional(z4.object({
-    query: z4.describe(z4.optional(z4.string()), "The question the passages should answer. Omit it to get the page's leading passages."),
-    max_characters: z4.describe(z4.optional(z4.number()), "Total characters across the returned passages (100-20,000). Defaults to 4,000.")
-  })), "Return only the passages of a web page that answer query, instead of its full text. Tako cards reject it."),
-  quote_only: z4.describe(z4.optional(z4.boolean()), "Return only the export's price (cost and export_pricing), without fetching content or charging for it. The quote is the most the export can cost, including any variable cost. Use it before a large export, or before exporting a card that can carry variable cost.")
-})));
-var columnTypeSchema2 = () => z4.string();
-var cellSchema2 = () => z4.nullable(z4.union([
-  z4.boolean(),
-  z4.number(),
-  z4.string(),
-  z4.array(z4.record(z4.string(), z4.unknown()))
-]));
-var takoContentItemSchema2 = () => z4.extend(takoResultContentSchema2(), {
-  records: z4.nullish(z4.array(z4.record(z4.string(), cellSchema2()))),
-  dataset: z4.nullish(z4.catchall(z4.object({
-    columns: z4.array(z4.object({
-      name: z4.string(),
-      type: columnTypeSchema2(),
-      unit: z4.nullish(z4.string())
-    })),
-    rows: z4.array(z4.array(cellSchema2())),
-    total_rows: z4.number(),
-    truncated: z4.boolean(),
-    ref: z4.string(),
-    sources: z4.array(z4.object({
-      name: z4.string(),
-      index: z4.optional(z4.string())
-    })),
-    provenance: z4.optional(z4.string())
-  }), z4.unknown())),
-  manifest: z4.nullish(z4.array(z4.catchall(z4.object({
-    dtype: z4.nullish(columnTypeSchema2()),
-    entity: z4.nullish(z4.string()),
-    metric: z4.nullish(z4.string()),
-    name: z4.nullish(z4.string()),
-    unit: z4.nullish(z4.string()),
-    premium_class: z4.nullish(z4.string())
-  }), z4.unknown()))),
-  source_url: z4.string(),
-  delivery: z4.optional(z4.string()),
-  description: z4.nullish(z4.string()),
-  offset: z4.nullish(z4.number()),
-  premium: z4.optional(z4.boolean())
-});
-var takoContentsOutputSchema2 = lazySchema2(() => zodSchema2(z4.union([z4.catchall(z4.object({
-  request_id: z4.string(),
-  contents: z4.optional(z4.array(takoContentItemSchema2())),
-  usage: z4.nullish(z4.catchall(z4.object({
-    total_cost_usd: z4.number(),
-    compute: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown())),
-    data: z4.nullish(z4.catchall(z4.object({
-      cost_usd: z4.number(),
-      datasets: z4.number(),
-      data_points: z4.nullish(z4.number())
-    }), z4.unknown())),
-    variable_cost: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown()))
-  }), z4.unknown()))
-}), z4.unknown()), gatewayToolErrorSchema2()])));
-var takoContentsToolFactory2 = createProviderExecutedToolFactory2({
-  id: "gateway.tako_contents",
-  inputSchema: takoContentsInputSchema2,
-  outputSchema: takoContentsOutputSchema2
-});
-var takoContents2 = (config2 = {}) => takoContentsToolFactory2(config2);
-var gatewayTools2 = {
-  /**
-  * Fetch page content using Browserbase's lightweight Fetch API.
-  *
-  * Supports raw, Markdown, and schema-driven JSON output as well as redirects,
-  * proxy routing, and TLS controls.
-  */
-  browserbaseFetch: browserbaseFetch2,
-  /**
-  * Search the web using Browserbase's Search API for fast, structured results.
-  *
-  * Returns titles, URLs, and available publication metadata without requiring
-  * a browser session.
-  */
-  browserbaseSearch: browserbaseSearch2,
-  /**
-  * Fetch a page as Markdown through DeepSeek's standalone Fetch API.
-  * Executed by AI Gateway for any model, separate from native model web search.
-  */
-  deepseekFetch: deepseekFetch2,
-  /**
-  * Search the web through DeepSeek's standalone Search API.
-  * Executed by AI Gateway for any model, separate from native model web search.
-  */
-  deepseekSearch: deepseekSearch2,
-  /**
-  * Search the web using Exa for current information and token-efficient
-  * excerpts optimized for agent workflows.
-  *
-  * Supports search type, category, domain, date, location, and content
-  * extraction controls.
-  */
-  exaSearch: exaSearch2,
-  /**
-  * Search the web using Parallel AI's Search API for LLM-optimized excerpts.
-  *
-  * Takes a natural language objective and returns relevant excerpts,
-  * replacing multiple keyword searches with a single call for broad
-  * or complex queries. Supports different search types for depth vs
-  * breadth tradeoffs.
-  */
-  parallelSearch: parallelSearch2,
-  /**
-  * Search the web using Perplexity's Search API for real-time information,
-  * news, research papers, and articles.
-  *
-  * Provides ranked search results with advanced filtering options including
-  * domain, language, date range, and recency filters.
-  */
-  perplexitySearch: perplexitySearch2,
-  /**
-  * Fetch the data behind one Tako result: a Tako card's rows, or a web page's
-  * extracted text. Pairs with `takoSearch`.
-  *
-  * Supports inline delivery or a short-lived download link, card data
-  * formats, row paging, query-focused web passages, free price quotes, and a
-  * limit on each export's quoted price. A card export is billed per row at the card's
-  * `content.export_pricing`; see Tako's pricing page:
-  * https://docs.tako.com/documentation/integrating-tako/contents/pricing
-  */
-  takoContents: takoContents2,
-  /**
-  * Search the web and Tako's curated knowledge graph in one call for
-  * token-efficient web excerpts and structured data results grounded in
-  * premium sources, each with an embed-ready visualization.
-  *
-  * Supports effort, per-source web and data controls, localization, and inline
-  * contents for agents that need to reason over underlying data.
-  */
-  takoSearch: takoSearch2
-};
-async function getVercelRequestId2() {
-  return (0, import_oidc2.getContext)().headers?.["x-vercel-id"];
-}
-var VERSION5 = "4.0.167";
-var AI_GATEWAY_PROTOCOL_VERSION2 = "0.0.1";
-var gatewayClientSecretResponseSchema2 = lazySchema2(() => zodSchema2(z4.object({
-  token: z4.string(),
-  expiresAt: z4.nullish(z4.number())
-})));
-function createGateway2(options2 = {}) {
-  let pendingMetadata = null;
-  let metadataCache = null;
-  const cacheRefreshMillis = options2.metadataCacheRefreshMillis ?? 3e5;
-  let lastFetchTime = 0;
-  const baseURL = withoutTrailingSlash2(options2.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
-  const createAuthHeaders = (auth) => withUserAgentSuffix2({
-    Authorization: `Bearer ${auth.token}`,
-    "ai-gateway-protocol-version": AI_GATEWAY_PROTOCOL_VERSION2,
-    [GATEWAY_AUTH_METHOD_HEADER2]: auth.authMethod,
-    ...options2.teamIdOrSlug != null ? { [VERCEL_AI_GATEWAY_TEAM_HEADER2]: options2.teamIdOrSlug } : {},
-    ...options2.headers
-  }, `ai-sdk-gateway/${VERSION5}`);
-  const getHeaders = async (onResolved) => {
-    try {
-      const headers = createAuthHeaders(await getGatewayAuthToken2(options2));
-      onResolved?.(headers);
-      return headers;
-    } catch (error62) {
-      throw GatewayAuthenticationError3.createContextualError({
-        apiKeyProvided: false,
-        oidcTokenProvided: false,
-        statusCode: 401,
-        cause: error62
-      });
-    }
-  };
-  const getRealtimeAuthToken = async () => {
-    try {
-      return await getGatewayAuthToken2(options2);
-    } catch (error62) {
-      throw GatewayAuthenticationError3.createContextualError({
-        apiKeyProvided: false,
-        oidcTokenProvided: false,
-        statusCode: 401,
-        cause: error62
-      });
-    }
-  };
-  const mintClientSecret = async (params) => {
-    assertGatewayClientSecretServerEnvironment2();
-    const auth = await getRealtimeAuthToken();
-    const headers = createAuthHeaders(auth);
-    const url3 = new URL("/v1/realtime/client-secrets", baseURL).toString();
-    try {
-      const { value: value3 } = await postJsonToApi2({
-        url: url3,
-        headers,
-        body: {
-          model: params.modelId,
-          ...params.routeKind != null && { routeKind: params.routeKind },
-          ...params.expiresAfterSeconds != null && { expiresIn: params.expiresAfterSeconds }
-        },
-        successfulResponseHandler: createJsonResponseHandler2(gatewayClientSecretResponseSchema2),
-        failedResponseHandler: createJsonErrorResponseHandler2({
-          errorSchema: z4.any(),
-          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
-        }),
-        fetch: options2.fetch
-      });
-      return {
-        token: value3.token,
-        ...value3.expiresAt != null && { expiresAt: value3.expiresAt }
-      };
-    } catch (error62) {
-      throw await asGatewayError2(error62, await parseAuthMethod2(headers));
-    }
-  };
-  const createO11yHeaders = () => {
-    const deploymentId = loadOptionalSetting2({
-      settingValue: void 0,
-      environmentVariableName: "VERCEL_DEPLOYMENT_ID"
-    });
-    const environment = loadOptionalSetting2({
-      settingValue: void 0,
-      environmentVariableName: "VERCEL_ENV"
-    });
-    const region = loadOptionalSetting2({
-      settingValue: void 0,
-      environmentVariableName: "VERCEL_REGION"
-    });
-    const projectId = loadOptionalSetting2({
-      settingValue: void 0,
-      environmentVariableName: "VERCEL_PROJECT_ID"
-    });
-    return async () => {
-      const requestId = await getVercelRequestId2();
-      return {
-        ...deploymentId && { "ai-o11y-deployment-id": deploymentId },
-        ...environment && { "ai-o11y-environment": environment },
-        ...region && { "ai-o11y-region": region },
-        ...requestId && { "ai-o11y-request-id": requestId },
-        ...projectId && { "ai-o11y-project-id": projectId }
-      };
-    };
-  };
-  const createLanguageModel = (modelId) => {
-    return new GatewayLanguageModel3(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  const createBatch = () => new GatewayBatch2({
-    provider: "gateway",
-    maxLineBytes: options2.batchResultDownloads?.maxLineBytes,
-    baseURL,
-    headers: getHeaders,
-    fetch: options2.fetch,
-    o11yHeaders: createO11yHeaders()
-  });
-  const getAvailableModels = async () => {
-    const now2 = options2._internal?.currentDate?.().getTime() ?? Date.now();
-    if (!pendingMetadata || now2 - lastFetchTime > cacheRefreshMillis) {
-      lastFetchTime = now2;
-      let resolvedHeaders;
-      pendingMetadata = new GatewayFetchMetadata2({
-        baseURL,
-        headers: () => getHeaders((headers) => {
-          resolvedHeaders = headers;
-        }),
-        fetch: options2.fetch
-      }).getAvailableModels().then((metadata3) => {
-        metadataCache = metadata3;
-        return metadata3;
-      }).catch(async (error62) => {
-        throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-      });
-    }
-    return metadataCache ? Promise.resolve(metadataCache) : pendingMetadata;
-  };
-  const getCredits = async () => {
-    let resolvedHeaders;
-    return new GatewayFetchMetadata2({
-      baseURL,
-      headers: () => getHeaders((headers) => {
-        resolvedHeaders = headers;
-      }),
-      fetch: options2.fetch
-    }).getCredits().catch(async (error62) => {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    });
-  };
-  const getSpendReport = async (params) => {
-    let resolvedHeaders;
-    return new GatewaySpendReport2({
-      baseURL,
-      headers: () => getHeaders((headers) => {
-        resolvedHeaders = headers;
-      }),
-      fetch: options2.fetch
-    }).getSpendReport(params).catch(async (error62) => {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    });
-  };
-  const getGenerationInfo = async (params) => {
-    let resolvedHeaders;
-    return new GatewayGenerationInfoFetcher2({
-      baseURL,
-      headers: () => getHeaders((headers) => {
-        resolvedHeaders = headers;
-      }),
-      fetch: options2.fetch
-    }).getGenerationInfo(params).catch(async (error62) => {
-      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
-    });
-  };
-  const provider = function(modelId) {
-    if (new.target) throw new Error("The Gateway Provider model function cannot be called with the new keyword.");
-    return createLanguageModel(modelId);
-  };
-  provider.specificationVersion = "v4";
-  provider.getAvailableModels = getAvailableModels;
-  provider.getCredits = getCredits;
-  provider.getSpendReport = getSpendReport;
-  provider.getGenerationInfo = getGenerationInfo;
-  provider.imageModel = (modelId) => {
-    return new GatewayImageModel3(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  provider.languageModel = createLanguageModel;
-  provider.experimental_batch = createBatch;
-  const createEmbeddingModel = (modelId) => {
-    return new GatewayEmbeddingModel3(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  provider.embeddingModel = createEmbeddingModel;
-  provider.textEmbeddingModel = createEmbeddingModel;
-  provider.videoModel = (modelId) => {
-    return new GatewayVideoModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  const createRerankingModel = (modelId) => {
-    return new GatewayRerankingModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  provider.rerankingModel = createRerankingModel;
-  provider.reranking = createRerankingModel;
-  const createDecisionModel = (modelId) => {
-    return new GatewayDecisionModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  provider.decisionModel = createDecisionModel;
-  provider.decision = createDecisionModel;
-  provider.evaluationModel = createDecisionModel;
-  provider.evaluation = createDecisionModel;
-  const createExtractionModel = (modelId) => {
-    return new GatewayExtractionModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders()
-    });
-  };
-  provider.extractionModel = createExtractionModel;
-  provider.extraction = createExtractionModel;
-  const createSpeechModel = (modelId) => {
-    return new GatewaySpeechModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders(),
-      webSocket: options2.webSocket
-    });
-  };
-  provider.speechModel = createSpeechModel;
-  provider.speech = createSpeechModel;
-  provider.experimental_speech = Object.assign((modelId) => createSpeechModel(modelId), { getToken: async (tokenOptions) => {
-    const secret = await mintClientSecret({
-      modelId: tokenOptions.model,
-      routeKind: "speech",
-      ...tokenOptions.expiresAfterSeconds != null && { expiresAfterSeconds: tokenOptions.expiresAfterSeconds }
-    });
-    return {
-      token: secret.token,
-      url: toGatewaySpeechUrl2(baseURL, tokenOptions.model),
-      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
-    };
-  } });
-  const createTranscriptionModel = (modelId) => {
-    return new GatewayTranscriptionModel2(modelId, {
-      provider: "gateway",
-      baseURL,
-      headers: getHeaders,
-      fetch: options2.fetch,
-      o11yHeaders: createO11yHeaders(),
-      webSocket: options2.webSocket
-    });
-  };
-  provider.transcriptionModel = createTranscriptionModel;
-  provider.transcription = createTranscriptionModel;
-  provider.experimental_transcription = Object.assign((modelId) => createTranscriptionModel(modelId), { getToken: async (tokenOptions) => {
-    const secret = await mintClientSecret({
-      modelId: tokenOptions.model,
-      routeKind: "transcription",
-      ...tokenOptions.expiresAfterSeconds != null && { expiresAfterSeconds: tokenOptions.expiresAfterSeconds }
-    });
-    return {
-      token: secret.token,
-      url: toGatewayTranscriptionUrl2(baseURL, tokenOptions.model),
-      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
-    };
-  } });
-  const createRealtimeModel = (modelId, realtimeOptions) => resolveGatewayRealtimeApi2(modelId, realtimeOptions) === "live" ? new GatewayRealtimeModelLive2(modelId, {
-    provider: "gateway.live",
-    baseURL,
-    teamIdOrSlug: options2.teamIdOrSlug,
-    createClientSecret: mintClientSecret,
-    getHeaders
-  }) : new GatewayRealtimeModel2(modelId, {
-    provider: "gateway.realtime",
-    baseURL,
-    teamIdOrSlug: options2.teamIdOrSlug,
-    createClientSecret: mintClientSecret,
-    getHeaders
-  });
-  provider.experimental_realtime = Object.assign((modelId, realtimeOptions) => createRealtimeModel(modelId, realtimeOptions), { getToken: async (tokenOptions) => {
-    const { model: modelId, api, ...secretOptions } = tokenOptions;
-    const secret = await createRealtimeModel(modelId, { api }).doCreateClientSecret(secretOptions);
-    return {
-      token: secret.token,
-      url: secret.url,
-      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
-    };
-  } });
-  provider.chat = provider.languageModel;
-  provider.embedding = provider.embeddingModel;
-  provider.image = provider.imageModel;
-  provider.video = provider.videoModel;
-  provider.tools = gatewayTools2;
-  return provider;
-}
-var gateway2 = createGateway2();
-async function getGatewayAuthToken2(options2) {
-  const resolvedApiKey = typeof options2.apiKey === "string" || options2.apiKey == null ? options2.apiKey : await resolve5(options2.apiKey);
-  if (options2.apiKey != null && typeof options2.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError({ message: "AI Gateway API key must be a non-empty string." });
-  const apiKey = loadOptionalSetting2({
-    settingValue: resolvedApiKey,
-    environmentVariableName: "AI_GATEWAY_API_KEY"
-  });
-  if (apiKey) return {
-    token: apiKey,
-    authMethod: "api-key"
-  };
-  return {
-    token: await (0, import_oidc2.getVercelOidcToken)(),
-    authMethod: "oidc"
-  };
-}
-function resolveGatewayRealtimeApi2(modelId, options2) {
-  const api = options2?.api;
-  if (api !== void 0) {
-    if (api !== "live" && api !== "realtime") throw new InvalidArgumentError({
-      argument: "api",
-      message: 'AI Gateway realtime api must be "live" or "realtime".'
-    });
-    return api;
-  }
-  return gatewayLiveModelIds2.includes(modelId) ? "live" : "realtime";
-}
-function assertGatewayClientSecretServerEnvironment2() {
-  if (typeof globalThis.window !== "undefined") throw new Error("AI Gateway client secrets must be minted server-side: minting needs your Gateway credential, which must never reach the browser. Call gateway.experimental_realtime.getToken(), gateway.experimental_transcription.getToken(), or gateway.experimental_speech.getToken() from your server and pass the returned token to the client.");
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/cache-table.js
+function storeOptions(signal) {
+  return signal === void 0 ? {} : { signal };
 }
 
-// ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/default-stop-condition-YABckTKR.js
-var name$116 = "AI_InvalidArgumentError";
-var marker$117 = `vercel.ai.error.${name$116}`;
-var symbol$119 = Symbol.for(marker$117);
-var InvalidArgumentError3 = class extends AISDKError {
-  constructor({ parameter, value: value3, message }) {
-    super({
-      name: name$116,
-      message: `Invalid argument for parameter ${parameter}: ${message}`
-    });
-    this[symbol$119] = true;
-    this.parameter = parameter;
-    this.value = value3;
-  }
-  static isInstance(error62) {
-    return AISDKError.hasMarker(error62, marker$117);
-  }
-};
-var name$106 = "AI_InvalidToolApprovalError";
-var marker$106 = `vercel.ai.error.${name$106}`;
-var symbol$106 = Symbol.for(marker$106);
-var name$96 = "AI_InvalidToolApprovalSignatureError";
-var marker$96 = `vercel.ai.error.${name$96}`;
-var symbol$96 = Symbol.for(marker$96);
-var name$86 = "AI_InvalidToolInputError";
-var marker$86 = `vercel.ai.error.${name$86}`;
-var symbol$86 = Symbol.for(marker$86);
-var name$76 = "AI_ToolCallNotFoundForApprovalError";
-var marker$76 = `vercel.ai.error.${name$76}`;
-var symbol$76 = Symbol.for(marker$76);
-var name$66 = "AI_MissingToolResultsError";
-var marker$66 = `vercel.ai.error.${name$66}`;
-var symbol$66 = Symbol.for(marker$66);
-var name$56 = "AI_NoOutputGeneratedError";
-var marker$56 = `vercel.ai.error.${name$56}`;
-var symbol$56 = Symbol.for(marker$56);
-var name$46 = "AI_NoSuchToolError";
-var marker$46 = `vercel.ai.error.${name$46}`;
-var symbol$46 = Symbol.for(marker$46);
-var name$36 = "AI_ToolCallRepairError";
-var marker$36 = `vercel.ai.error.${name$36}`;
-var symbol$36 = Symbol.for(marker$36);
-var UnsupportedModelVersionError2 = class extends AISDKError {
-  constructor(options2) {
-    super({
-      name: "AI_UnsupportedModelVersionError",
-      message: `Unsupported model version ${options2.version} for provider "${options2.provider}" and model "${options2.modelId}". AI SDK 5 only supports models that implement specification version "v2".`
-    });
-    this.version = options2.version;
-    this.provider = options2.provider;
-    this.modelId = options2.modelId;
-  }
-};
-var name$26 = "AI_InvalidDataContentError";
-var marker$26 = `vercel.ai.error.${name$26}`;
-var symbol$26 = Symbol.for(marker$26);
-var name$117 = "AI_InvalidMessageRoleError";
-var marker$118 = `vercel.ai.error.${name$117}`;
-var symbol$120 = Symbol.for(marker$118);
-var name8 = "AI_RetryError";
-var marker8 = `vercel.ai.error.${name8}`;
-var symbol9 = Symbol.for(marker8);
-var RetryError2 = class extends AISDKError {
-  constructor({ message, reason, errors: errors4 }) {
-    super({
-      name: name8,
-      message
-    });
-    this[symbol9] = true;
-    this.reason = reason;
-    this.errors = errors4;
-    this.lastError = errors4[errors4.length - 1];
-  }
-  static isInstance(error62) {
-    return AISDKError.hasMarker(error62, marker8);
-  }
-};
-async function notify2(options2) {
-  await Promise.all(asArray2(options2.callbacks).map(async (callback) => {
-    try {
-      await callback?.(options2.event);
-    } catch {
-    }
-  }));
+// ../../../../node_modules/@zukhruf/model-middleware/dist/batching.js
+var import_dataloader = __toESM(require_dataloader(), 1);
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/float64.js
+function encodeFloat64(numbers) {
+  const bytes = new Uint8Array(numbers.length * 8);
+  const view = new DataView(bytes.buffer);
+  numbers.forEach((value3, index) => view.setFloat64(index * 8, value3, true));
+  return bytes;
 }
-var deprecationCodes2 = /* @__PURE__ */ new Map([
-  ["generateObject", "AISDK_DEP_GENERATE_OBJECT"],
-  ["streamObject", "AISDK_DEP_STREAM_OBJECT"],
-  ["experimental_generateSpeech", "AISDK_DEP_EXPERIMENTAL_GENERATE_SPEECH"],
-  ["experimental_transcribe", "AISDK_DEP_EXPERIMENTAL_TRANSCRIBE"],
-  ["experimental_streamTranscribe", "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE"],
-  ["experimental_streamTranslate", "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE"],
-  ['"image" content part', "AISDK_DEP_IMAGE_CONTENT_PART"],
-  ['"tool-result" content of type "file-data"', "AISDK_DEP_TOOL_RESULT_FILE_DATA"],
-  ['"tool-result" content of type "file-url"', "AISDK_DEP_TOOL_RESULT_FILE_URL"],
-  ['"tool-result" content of type "file-id"', "AISDK_DEP_TOOL_RESULT_FILE_ID"],
-  ['"tool-result" content of type "file-reference"', "AISDK_DEP_TOOL_RESULT_FILE_REFERENCE"],
-  ['"tool-result" content of type "image-data"', "AISDK_DEP_TOOL_RESULT_IMAGE_DATA"],
-  ['"tool-result" content of type "image-url"', "AISDK_DEP_TOOL_RESULT_IMAGE_URL"],
-  ['"tool-result" content of type "image-file-id"', "AISDK_DEP_TOOL_RESULT_IMAGE_FILE_ID"],
-  ['"tool-result" content of type "image-file-reference"', "AISDK_DEP_TOOL_RESULT_IMAGE_FILE_REFERENCE"],
-  ["rawInput in output-error UI message parts", "AISDK_DEP_UI_MESSAGE_RAW_INPUT"]
-]);
-function encodeCodePart2(value3) {
-  return value3.replace(/[^a-zA-Z0-9]/g, (character) => `_${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+function decodeFloat64(key, bytes) {
+  if (bytes.byteLength % 8 !== 0)
+    throw undecodable(key);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Array.from({ length: bytes.byteLength / 8 }, (_, index) => view.getFloat64(index * 8, true));
 }
-function getDeprecationCode2({ setting, provider }) {
-  if (provider == null) return deprecationCodes2.get(setting) ?? `AISDK_DEP_SETTING_${encodeCodePart2(setting)}`;
-  return `AISDK_DEP_PROVIDER_${encodeCodePart2(provider)}__${encodeCodePart2(setting)}`;
-}
-function formatWarning2({ warning, provider, model }) {
-  const prefix = `AI SDK Warning${provider != null && model != null ? ` (${provider} / ${model})` : ""}:`;
-  switch (warning.type) {
-    case "unsupported": {
-      let message = `${prefix} The feature "${warning.feature}" is not supported.`;
-      if (warning.details) message += ` ${warning.details}`;
-      return message;
-    }
-    case "compatibility": {
-      let message = `${prefix} The feature "${warning.feature}" is used in a compatibility mode.`;
-      if (warning.details) message += ` ${warning.details}`;
-      return message;
-    }
-    case "deprecated":
-      return `${prefix} Deprecated: "${warning.setting}". ${warning.message}`;
-    case "other":
-      return `${prefix} ${warning.message}`;
-    default:
-      return `${prefix} ${JSON.stringify(warning, null, 2)}`;
-  }
-}
-var FIRST_WARNING_INFO_MESSAGE2 = "AI SDK Warning System: To turn off warning logging, set the AI_SDK_LOG_WARNINGS global to false.";
-var hasLoggedBefore2 = false;
-var emittedDeprecationCodes2 = /* @__PURE__ */ new Set();
-function emitWarning2({ message, type, code }) {
-  if (typeof process !== "undefined" && typeof process.emitWarning === "function") process.emitWarning(message, code == null ? { type } : {
-    type,
-    code
-  });
-  else console.warn(code == null ? message : `[${code}] ${message}`);
-}
-var logWarnings2 = (options2) => {
-  if (options2.warnings.length === 0) return;
-  const logger = globalThis.AI_SDK_LOG_WARNINGS;
-  if (logger === false) return;
-  if (typeof logger === "function") {
-    logger(options2);
-    return;
-  }
-  if (!hasLoggedBefore2) {
-    hasLoggedBefore2 = true;
-    emitWarning2({
-      message: FIRST_WARNING_INFO_MESSAGE2,
-      type: "Warning"
-    });
-  }
-  for (const warning of options2.warnings) {
-    const code = warning.type === "deprecated" ? getDeprecationCode2({
-      setting: warning.setting,
-      provider: options2.provider
-    }) : void 0;
-    if (code != null) {
-      if (emittedDeprecationCodes2.has(code)) continue;
-      emittedDeprecationCodes2.add(code);
-    }
-    emitWarning2({
-      message: formatWarning2({
-        warning,
-        provider: options2.provider,
-        model: options2.model
-      }),
-      type: warning.type === "deprecated" ? "DeprecationWarning" : "Warning",
-      code
-    });
-  }
-};
-function createLogWarnings2(onWarning) {
-  if (onWarning == null) return logWarnings2;
-  return (options2) => {
-    if (options2.warnings.length > 0) notify2({
-      event: options2,
-      callbacks: onWarning
-    });
-  };
-}
-function logV2CompatibilityWarning2({ provider, modelId, onWarning }) {
-  createLogWarnings2(onWarning)({
-    warnings: [{
-      type: "compatibility",
-      feature: "specificationVersion",
-      details: `Using v2 specification compatibility mode. Some features may not be available.`
-    }],
-    provider,
-    model: modelId
-  });
-}
-function asEmbeddingModelV32(model) {
-  if (model.specificationVersion === "v3") return model;
-  logV2CompatibilityWarning2({
-    provider: model.provider,
-    modelId: model.modelId
-  });
-  return new Proxy(model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v3";
-    return target[prop];
-  } });
-}
-function asEmbeddingModelV42(model) {
-  if (model.specificationVersion === "v4") return model;
-  const v3Model = model.specificationVersion === "v2" ? asEmbeddingModelV32(model) : model;
-  return new Proxy(v3Model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v4";
-    return target[prop];
-  } });
-}
-function asImageModelV32(model) {
-  if (model.specificationVersion === "v3") return model;
-  logV2CompatibilityWarning2({
-    provider: model.provider,
-    modelId: model.modelId
-  });
-  return new Proxy(model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v3";
-    return target[prop];
-  } });
-}
-function asImageModelV42(model) {
-  if (model.specificationVersion === "v4") return model;
-  const v3Model = model.specificationVersion === "v2" ? asImageModelV32(model) : model;
-  return new Proxy(v3Model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v4";
-    return target[prop];
-  } });
-}
-function asLanguageModelV32(model, onWarning) {
-  if (model.specificationVersion === "v3") return model;
-  logV2CompatibilityWarning2({
-    provider: model.provider,
-    modelId: model.modelId,
-    onWarning
-  });
-  return new Proxy(model, { get(target, prop) {
-    switch (prop) {
-      case "specificationVersion":
-        return "v3";
-      case "doGenerate":
-        return async (...args) => {
-          const result = await target.doGenerate(...args);
-          return {
-            ...result,
-            finishReason: convertV2FinishReasonToV32(result.finishReason),
-            usage: convertV2UsageToV32(result.usage)
-          };
-        };
-      case "doStream":
-        return async (...args) => {
-          const result = await target.doStream(...args);
-          return {
-            ...result,
-            stream: convertV2StreamToV32(result.stream)
-          };
-        };
-      default:
-        return target[prop];
-    }
-  } });
-}
-function convertV2StreamToV32(stream) {
-  return stream.pipeThrough(new TransformStream({ transform(chunk, controller) {
-    switch (chunk.type) {
-      case "finish":
-        controller.enqueue({
-          ...chunk,
-          finishReason: convertV2FinishReasonToV32(chunk.finishReason),
-          usage: convertV2UsageToV32(chunk.usage)
-        });
-        break;
-      default:
-        controller.enqueue(chunk);
-    }
-  } }));
-}
-function convertV2FinishReasonToV32(finishReason) {
-  return {
-    unified: finishReason === "unknown" ? "other" : finishReason,
-    raw: void 0
-  };
-}
-function convertV2UsageToV32(usage) {
-  return {
-    inputTokens: {
-      total: usage.inputTokens,
-      noCache: void 0,
-      cacheRead: usage.cachedInputTokens,
-      cacheWrite: void 0
-    },
-    outputTokens: {
-      total: usage.outputTokens,
-      text: void 0,
-      reasoning: usage.reasoningTokens
-    },
-    raw: usage.totalTokens == null ? void 0 : { totalTokens: usage.totalTokens }
-  };
-}
-function asLanguageModelV42(model, onWarning) {
-  if (model.specificationVersion === "v4") return model;
-  const v3Model = model.specificationVersion === "v2" ? asLanguageModelV32(model, onWarning) : model;
-  return new Proxy(v3Model, { get(target, prop) {
-    switch (prop) {
-      case "specificationVersion":
-        return "v4";
-      case "doGenerate":
-        return async (options2) => {
-          const result = await target.doGenerate({
-            ...options2,
-            prompt: convertV4PromptToV32(options2.prompt)
-          });
-          return {
-            ...result,
-            content: result.content.map(convertV3ContentToV42)
-          };
-        };
-      case "doStream":
-        return async (options2) => {
-          const result = await target.doStream({
-            ...options2,
-            prompt: convertV4PromptToV32(options2.prompt)
-          });
-          return {
-            ...result,
-            stream: convertV3StreamToV42(result.stream)
-          };
-        };
-      default:
-        return target[prop];
-    }
-  } });
-}
-function convertV4PromptToV32(prompt) {
-  return prompt.map((message) => {
-    if (message.role === "system") return message;
-    return {
-      ...message,
-      content: message.content.map((part) => {
-        switch (part.type) {
-          case "file":
-            return {
-              ...part,
-              data: convertV4FileDataToV32(part.data)
-            };
-          case "tool-result":
-            return {
-              ...part,
-              output: convertV4ToolResultOutputToV32(part.output)
-            };
-          default:
-            return part;
-        }
-      })
-    };
-  });
-}
-function convertV4FileDataToV32(data) {
-  switch (data.type) {
-    case "data":
-      return data.data;
-    case "url":
-      return data.url;
-    case "reference":
-    case "text":
-      return data;
-  }
-}
-function convertV4ToolResultOutputToV32(output2) {
-  if (output2.type !== "content") return output2;
-  return {
-    ...output2,
-    value: output2.value.map((part) => {
-      if (part.type !== "file") return part;
-      switch (part.data.type) {
-        case "data":
-          return {
-            type: "file-data",
-            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase642(part.data.data),
-            mediaType: part.mediaType,
-            filename: part.filename,
-            providerOptions: part.providerOptions
-          };
-        case "url":
-          return {
-            type: "file-url",
-            url: part.data.url.toString(),
-            providerOptions: part.providerOptions
-          };
-        case "reference":
-          return {
-            type: "file-id",
-            fileId: part.data.reference,
-            providerOptions: part.providerOptions
-          };
-        case "text":
-          return part;
-      }
-    })
-  };
-}
-function convertV3ContentToV42(content2) {
-  return content2.type === "file" ? {
-    ...content2,
-    data: {
-      type: "data",
-      data: content2.data
-    }
-  } : content2;
-}
-function convertV3StreamToV42(stream) {
-  return stream.pipeThrough(new TransformStream({ transform(chunk, controller) {
-    controller.enqueue(chunk.type === "file" ? {
-      ...chunk,
-      data: {
-        type: "data",
-        data: chunk.data
-      }
-    } : chunk);
-  } }));
-}
-function asRerankingModelV42(model) {
-  if (model.specificationVersion === "v4") return model;
-  return new Proxy(model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v4";
-    return target[prop];
-  } });
-}
-function asSpeechModelV32(model) {
-  if (model.specificationVersion === "v3") return model;
-  logV2CompatibilityWarning2({
-    provider: model.provider,
-    modelId: model.modelId
-  });
-  return new Proxy(model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v3";
-    return target[prop];
-  } });
-}
-function asSpeechModelV42(model) {
-  if (model.specificationVersion === "v4") return model;
-  const v3Model = model.specificationVersion === "v2" ? asSpeechModelV32(model) : model;
-  return new Proxy(v3Model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v4";
-    return target[prop];
-  } });
-}
-function asTranscriptionModelV32(model) {
-  if (model.specificationVersion === "v3") return model;
-  logV2CompatibilityWarning2({
-    provider: model.provider,
-    modelId: model.modelId
-  });
-  return new Proxy(model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v3";
-    return target[prop];
-  } });
-}
-function asTranscriptionModelV42(model) {
-  if (model.specificationVersion === "v4") return model;
-  const v3Model = model.specificationVersion === "v2" ? asTranscriptionModelV32(model) : model;
-  return new Proxy(v3Model, { get(target, prop) {
-    if (prop === "specificationVersion") return "v4";
-    if (prop === "doGenerate") return async ({ timestampGranularities, ...options2 }) => {
-      const result = await target.doGenerate.call(model, options2);
-      if (!timestampGranularities?.length) return result;
-      return {
-        ...result,
-        warnings: [...result.warnings, {
-          type: "unsupported",
-          feature: "timestampGranularities",
-          details: `Shared timestamp granularities are not supported by ${model.specificationVersion} transcription models.`
-        }]
-      };
-    };
-    return target[prop];
-  } });
-}
-function asProviderV32(provider) {
-  if ("specificationVersion" in provider && provider.specificationVersion === "v3") return provider;
-  const v2Provider = provider;
-  return {
-    specificationVersion: "v3",
-    languageModel: (modelId) => asLanguageModelV32(v2Provider.languageModel(modelId)),
-    embeddingModel: (modelId) => asEmbeddingModelV32(v2Provider.textEmbeddingModel(modelId)),
-    imageModel: (modelId) => asImageModelV32(v2Provider.imageModel(modelId)),
-    transcriptionModel: v2Provider.transcriptionModel ? (modelId) => asTranscriptionModelV32(v2Provider.transcriptionModel(modelId)) : void 0,
-    speechModel: v2Provider.speechModel ? (modelId) => asSpeechModelV32(v2Provider.speechModel(modelId)) : void 0,
-    rerankingModel: void 0
-  };
-}
-function asProviderV42(provider) {
-  if ("specificationVersion" in provider && provider.specificationVersion === "v4") return provider;
-  const v3Provider = !("specificationVersion" in provider) || provider.specificationVersion !== "v3" ? asProviderV32(provider) : provider;
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/embedding.js
+var FORMAT = 1;
+function embeddingCacheMiddleware({ store }) {
   return {
     specificationVersion: "v4",
-    languageModel: (modelId) => asLanguageModelV42(v3Provider.languageModel(modelId)),
-    embeddingModel: (modelId) => asEmbeddingModelV42(v3Provider.embeddingModel(modelId)),
-    imageModel: (modelId) => asImageModelV42(v3Provider.imageModel(modelId)),
-    transcriptionModel: v3Provider.transcriptionModel ? (modelId) => asTranscriptionModelV42(v3Provider.transcriptionModel(modelId)) : void 0,
-    speechModel: v3Provider.speechModel ? (modelId) => asSpeechModelV42(v3Provider.speechModel(modelId)) : void 0,
-    rerankingModel: v3Provider.rerankingModel ? (modelId) => asRerankingModelV42(v3Provider.rerankingModel(modelId)) : void 0
-  };
-}
-function resolveEmbeddingModel2(model) {
-  if (typeof model === "string") return getGlobalProvider2().embeddingModel(model);
-  if (![
-    "v4",
-    "v3",
-    "v2"
-  ].includes(model.specificationVersion)) {
-    const unsupportedModel = model;
-    throw new UnsupportedModelVersionError2({
-      version: unsupportedModel.specificationVersion,
-      provider: unsupportedModel.provider,
-      modelId: unsupportedModel.modelId
-    });
-  }
-  return asEmbeddingModelV42(model);
-}
-function resolveRerankingModel2(model) {
-  if (typeof model === "string") {
-    const provider = getGlobalProvider2();
-    const rerankingModel = provider.rerankingModel;
-    if (!rerankingModel) throw new Error('The default provider does not support reranking models. Please use a RerankingModel object from a provider (e.g., gateway.rerankingModel("model-id")).');
-    return rerankingModel.call(provider, model);
-  }
-  if (model.specificationVersion !== "v4" && model.specificationVersion !== "v3") {
-    const unsupportedModel = model;
-    throw new UnsupportedModelVersionError2({
-      version: unsupportedModel.specificationVersion,
-      provider: unsupportedModel.provider,
-      modelId: unsupportedModel.modelId
-    });
-  }
-  return asRerankingModelV42(model);
-}
-function getGlobalProvider2() {
-  return asProviderV42(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway2);
-}
-var VERSION6 = "7.1.5";
-var download2 = async ({ url: url3, maxBytes, abortSignal, fetch: fetch2 }) => {
-  const urlText = url3.toString();
-  try {
-    const headers = withUserAgentSuffix2({}, `ai-sdk/${VERSION6}`, getRuntimeEnvironmentUserAgent2());
-    const response = await fetchUntrustedUrl2({
-      url: urlText,
-      headers,
-      abortSignal,
-      fetch: fetch2
-    });
-    if (!response.ok) {
-      await cancelResponseBody2(response);
-      throw new DownloadError2({
-        url: urlText,
-        statusCode: response.status,
-        statusText: response.statusText
+    async wrapEmbed({ params, model }) {
+      const options2 = storeOptions(params.abortSignal);
+      const texts = params.values.map((text6) => ({
+        text: text6,
+        key: cacheKey("embedding", FORMAT, model, params.providerOptions ?? null, params.dimensions ?? null, text6)
+      }));
+      const keys = texts.map(({ key }) => key);
+      const hits = new Map([...await store.get(keys, options2)].map(([key, value3]) => [
+        key,
+        decodeFloat64(key, value3)
+      ]));
+      const misses = new Map(texts.flatMap(({ key, text: text6 }) => hits.has(key) ? [] : [[key, text6]]));
+      const inOrder = (vectors) => keys.map((key) => {
+        const vector = vectors.get(key);
+        if (vector === void 0)
+          throw new Error(`No vector was read or made for the key ${key}.`);
+        return [...vector];
       });
+      if (misses.size === 0)
+        return {
+          embeddings: inOrder(hits),
+          usage: { tokens: 0 },
+          warnings: []
+        };
+      const result = await model.doEmbed({
+        ...params,
+        values: [...misses.values()]
+      });
+      const missKeys = [...misses.keys()];
+      const fresh = /* @__PURE__ */ new Map();
+      for (const [index, key] of missKeys.entries()) {
+        const vector = result.embeddings[index];
+        if (vector !== void 0)
+          fresh.set(key, vector);
+      }
+      if (result.embeddings.length !== missKeys.length || fresh.size !== missKeys.length)
+        throw new Error(`The model gave ${result.embeddings.length} vectors for ${missKeys.length} texts.`);
+      await store.set(new Map([...fresh].map(([key, vector]) => [key, encodeFloat64(vector)])), options2);
+      return { ...result, embeddings: inOrder(new Map([...hits, ...fresh])) };
     }
-    return {
-      data: await readResponseWithSizeLimit2({
-        response,
-        url: urlText,
-        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE2
-      }),
-      mediaType: response.headers.get("content-type") ?? void 0
-    };
-  } catch (error62) {
-    if (DownloadError2.isInstance(error62)) throw error62;
-    throw new DownloadError2({
-      url: urlText,
-      cause: error62
-    });
-  }
-};
-function getOwn2(obj, key) {
-  return obj != null && Object.hasOwn(obj, key) ? obj[key] : void 0;
+  };
 }
-var DEFAULT_INITIAL_RETRY_DELAY_IN_MS = 2e3;
-function getRetryDelayInMs2({ error: error62, responseHeaders, exponentialBackoffDelay }) {
-  const headers = APICallError.isInstance(error62) ? error62.responseHeaders ?? responseHeaders : GatewayError3.isInstance(error62) && APICallError.isInstance(error62.cause) ? error62.cause.responseHeaders ?? responseHeaders : responseHeaders;
-  if (!headers) return exponentialBackoffDelay;
-  const normalizedHeaders = Object.fromEntries(Object.entries(headers).map(([key, value3]) => [key.toLowerCase(), value3]));
-  let ms;
-  const retryAfterMs = normalizedHeaders["retry-after-ms"];
-  if (retryAfterMs) {
-    const timeoutMs = parseFloat(retryAfterMs);
-    if (!Number.isNaN(timeoutMs)) ms = timeoutMs;
-  }
-  const retryAfter = normalizedHeaders["retry-after"];
-  if (retryAfter && ms === void 0) {
-    const timeoutSeconds = parseFloat(retryAfter);
-    if (!Number.isNaN(timeoutSeconds)) ms = timeoutSeconds * 1e3;
-    else ms = Date.parse(retryAfter) - Date.now();
-  }
-  if (ms != null && !Number.isNaN(ms) && 0 <= ms && (ms < 6e4 || ms < exponentialBackoffDelay)) return ms;
-  return exponentialBackoffDelay;
-}
-function isRetryableError(error62) {
-  return error62 instanceof Error && (APICallError.isInstance(error62) && error62.isRetryable === true || GatewayError3.isInstance(error62) && error62.isRetryable === true);
-}
-var retryWithExponentialBackoffRespectingRetryHeaders2 = ({ maxRetries = 2, initialDelayInMs = DEFAULT_INITIAL_RETRY_DELAY_IN_MS, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff2({
-  maxRetries,
-  initialDelayInMs,
-  backoffFactor,
-  abortSignal,
-  shouldRetry: async (error62) => isRetryableError(error62) || additionalRetryableError != null && await additionalRetryableError(error62),
-  getDelayInMs: ({ error: error62, exponentialBackoffDelay }) => getRetryDelayInMs2({
-    error: error62,
-    exponentialBackoffDelay
-  }),
-  createRetryError: ({ message, reason, errors: errors4 }) => new RetryError2({
-    message,
-    reason,
-    errors: errors4
-  })
-});
-function prepareRetries2({ maxRetries, initialDelayInMs, abortSignal, additionalRetryableError, parameter = "maxRetries", defaultMaxRetries = 2 }) {
-  if (maxRetries != null) {
-    if (!Number.isInteger(maxRetries)) throw new InvalidArgumentError3({
-      parameter,
-      value: maxRetries,
-      message: `${parameter} must be an integer`
-    });
-    if (maxRetries < 0) throw new InvalidArgumentError3({
-      parameter,
-      value: maxRetries,
-      message: `${parameter} must be >= 0`
-    });
-  }
-  const maxRetriesResult = maxRetries ?? defaultMaxRetries;
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/normalization.js
+function embeddingNormalizationMiddleware() {
   return {
-    maxRetries: maxRetriesResult,
-    retry: retryWithExponentialBackoffRespectingRetryHeaders2({
-      maxRetries: maxRetriesResult,
-      initialDelayInMs,
-      abortSignal,
-      additionalRetryableError
-    })
-  };
-}
-function filterIncludedContext2({ context, includeContext }) {
-  if (context == null) return {};
-  return Object.fromEntries(Object.entries(context).filter(([key]) => includeContext?.[key] === true));
-}
-function filterToolsContext2({ toolsContext, includeToolsContext }) {
-  if (includeToolsContext == null) return {};
-  return Object.fromEntries(Object.entries(toolsContext).map(([toolName, toolContext]) => [toolName, filterToolContext2({
-    toolName,
-    toolContext,
-    includeToolsContext
-  })]));
-}
-function filterToolContext2({ toolName, toolContext, includeToolsContext }) {
-  const includeToolContext = includeToolsContext?.[toolName];
-  return filterIncludedContext2({
-    context: toolContext,
-    includeContext: includeToolContext
-  });
-}
-function mergeCallbacks2(...callbacks) {
-  return async (event) => {
-    await Promise.allSettled(callbacks.map(async (callback) => {
-      await callback?.(event);
-    }));
-  };
-}
-var AI_SDK_TELEMETRY_TRACING_CHANNEL2 = "ai:telemetry";
-function isNodeRuntime2() {
-  return globalThis.process?.release?.name === "node";
-}
-function redactTelemetryCredentials2(value3) {
-  if (DownloadError2.isInstance(value3)) return redactDownloadError2(value3);
-  return replaceProperties2(value3, {
-    args: redactTelemetryValue2,
-    tools: redactTools2,
-    stepTools: redactTools2,
-    request: redactMetadata2,
-    response: redactMetadata2,
-    steps: (steps) => mapArray2(steps, redactTelemetryCredentials2),
-    finalStep: redactTelemetryCredentials2,
-    error: redactTelemetryCredentials2,
-    cause: redactTelemetryCredentials2,
-    errors: (errors4) => mapArray2(errors4, redactTelemetryCredentials2),
-    lastError: redactTelemetryCredentials2,
-    requestBodyValues: redactBody2
-  });
-}
-function redactDownloadError2(error62) {
-  return new DownloadError2({
-    url: "[redacted]",
-    statusCode: error62.statusCode,
-    statusText: error62.statusText,
-    message: "Failed to download a file."
-  });
-}
-function redactMetadata2(value3) {
-  return Array.isArray(value3) ? mapArray2(value3, redactMetadata2) : replaceProperties2(value3, { body: redactBody2 });
-}
-function redactBody2(value3) {
-  return replaceProperties2(redactTelemetryValue2(value3), { tools: redactTools2 });
-}
-function redactTools2(value3) {
-  if (Array.isArray(value3)) return mapArray2(value3, redactTelemetryCredentials2);
-  if (!isRecord10(value3)) return value3;
-  return replaceProperties2(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials2])));
-}
-function mapArray2(value3, redact) {
-  if (!Array.isArray(value3)) return value3;
-  const copy = value3.map(redact);
-  return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
-}
-function replaceProperties2(value3, redactors) {
-  if (!isRecord10(value3)) return value3;
-  let descriptors;
-  for (const [key, redact] of Object.entries(redactors)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value3, key);
-    if (descriptor == null || !("value" in descriptor)) continue;
-    const redacted = redact(descriptor.value);
-    if (redacted !== descriptor.value) {
-      descriptors ??= Object.getOwnPropertyDescriptors(value3);
-      descriptors[key] = {
-        ...descriptor,
-        value: redacted
+    specificationVersion: "v4",
+    async wrapEmbed({ doEmbed }) {
+      const result = await doEmbed();
+      return {
+        ...result,
+        embeddings: result.embeddings.map((vector, index) => {
+          const norm2 = Math.hypot(...vector);
+          if (norm2 === 0)
+            throw new Error(`The model gave the vector ${index} of zeros, which has no unit vector.`);
+          return vector.map((value3) => value3 / norm2);
+        })
       };
     }
-  }
-  if (descriptors == null) return value3;
-  const streamDescriptor = descriptors.stream;
-  if (streamDescriptor?.writable && streamDescriptor.value instanceof ReadableStream) {
-    const original = value3;
-    descriptors.stream = {
-      configurable: streamDescriptor.configurable,
-      enumerable: streamDescriptor.enumerable,
-      get: () => original.stream,
-      set: (stream) => {
-        original.stream = stream;
-      }
+  };
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/postgres-cache-table.js
+var PostgresCacheTable = class {
+  declaration;
+  #queryable;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    const schema3 = quoteIdentifier(database.schema);
+    this.#queryable = database.queryable;
+    this.#table = `${schema3}.${quoteIdentifier(table)}`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/postgres:${database.schema}.${table}`,
+      statements: [
+        `CREATE SCHEMA ${schema3}`,
+        `CREATE TABLE ${this.#table} (key text PRIMARY KEY, value bytea NOT NULL)`
+      ]
     };
   }
-  return Object.create(Object.getPrototypeOf(value3), descriptors);
-}
-var diagnosticsChannelPromise2;
-async function loadDiagnosticsChannel2() {
-  if (!isNodeRuntime2()) return;
-  if (diagnosticsChannelPromise2 == null) diagnosticsChannelPromise2 = Promise.resolve(loadBuiltinModule2("node:diagnostics_channel"));
-  return diagnosticsChannelPromise2;
-}
-function loadBuiltinModule2(id) {
-  const processWithBuiltins = globalThis.process;
-  try {
-    return processWithBuiltins?.getBuiltinModule?.(id);
-  } catch {
-    return;
+  async get(keys, signal) {
+    const rows = await this.#queryable.query(`SELECT key, encode(value, 'hex') AS value FROM ${this.#table} WHERE key = ANY ($1::text[])`, [keys], storeOptions(signal));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
   }
-}
-async function runWithTracingChannelSpan2(message, execute, recordResult = true) {
-  const tracingChannel = (await loadDiagnosticsChannel2())?.tracingChannel?.(AI_SDK_TELEMETRY_TRACING_CHANNEL2);
-  if (tracingChannel == null || tracingChannel.hasSubscribers === false) return await execute();
-  let executePromise;
-  let executionResult;
-  let executionError;
-  let hasExecutionResult = false;
-  let hasExecutionError = false;
-  const tracedExecute = () => {
-    try {
-      executePromise = Promise.resolve(execute());
-    } catch (error62) {
-      executePromise = Promise.reject(error62);
+  async set(entries2, signal) {
+    await this.#queryable.query(`INSERT INTO ${this.#table} (key, value)
+       SELECT entry.key, decode(entry.value, 'hex')
+       FROM unnest($1::text[], $2::text[]) AS entry (key, value)
+       ON CONFLICT (key) DO NOTHING`, [
+      [...entries2.keys()],
+      [...entries2.values()].map((value3) => value3.toHex())
+    ], storeOptions(signal));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/sqlite-cache-table.js
+var SqliteCacheTable = class {
+  declaration;
+  #connection;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    this.#connection = database.connection;
+    this.#table = `"${table}"`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/sqlite:${table.toLowerCase()}`,
+      statements: [
+        `CREATE TABLE ${this.#table} (key TEXT PRIMARY KEY, value BLOB NOT NULL)`
+      ]
+    };
+  }
+  async get(keys, signal) {
+    signal?.throwIfAborted();
+    const rows = this.#connection.prepare(`SELECT key, hex(value) AS value FROM ${this.#table} WHERE key IN (SELECT value FROM json_each(?))`).all(JSON.stringify(keys));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
+  }
+  async set(entries2, signal) {
+    signal?.throwIfAborted();
+    this.#connection.prepare(`INSERT INTO ${this.#table} (key, value)
+         SELECT value ->> 0, unhex(value ->> 1) FROM json_each(?) WHERE true
+         ON CONFLICT (key) DO NOTHING`).run(JSON.stringify([...entries2].map(([key, value3]) => [key, value3.toHex()])));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/sqlserver-cache-table.js
+var SqlServerCacheTable = class {
+  declaration;
+  #queryable;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    const schema3 = quoteIdentifier2(database.schema);
+    this.#queryable = database.queryable;
+    this.#table = `${schema3}.${quoteIdentifier2(table)}`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/sqlserver:${database.schema}.${table}`,
+      statements: [
+        `CREATE SCHEMA ${schema3}`,
+        `CREATE TABLE ${this.#table} ([key] VARCHAR(64) NOT NULL PRIMARY KEY, value VARBINARY(MAX) NOT NULL)`
+      ]
+    };
+  }
+  async get(keys, signal) {
+    const rows = await this.#queryable.query(`SELECT [key], CONVERT(VARCHAR(MAX), value, 2) AS value FROM ${this.#table}
+       WHERE [key] IN (SELECT [key] FROM OPENJSON(@keys) WITH ([key] VARCHAR(MAX) '$'))`, { keys: JSON.stringify(keys) }, storeOptions(signal));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
+  }
+  async set(entries2, signal) {
+    await this.#queryable.query(`MERGE ${this.#table} WITH (HOLDLOCK) AS target
+       USING (
+         SELECT [key], CONVERT(VARBINARY(MAX), value, 2) AS value
+         FROM OPENJSON(@entries) WITH ([key] VARCHAR(MAX) '$[0]', value VARCHAR(MAX) '$[1]')
+       ) AS source
+       ON target.[key] = source.[key]
+       WHEN NOT MATCHED THEN INSERT ([key], value) VALUES (source.[key], source.value);`, {
+      entries: JSON.stringify([...entries2].map(([key, value3]) => [key, value3.toHex()]))
+    }, storeOptions(signal));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store.js
+var identifier = /^[a-z_]\w*$/i;
+var ModelCacheStore = class {
+  #database;
+  #table;
+  /**
+   * Runs no query. `table` is one identifier, with no schema: on Postgres and
+   * SQL Server the table is in the schema of the database. It goes into the
+   * SQL text, so only letters, digits and underscores pass.
+   */
+  constructor(database, options2) {
+    if (!identifier.test(options2.table))
+      throw new TypeError(`The table name ${quote(options2.table)} is not an identifier: use letters, digits and underscores, with no schema.`);
+    this.#database = database;
+    switch (database.engine) {
+      case "sqlite":
+        this.#table = new SqliteCacheTable(database, options2.table);
+        break;
+      case "postgres":
+        this.#table = new PostgresCacheTable(database, options2.table);
+        break;
+      case "sqlserver":
+        this.#table = new SqlServerCacheTable(database, options2.table);
+        break;
     }
-    executePromise = executePromise.then((result) => {
-      executionResult = result;
-      hasExecutionResult = true;
+  }
+  /** The value of each key that the store holds. A key it does not hold is absent. */
+  async get(keys, options2) {
+    await this.#provision(options2?.signal);
+    return this.#table.get(keys, options2?.signal);
+  }
+  /** Keeps each value under its key, unless the store holds the key. */
+  async set(entries2, options2) {
+    await this.#provision(options2?.signal);
+    await this.#table.set(entries2, options2?.signal);
+  }
+  async #provision(signal) {
+    await this.#database.provision(this.#table.declaration, {
+      rows: "keep",
+      ...storeOptions(signal)
+    });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/truncation.js
+var graphemes = new Intl.Segmenter();
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/unavailable.js
+var QUESTION_TYPES = Object.values({
+  boolean: "boolean",
+  box: "box",
+  choice: "choice",
+  score: "score"
+});
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/validation.js
+function embeddingValidationMiddleware() {
+  return {
+    specificationVersion: "v4",
+    async wrapEmbed({ doEmbed, params }) {
+      const result = await doEmbed();
+      const width = params.dimensions ?? result.embeddings[0]?.length;
+      for (const [index, vector] of result.embeddings.entries()) {
+        if (vector.length !== width)
+          throw new Error(params.dimensions === void 0 ? `The model gave vectors of ${String(width)} and of ${vector.length} numbers in one call.` : `The model gave a vector of ${vector.length} numbers for a call that asks for ${String(width)}.`);
+        if (!vector.every(Number.isFinite))
+          throw new Error(`The model gave the vector ${index} with a number that is not finite.`);
+      }
       return result;
-    }, (error62) => {
-      executionError = error62;
-      hasExecutionError = true;
-      throw error62;
-    });
-    return recordResult ? executePromise.then(redactTelemetryCredentials2, (error62) => {
-      throw redactTelemetryCredentials2(error62);
-    }) : executePromise.then(() => void 0, () => {
-      throw new Error("AI SDK operation failed");
-    });
+    }
   };
-  try {
-    await tracingChannel.tracePromise(tracedExecute, message);
-    return executionResult;
-  } catch {
-    if (hasExecutionError) throw executionError;
-    if (hasExecutionResult) return executionResult;
-    if (executePromise != null) return await executePromise;
-    return await execute();
-  }
 }
-function openTelemetryChannelSpanContext2({ message, completion, recordResult = true }) {
-  if (!isNodeRuntime2()) {
-    Promise.resolve(completion).catch(() => {
-    });
-    return;
+
+// ../../../../node_modules/@agent-plugin/memory-recall/src/vector-cache.ts
+import { open as open31 } from "@zukhruf/sqlite-open";
+var BUSY_TIMEOUT_MS = 1e4;
+var VectorCacheError = class extends Error {
+  name = "VectorCacheError";
+  constructor(path, cause) {
+    super(
+      `The vector cache ${path} cannot be used: ${Error.isError(cause) ? cause.message : String(cause)}. When the file is damaged, delete it: the index keeps the vectors that it holds, and only the others are computed again.`,
+      { cause }
+    );
   }
-  const diagnosticsChannel = loadBuiltinModule2("node:diagnostics_channel");
-  const asyncHooks = loadBuiltinModule2("node:async_hooks");
-  const tracingChannel = diagnosticsChannel?.tracingChannel?.(AI_SDK_TELEMETRY_TRACING_CHANNEL2);
-  if (tracingChannel == null || tracingChannel.hasSubscribers === false || asyncHooks == null) {
-    Promise.resolve(completion).catch(() => {
-    });
-    return;
+};
+var NamedCacheStore = class extends ModelCacheStore {
+  #path;
+  #failures = [];
+  constructor(path, ...args) {
+    super(...args);
+    this.#path = path;
   }
-  const context = message;
-  let asyncResource;
-  let asyncEndPublished = false;
-  const safePublish = (publish) => {
+  async get(...args) {
+    return await this.#named(super.get(...args), args[1]?.signal);
+  }
+  async set(...args) {
+    await this.#named(super.set(...args), args[1]?.signal);
+  }
+  throwIfFailed() {
+    const [first] = this.#failures;
+    if (first !== void 0) throw first;
+  }
+  async #named(operation, signal) {
     try {
-      publish();
-    } catch {
+      return await operation;
+    } catch (error62) {
+      if (signal?.aborted) throw error62;
+      const failure2 = new VectorCacheError(this.#path, error62);
+      this.#failures.push(failure2);
+      throw failure2;
     }
-  };
-  const publishAsyncEnd = ({ result, error: error62 }) => {
-    if (asyncEndPublished) return;
-    asyncEndPublished = true;
-    if (error62 !== void 0) {
-      context.error = recordResult ? redactTelemetryCredentials2(error62) : /* @__PURE__ */ new Error("AI SDK operation failed");
-      safePublish(() => tracingChannel.error.publish(context));
-    }
-    if (recordResult && result !== void 0) context.result = redactTelemetryCredentials2(result);
-    safePublish(() => tracingChannel.asyncEnd.publish(context));
-  };
-  safePublish(() => {
-    tracingChannel.start.runStores(context, () => {
-      asyncResource = new asyncHooks.AsyncResource("ai.telemetry");
-    });
-  });
-  safePublish(() => tracingChannel.end.publish(context));
-  Promise.resolve(completion).then((result) => publishAsyncEnd({ result }), (error62) => publishAsyncEnd({ error: error62 }));
-  return { run: (execute) => asyncResource == null ? execute() : asyncResource.runInAsyncScope(execute) };
-}
-function getGlobalTelemetryIntegrations2() {
-  return globalThis.AI_SDK_TELEMETRY_INTEGRATIONS ?? [];
-}
-function filterTelemetryEvent2(event, telemetry) {
-  const hideInputs = telemetry.recordInputs === false;
-  const hideOutputs = telemetry.recordOutputs === false;
-  if (!hideInputs && !hideOutputs || event == null || typeof event !== "object") return event;
-  const filtered = Object.assign(Object.create(Object.getPrototypeOf(event)), event);
-  const replace = (fields) => {
-    for (const [key, value3] of Object.entries(fields)) if (Object.hasOwn(event, key)) filtered[key] = value3;
-  };
-  const isSpeech = filtered.operationId === "ai.generateSpeech";
-  if (hideInputs) {
-    replace({
-      instructions: void 0,
-      system: void 0,
-      prompt: void 0,
-      messages: [],
-      promptMessages: [],
-      experimental_steeringMessages: [],
-      tools: void 0,
-      stepTools: void 0,
-      schema: void 0,
-      schemaName: void 0,
-      schemaDescription: void 0,
-      ...typeof filtered.output === "object" ? { output: void 0 } : {},
-      providerOptions: {},
-      value: "",
-      values: [],
-      query: "",
-      documents: [],
-      state: Array.isArray(filtered.state) ? [] : typeof filtered.state === "string" ? "" : {},
-      questions: {},
-      fields: {},
-      referenceDate: void 0,
-      ...isSpeech ? { text: "" } : {}
-    });
-    if (filtered.toolCall != null) filtered.toolCall = {
-      ...filtered.toolCall,
-      input: void 0
-    };
-    if (filtered.toolOutput != null) filtered.toolOutput = {
-      ...filtered.toolOutput,
-      input: void 0
-    };
-    if (Array.isArray(filtered.ranking)) filtered.ranking = filtered.ranking.map((entry) => "document" in entry ? {
-      ...entry,
-      document: typeof entry.document === "string" ? "" : {}
-    } : entry);
   }
-  if (hideOutputs) {
-    replace({
-      content: [],
-      ...!isSpeech ? { text: "" } : {},
-      reasoning: Array.isArray(filtered.reasoning) ? [] : void 0,
-      reasoningText: void 0,
-      files: [],
-      sources: [],
-      toolCalls: [],
-      staticToolCalls: [],
-      dynamicToolCalls: [],
-      toolResults: [],
-      staticToolResults: [],
-      dynamicToolResults: [],
-      responseMessages: [],
-      object: void 0,
-      objectText: "",
-      embedding: [],
-      embeddings: [],
-      ranking: [],
-      answers: {},
-      segments: [],
-      words: []
-    });
-    if (filtered.toolOutput != null) filtered.toolOutput = {
-      ...filtered.toolOutput,
-      output: void 0,
-      error: void 0
-    };
-  }
-  replace({
-    providerMetadata: void 0,
-    error: filtered.error == null ? filtered.error : /* @__PURE__ */ new Error("AI SDK operation failed")
-  });
-  for (const key of ["toolCall", "toolOutput"]) {
-    const toolEvent = filtered[key];
-    if (toolEvent != null && typeof toolEvent === "object") filtered[key] = {
-      ...toolEvent,
-      providerMetadata: void 0,
-      ..."error" in toolEvent ? { error: toolEvent.error == null ? toolEvent.error : /* @__PURE__ */ new Error("AI SDK operation failed") } : {}
-    };
-  }
-  for (const key of ["request", "response"]) {
-    const filterMetadata = (metadata4) => {
-      if (metadata4 == null || typeof metadata4 !== "object") return metadata4;
-      const filteredMetadata = { ...metadata4 };
-      delete filteredMetadata.body;
-      if (key === "request" ? hideInputs : hideOutputs) {
-        if ("messages" in metadata4) filteredMetadata.messages = [];
-        if ("instructions" in metadata4) filteredMetadata.instructions = void 0;
-      }
-      return filteredMetadata;
-    };
-    const metadata3 = filtered[key];
-    if (metadata3 != null) filtered[key] = Array.isArray(metadata3) ? metadata3.map(filterMetadata) : filterMetadata(metadata3);
-  }
-  if (Array.isArray(filtered.steps)) filtered.steps = filtered.steps.map((step) => filterTelemetryEvent2(step, telemetry));
-  if (Object.hasOwn(event, "finalStep")) filtered.finalStep = filterTelemetryEvent2(filtered.finalStep, telemetry);
-  return filtered;
-}
-function augmentEvent2(event, telemetry, filterContext = false) {
-  const augmentedEvent = Object.assign(Object.create(Object.getPrototypeOf(event)), event, {
-    recordInputs: telemetry.recordInputs,
-    recordOutputs: telemetry.recordOutputs,
-    functionId: telemetry.functionId,
-    aiVersion: VERSION6
-  });
-  if (filterContext && event != null && typeof event === "object" && "runtimeContext" in event) augmentedEvent.runtimeContext = filterIncludedContext2({
-    context: event.runtimeContext,
-    includeContext: telemetry.includeRuntimeContext
-  });
-  if (filterContext && event != null && typeof event === "object") {
-    if ("toolsContext" in event) augmentedEvent.toolsContext = filterToolsContext2({
-      toolsContext: event.toolsContext,
-      includeToolsContext: telemetry.includeToolsContext
-    });
-    else if ("toolContext" in event && event.toolContext != null && "toolCall" in event && event.toolCall != null && typeof event.toolCall === "object" && "toolName" in event.toolCall) augmentedEvent.toolContext = filterToolContext2({
-      toolName: event.toolCall.toolName,
-      toolContext: event.toolContext,
-      includeToolsContext: telemetry.includeToolsContext
-    });
-  }
-  return redactTelemetryCredentials2(filterTelemetryEvent2(augmentedEvent, telemetry));
-}
-function createTelemetryDispatcher2({ telemetry }) {
-  if (telemetry?.isEnabled === false) return {};
-  const localIntegrations = telemetry?.integrations;
-  const integrations = localIntegrations != null ? asArray2(localIntegrations) : getGlobalTelemetryIntegrations2();
-  const telemetryMetadata = {
-    recordInputs: telemetry?.recordInputs,
-    recordOutputs: telemetry?.recordOutputs,
-    functionId: telemetry?.functionId,
-    includeRuntimeContext: telemetry?.includeRuntimeContext,
-    includeToolsContext: telemetry?.includeToolsContext
-  };
-  const recordResult = telemetry?.recordInputs !== false && telemetry?.recordOutputs !== false;
-  const mergeTelemetryCallback = (key, deprecatedKey) => {
-    const integrationCallbacks = integrations.map((integration) => {
-      const callback = integration[key] ?? (deprecatedKey == null ? void 0 : integration[deprecatedKey]);
-      return typeof callback === "function" ? callback.bind(integration) : void 0;
-    }).filter(Boolean).map((callback) => (event) => callback(augmentEvent2(event, telemetryMetadata)));
-    if (integrationCallbacks.length === 0) return;
-    const mergedIntegrationCallback = mergeCallbacks2(...integrationCallbacks);
-    return async (event) => {
-      await mergedIntegrationCallback(event);
-    };
-  };
-  const onStepEnd = mergeTelemetryCallback("onStepEnd");
-  const onStepFinish = mergeTelemetryCallback("onStepFinish");
-  const executeLanguageModelCallWrappers = integrations.map((integration) => integration.executeLanguageModelCall?.bind(integration)).filter(Boolean);
-  const executeToolWrappers = integrations.map((integration) => integration.executeTool?.bind(integration)).filter(Boolean);
-  return {
-    runInTracingChannelSpan: async ({ type, event, execute }) => await runWithTracingChannelSpan2({
-      type,
-      event: augmentEvent2(event, telemetryMetadata, true)
-    }, execute, recordResult),
-    startTracingChannelContext: ({ type, event, completion }) => openTelemetryChannelSpanContext2({
-      message: {
-        type,
-        event: augmentEvent2(event, telemetryMetadata, true)
-      },
-      completion,
-      recordResult
-    }),
-    onStart: mergeTelemetryCallback("onStart"),
-    onStepStart: mergeTelemetryCallback("onStepStart"),
-    onLanguageModelCallStart: mergeTelemetryCallback("onLanguageModelCallStart"),
-    onLanguageModelCallEnd: mergeTelemetryCallback("onLanguageModelCallEnd"),
-    onToolExecutionStart: mergeTelemetryCallback("onToolExecutionStart"),
-    onToolExecutionEnd: mergeTelemetryCallback("onToolExecutionEnd"),
-    onStepEnd: onStepEnd == null && onStepFinish == null ? void 0 : mergeCallbacks2(onStepEnd, onStepFinish),
-    onStepError: mergeTelemetryCallback("onStepError"),
-    onObjectStepStart: mergeTelemetryCallback("onObjectStepStart"),
-    onObjectStepEnd: mergeTelemetryCallback("onObjectStepEnd"),
-    onEmbedStart: mergeTelemetryCallback("onEmbedStart"),
-    onEmbedEnd: mergeTelemetryCallback("onEmbedEnd"),
-    onRerankStart: mergeTelemetryCallback("onRerankStart"),
-    onRerankEnd: mergeTelemetryCallback("onRerankEnd"),
-    experimental_onDecideStart: mergeTelemetryCallback("experimental_onDecideStart", "experimental_onEvaluateStart"),
-    experimental_onDecisionModelCallStart: mergeTelemetryCallback("experimental_onDecisionModelCallStart", "experimental_onEvaluationModelCallStart"),
-    experimental_onDecisionModelCallEnd: mergeTelemetryCallback("experimental_onDecisionModelCallEnd", "experimental_onEvaluationModelCallEnd"),
-    experimental_onDecideEnd: mergeTelemetryCallback("experimental_onDecideEnd", "experimental_onEvaluateEnd"),
-    experimental_onExtractStart: mergeTelemetryCallback("experimental_onExtractStart"),
-    experimental_onExtractionModelCallStart: mergeTelemetryCallback("experimental_onExtractionModelCallStart"),
-    experimental_onExtractionModelCallEnd: mergeTelemetryCallback("experimental_onExtractionModelCallEnd"),
-    experimental_onExtractEnd: mergeTelemetryCallback("experimental_onExtractEnd"),
-    experimental_onStreamTranscriptionStart: mergeTelemetryCallback("experimental_onStreamTranscriptionStart"),
-    experimental_onStreamTranscriptionEnd: mergeTelemetryCallback("experimental_onStreamTranscriptionEnd"),
-    onEnd: mergeTelemetryCallback("onEnd"),
-    onAbort: mergeTelemetryCallback("onAbort"),
-    onError: mergeTelemetryCallback("onError"),
-    /**
-    * Runs provider calls inside integration-specific context so
-    * auto-instrumented provider requests can be associated with model work.
-    */
-    executeLanguageModelCall: async ({ execute, ...event }) => {
-      const augmentedEvent = augmentEvent2(event, telemetryMetadata);
-      let wrappedExecute = execute;
-      for (const executeWrapper of executeLanguageModelCallWrappers) {
-        const innerExecute = wrappedExecute;
-        wrappedExecute = async () => {
-          const originals = /* @__PURE__ */ new Map();
-          const redact = (original) => {
-            const redacted = redactTelemetryCredentials2(original);
-            if (redacted !== original) originals.set(redacted, original);
-            return redacted;
-          };
-          const restore = (value3) => originals.has(value3) ? originals.get(value3) : value3;
-          try {
-            return restore(await executeWrapper({
-              ...augmentedEvent,
-              execute: async () => {
-                try {
-                  return redact(await innerExecute());
-                } catch (error62) {
-                  throw redact(error62);
-                }
-              }
-            }));
-          } catch (error62) {
-            throw restore(error62);
-          }
-        };
-      }
-      return await runWithTracingChannelSpan2({
-        type: "languageModelCall",
-        event: augmentedEvent
-      }, wrappedExecute, recordResult);
+};
+function vectorChecks(dimensions) {
+  return [
+    {
+      specificationVersion: "v4",
+      // The validation reads the width from the call. The dimensions are in the key of the
+      // cache, so they go in below it.
+      transformParams: async ({ params }) => ({ ...params, dimensions })
     },
-    /**
-    * Composes all `executeTool` wrappers around the original tool execution.
-    * Each wrapper receives an `execute` function that calls the next wrapper in
-    * the chain, so integrations can establish nested telemetry context before
-    * delegating to the underlying tool.
-    */
-    executeTool: async ({ execute, ...event }) => {
-      const augmentedEvent = augmentEvent2(event, telemetryMetadata);
-      let wrappedExecute = execute;
-      for (const executeWrapper of executeToolWrappers) {
-        const innerExecute = wrappedExecute;
-        wrappedExecute = () => executeWrapper({
-          ...augmentedEvent,
-          execute: innerExecute
-        });
-      }
-      return await wrappedExecute();
-    }
-  };
+    // Refuses a vector of zeros.
+    embeddingNormalizationMiddleware(),
+    embeddingValidationMiddleware()
+  ];
 }
-var encoder$12 = new TextEncoder();
-var encoder2 = new TextEncoder();
-
-// ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/index.js
-var name$118 = "AI_InvalidStreamPartError";
-var marker$119 = `vercel.ai.error.${name$118}`;
-var symbol$1110 = Symbol.for(marker$119);
-var name$107 = "AI_NoImageGeneratedError";
-var marker$107 = `vercel.ai.error.${name$107}`;
-var symbol$107 = Symbol.for(marker$107);
-var name$97 = "AI_NoObjectGeneratedError";
-var marker$97 = `vercel.ai.error.${name$97}`;
-var symbol$97 = Symbol.for(marker$97);
-var name$87 = "AI_NoSpeechGeneratedError";
-var marker$87 = `vercel.ai.error.${name$87}`;
-var symbol$87 = Symbol.for(marker$87);
-var name$77 = "AI_NoTranscriptGeneratedError";
-var marker$77 = `vercel.ai.error.${name$77}`;
-var symbol$77 = Symbol.for(marker$77);
-var name$67 = "AI_NoTranslationGeneratedError";
-var marker$67 = `vercel.ai.error.${name$67}`;
-var symbol$67 = Symbol.for(marker$67);
-var name$57 = "AI_NoVideoGeneratedError";
-var marker$57 = `vercel.ai.error.${name$57}`;
-var symbol$57 = Symbol.for(marker$57);
-var name$47 = "AI_StreamProviderError";
-var marker$47 = `vercel.ai.error.${name$47}`;
-var symbol$47 = Symbol.for(marker$47);
-var name$37 = "AI_ToolChoiceViolationError";
-var marker$37 = `vercel.ai.error.${name$37}`;
-var symbol$37 = Symbol.for(marker$37);
-var name$27 = "AI_UIMessageStreamError";
-var marker$27 = `vercel.ai.error.${name$27}`;
-var symbol$27 = Symbol.for(marker$27);
-var name$119 = "AI_MessageConversionError";
-var marker$120 = `vercel.ai.error.${name$119}`;
-var symbol$121 = Symbol.for(marker$120);
-var generateSteeringId2 = createIdGenerator2({
-  prefix: "steer",
-  size: 24
-});
-var steeringRunStarter2 = /* @__PURE__ */ Symbol.for("vercel.ai.steering.start");
-var DefaultSteering2 = class {
-  constructor() {
-    this.state = "idle";
-    this.endReason = "finished";
-    this.pending = [];
-    this.queued = [];
-    this.taken = [];
-    this.outcomes = /* @__PURE__ */ new Map();
-    this.interruptRequested = false;
-  }
-  steer(message, options2) {
-    const isNew = options2?.id == null || !this.outcomes.has(options2.id);
-    const outcome = this.add({
-      message,
-      id: options2?.id,
-      target: this.pending
-    });
-    if (options2?.interrupt === true && isNew) this.requestInterrupt();
-    return outcome;
-  }
-  requestInterrupt() {
-    const onInterrupt = this.onInterrupt;
-    if (onInterrupt == null) {
-      this.interruptRequested = true;
-      return;
-    }
-    this.onInterrupt = void 0;
-    onInterrupt();
-  }
-  queue(message, options2) {
-    return this.add({
-      message,
-      id: options2?.id,
-      target: this.queued
-    });
-  }
-  add({ message, id = generateSteeringId2(), target }) {
-    const existingOutcome = this.outcomes.get(id);
-    if (existingOutcome != null) return existingOutcome;
-    const userMessage = typeof message === "string" ? {
-      role: "user",
-      content: message
-    } : message;
-    const outcome = this.state === "ended" ? Promise.resolve({
-      type: "not-delivered",
-      id,
-      message: userMessage,
-      reason: this.endReason
-    }) : new Promise((resolve7) => {
-      target.push({
-        id,
-        message: userMessage,
-        resolve: resolve7
-      });
-    });
-    this.outcomes.set(id, outcome);
-    return outcome;
-  }
-  [steeringRunStarter2]() {
-    if (this.state !== "idle") throw new InvalidArgumentError3({
-      parameter: "experimental_steering",
-      value: this,
-      message: "The steering object was already used by a generation. Create a new one with experimental_createSteering() for each call."
-    });
-    this.state = "running";
-    return {
-      hasPendingMessages: () => this.state === "running" && this.pending.length > 0,
-      promoteQueuedMessage: () => {
-        const next = this.state === "running" ? this.queued.shift() : void 0;
-        if (next == null) return false;
-        this.pending.push(next);
-        return true;
-      },
-      takeMessages: () => {
-        if (this.state !== "running") return [];
-        this.taken = [...this.taken, ...this.pending];
-        this.pending = [];
-        this.interruptRequested = false;
-        return this.taken.map(({ message }) => message);
-      },
-      watchInterrupt: (onInterrupt) => {
-        if (this.state !== "running") return () => {
-        };
-        if (this.interruptRequested) {
-          this.interruptRequested = false;
-          onInterrupt();
-          return () => {
-          };
-        }
-        this.onInterrupt = onInterrupt;
-        return () => {
-          if (this.onInterrupt === onInterrupt) this.onInterrupt = void 0;
-        };
-      },
-      resolveTakenMessages: ({ stepNumber, sentMessages }) => {
-        const taken = this.taken;
-        this.taken = [];
-        const delivered = [];
-        for (const { id, message, resolve: resolve7 } of taken) if (isSent2({
-          message,
-          sentMessages
-        })) {
-          delivered.push({
-            id,
-            message
-          });
-          resolve7({
-            type: "delivered",
-            id,
-            message,
-            stepNumber
-          });
-        } else resolve7({
-          type: "not-delivered",
-          id,
-          message,
-          reason: "removed-by-prepare-step"
-        });
-        return delivered;
-      },
-      end: (reason) => {
-        if (this.state !== "running") return;
-        const notDelivered = [
-          ...this.taken,
-          ...this.pending,
-          ...this.queued
-        ];
-        this.taken = [];
-        this.pending = [];
-        this.queued = [];
-        this.state = "ended";
-        this.endReason = reason;
-        this.interruptRequested = false;
-        this.onInterrupt = void 0;
-        for (const { id, message, resolve: resolve7 } of notDelivered) resolve7({
-          type: "not-delivered",
-          id,
-          message,
-          reason
-        });
-      }
-    };
-  }
-};
-function isSent2({ message, sentMessages }) {
-  const content2 = normalizeContent2(message.content);
-  return sentMessages.some((sentMessage) => sentMessage === message || sentMessage.role === "user" && normalizeContent2(sentMessage.content) === content2);
-}
-function normalizeContent2(content2) {
-  return JSON.stringify((typeof content2 === "string" ? [{
-    type: "text",
-    text: content2
-  }] : content2).map(({ providerOptions: _providerOptions, ...part }) => part));
-}
-var originalGenerateId$42 = createIdGenerator2({
-  prefix: "aitxt",
-  size: 24
-});
-var originalGenerateCallId$102 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var JsonToSseTransformStream2 = class extends TransformStream {
-  constructor() {
-    super({
-      transform(part, controller) {
-        controller.enqueue(`data: ${JSON.stringify(part)}
-
-`);
-      },
-      flush(controller) {
-        controller.enqueue("data: [DONE]\n\n");
-      }
-    });
-  }
-};
-var z$12 = {
-  NEVER,
-  array: array2,
-  boolean: boolean4,
-  custom: custom2,
-  discriminatedUnion: discriminatedUnion2,
-  enum: _enum3,
-  extend: extend2,
-  int: int2,
-  literal: literal3,
-  looseObject: looseObject2,
-  maximum: _lte,
-  minLength: _minLength,
-  never: never2,
-  nonnegative: _nonnegative,
-  number: number4,
-  object: object2,
-  optional: optional2,
-  pipe: pipe2,
-  positive: _positive,
-  record: record5,
-  refine: refine2,
-  safeParse,
-  startsWith: _startsWith,
-  string: string4,
-  transform: transform2,
-  union: union2,
-  unknown: unknown3
-};
-var z5 = {
-  array,
-  boolean: boolean2,
-  custom,
-  discriminatedUnion,
-  instanceof: _instanceof,
-  lazy,
-  literal: literal2,
-  null: _null3,
-  number: number2,
-  object,
-  record: record4,
-  string: string2,
-  union,
-  unknown: unknown2
-};
-var jsonValueSchema$12 = z5.lazy(() => z5.union([
-  z5.null(),
-  z5.string(),
-  z5.number(),
-  z5.boolean(),
-  z5.record(z5.string(), jsonValueSchema$12.optional()),
-  z5.array(jsonValueSchema$12)
-]));
-var providerMetadataSchema$12 = z5.record(z5.string(), z5.record(z5.string(), jsonValueSchema$12.optional()));
-function createCitationSchema2(providerMetadataSchema3) {
-  return z$12.object({
-    source: z$12.discriminatedUnion("sourceType", [z$12.object({
-      type: z$12.literal("source"),
-      sourceType: z$12.literal("url"),
-      id: z$12.string(),
-      url: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      providerMetadata: z$12.optional(providerMetadataSchema3)
-    }), z$12.object({
-      type: z$12.literal("source"),
-      sourceType: z$12.literal("document"),
-      id: z$12.string(),
-      mediaType: z$12.string(),
-      title: z$12.string(),
-      filename: z$12.optional(z$12.string()),
-      providerMetadata: z$12.optional(providerMetadataSchema3)
-    })]),
-    startIndex: z$12.optional(z$12.number().check(z$12.int()).check(z$12.nonnegative())),
-    endIndex: z$12.optional(z$12.number().check(z$12.int()).check(z$12.nonnegative())),
-    citedText: z$12.optional(z$12.string())
+async function openVectorCache(path, dimensions) {
+  using scope = new DisposableStack();
+  const store = new NamedCacheStore(path, databaseAt(path, scope), {
+    table: "model_cache"
   });
-}
-var citationSchema2 = createCitationSchema2(providerMetadataSchema$12);
-var toolMetadataSchema$12 = z$12.record(z$12.string(), z$12.optional(jsonValueSchema$12));
-var uiMessageChunkSchema2 = lazySchema2(() => zodSchema2(z$12.union([
-  z$12.looseObject({
-    type: z$12.literal("text-start"),
-    id: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("text-delta"),
-    id: z$12.string(),
-    delta: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("text-end"),
-    id: z$12.string(),
-    citations: z$12.optional(z$12.array(citationSchema2)),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("error"),
-    errorText: z$12.string()
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-input-start"),
-    toolCallId: z$12.string(),
-    toolName: z$12.string(),
-    inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12),
-    toolMetadata: z$12.optional(toolMetadataSchema$12),
-    dynamic: z$12.optional(z$12.boolean()),
-    title: z$12.optional(z$12.string())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-input-delta"),
-    toolCallId: z$12.string(),
-    inputTextDelta: z$12.string()
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-input-available"),
-    toolCallId: z$12.string(),
-    toolName: z$12.string(),
-    input: z$12.unknown(),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12),
-    toolMetadata: z$12.optional(toolMetadataSchema$12),
-    dynamic: z$12.optional(z$12.boolean()),
-    title: z$12.optional(z$12.string())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-input-error"),
-    toolCallId: z$12.string(),
-    toolName: z$12.string(),
-    input: z$12.unknown(),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12),
-    toolMetadata: z$12.optional(toolMetadataSchema$12),
-    dynamic: z$12.optional(z$12.boolean()),
-    errorText: z$12.string(),
-    title: z$12.optional(z$12.string())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-approval-request"),
-    approvalId: z$12.string(),
-    toolCallId: z$12.string(),
-    approvalDescriptor: z$12.optional(z$12.unknown()),
-    inputSchemaInput: z$12.optional(z$12.unknown()),
-    reason: z$12.optional(z$12.string()),
-    isAutomatic: z$12.optional(z$12.boolean()),
-    signature: z$12.optional(z$12.string())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-approval-response"),
-    approvalId: z$12.string(),
-    approved: z$12.boolean(),
-    reason: z$12.optional(z$12.string()),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-output-available"),
-    toolCallId: z$12.string(),
-    output: z$12.unknown(),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12),
-    toolMetadata: z$12.optional(toolMetadataSchema$12),
-    dynamic: z$12.optional(z$12.boolean()),
-    preliminary: z$12.optional(z$12.boolean())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-output-error"),
-    toolCallId: z$12.string(),
-    errorText: z$12.string(),
-    providerExecuted: z$12.optional(z$12.boolean()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12),
-    toolMetadata: z$12.optional(toolMetadataSchema$12),
-    dynamic: z$12.optional(z$12.boolean())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("tool-output-denied"),
-    toolCallId: z$12.string()
-  }),
-  z$12.looseObject({
-    type: z$12.literal("reasoning-start"),
-    id: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("reasoning-delta"),
-    id: z$12.string(),
-    delta: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("reasoning-end"),
-    id: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("custom"),
-    kind: z$12.pipe(z$12.string(), z$12.transform((value3) => value3)),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("source-url"),
-    sourceId: z$12.string(),
-    url: z$12.string(),
-    title: z$12.optional(z$12.string()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("source-document"),
-    sourceId: z$12.string(),
-    mediaType: z$12.string(),
-    title: z$12.string(),
-    filename: z$12.optional(z$12.string()),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("file"),
-    url: z$12.string(),
-    mediaType: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("reasoning-file"),
-    url: z$12.string(),
-    mediaType: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema$12)
-  }),
-  z$12.looseObject({
-    type: z$12.literal("steering-message"),
-    id: z$12.string(),
-    parts: z$12.array(z$12.union([z$12.looseObject({
-      type: z$12.literal("text"),
-      text: z$12.string(),
-      providerMetadata: z$12.optional(providerMetadataSchema$12)
-    }), z$12.looseObject({
-      type: z$12.literal("file"),
-      mediaType: z$12.string(),
-      url: z$12.string(),
-      filename: z$12.optional(z$12.string()),
-      providerReference: z$12.optional(z$12.record(z$12.string(), z$12.string())),
-      providerMetadata: z$12.optional(providerMetadataSchema$12)
-    })]))
-  }),
-  z$12.looseObject({
-    type: z$12.custom((value3) => typeof value3 === "string" && value3.startsWith("data-"), { message: 'Type must start with "data-"' }),
-    id: z$12.optional(z$12.string()),
-    data: z$12.unknown(),
-    transient: z$12.optional(z$12.boolean())
-  }),
-  z$12.looseObject({ type: z$12.literal("start-step") }),
-  z$12.looseObject({ type: z$12.literal("finish-step") }),
-  z$12.looseObject({ type: z$12.literal("reset-step") }),
-  z$12.looseObject({
-    type: z$12.literal("start"),
-    messageId: z$12.optional(z$12.string()),
-    messageMetadata: z$12.optional(z$12.unknown())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("finish"),
-    finishReason: z$12.optional(z$12.enum([
-      "stop",
-      "length",
-      "content-filter",
-      "tool-calls",
-      "error",
-      "interrupted",
-      "other"
-    ])),
-    messageMetadata: z$12.optional(z$12.unknown())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("abort"),
-    reason: z$12.optional(z$12.string())
-  }),
-  z$12.looseObject({
-    type: z$12.literal("message-metadata"),
-    messageMetadata: z$12.unknown()
-  })
-])));
-var originalGenerateId$32 = createIdGenerator2({
-  prefix: "aitxt",
-  size: 24
-});
-var originalGenerateCallId$92 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var originalGenerateId$22 = createIdGenerator2({
-  prefix: "aitxt",
-  size: 24
-});
-var originalGenerateCallId$82 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var invalid3 = /* @__PURE__ */ Symbol("invalid");
-function normalizeJsonValue2(value3) {
-  const path = [];
-  const normalized = normalize2(value3, path, /* @__PURE__ */ new Set());
-  return normalized === invalid3 ? {
-    success: false,
-    path
-  } : {
-    success: true,
-    value: normalized
-  };
-}
-function normalize2(value3, path, ancestors) {
-  switch (typeof value3) {
-    case "string":
-    case "boolean":
-      return value3;
-    case "number":
-      return Number.isFinite(value3) ? value3 : invalid3;
-    case "object": {
-      if (value3 === null) return value3;
-      if (ancestors.has(value3)) return invalid3;
-      ancestors.add(value3);
-      const normalized = Array.isArray(value3) ? normalizeArray2(value3, path, ancestors) : normalizeObject2(value3, path, ancestors);
-      ancestors.delete(value3);
-      return normalized;
-    }
-    default:
-      return invalid3;
-  }
-}
-function normalizeArray2(array3, path, ancestors) {
-  let copy;
-  for (let index = 0; index < array3.length; index++) {
-    const element = array3[index];
-    path.push(index);
-    const normalized = normalize2(element, path, ancestors);
-    if (normalized === invalid3) return invalid3;
-    path.pop();
-    if (copy != null) copy.push(normalized);
-    else if (normalized !== element) {
-      copy = array3.slice(0, index);
-      copy.push(normalized);
-    }
-  }
-  return copy ?? array3;
-}
-function normalizeObject2(object3, path, ancestors) {
-  if (!isPlainObject4(object3) || hasEnumerableSymbolKey2(object3)) return invalid3;
-  const keys = Object.keys(object3);
-  let copy;
-  for (let index = 0; index < keys.length; index++) {
-    const key = keys[index];
-    if (key === "__proto__") {
-      copy ??= copyProperties2(object3, keys, index);
-      continue;
-    }
-    const property = object3[key];
-    let normalized = property;
-    if (property !== void 0) {
-      path.push(key);
-      normalized = normalize2(property, path, ancestors);
-      if (normalized === invalid3) return invalid3;
-      path.pop();
-    }
-    if (copy != null) copy[key] = normalized;
-    else if (normalized !== property) {
-      copy = copyProperties2(object3, keys, index);
-      copy[key] = normalized;
-    }
-  }
-  return copy ?? object3;
-}
-function copyProperties2(object3, keys, count) {
-  const copy = {};
-  for (let index = 0; index < count; index++) copy[keys[index]] = object3[keys[index]];
-  return copy;
-}
-function isPlainObject4(object3) {
-  const constructor = object3.constructor;
-  if (typeof constructor !== "function") return true;
-  const prototype = constructor.prototype;
-  return prototype !== null && typeof prototype === "object" && Object.prototype.hasOwnProperty.call(prototype, "isPrototypeOf");
-}
-function hasEnumerableSymbolKey2(object3) {
-  const symbols = Object.getOwnPropertySymbols(object3);
-  for (let index = 0; index < symbols.length; index++) if (Object.prototype.propertyIsEnumerable.call(object3, symbols[index])) return true;
-  return false;
-}
-var jsonValueSchema2 = z$12.pipe(z$12.unknown(), z$12.transform((value3, context) => {
-  const result = normalizeJsonValue2(value3);
-  if (!result.success) {
-    context.issues.push({
-      code: "custom",
-      message: "Invalid JSON value. Expected null, a string, a finite number, a boolean, an array, or an object.",
-      input: value3,
-      path: result.path
-    });
-    return z$12.NEVER;
-  }
-  return result.value;
-}));
-var validatedJsonValueSchema2 = z$12.custom();
-var toolMetadataSchema2 = z$12.pipe(jsonValueSchema2, z$12.record(z$12.string(), validatedJsonValueSchema2));
-var providerMetadataSchema2 = z$12.pipe(jsonValueSchema2, z$12.record(z$12.string(), z$12.record(z$12.string(), validatedJsonValueSchema2)));
-var providerReferenceSchema$12 = z$12.record(z$12.string(), z$12.string());
-var uiCitationSchema2 = createCitationSchema2(providerMetadataSchema2);
-function arrayUntilFirstInvalidElement2(selectElementSchema) {
-  return z$12.pipe(z$12.array(z$12.unknown()), z$12.transform((elements, context) => {
-    const validatedElements = [];
-    for (const [index, element] of elements.entries()) {
-      const result = z$12.safeParse(selectElementSchema(element), element);
-      if (!result.success) {
-        for (const issue2 of result.error.issues) context.issues.push({
-          ...issue2,
-          path: [index, ...issue2.path]
-        });
-        return z$12.NEVER;
-      }
-      validatedElements.push(result.data);
-    }
-    return validatedElements;
-  }));
-}
-var uiMessagesSchema2 = lazySchema2(() => {
-  const approvalRequestedSchema = z$12.object({
-    id: z$12.string(),
-    approved: z$12.optional(z$12.never()),
-    descriptor: z$12.optional(z$12.unknown()),
-    requestReason: z$12.optional(z$12.string()),
-    reason: z$12.optional(z$12.never()),
-    isAutomatic: z$12.optional(z$12.boolean()),
-    signature: z$12.optional(z$12.string()),
-    inputSchemaInput: z$12.optional(z$12.unknown())
-  });
-  const approvalRespondedSchema = z$12.extend(approvalRequestedSchema, {
-    approved: z$12.boolean(),
-    reason: z$12.optional(z$12.string())
-  });
-  const approvalGrantedSchema = z$12.extend(approvalRespondedSchema, { approved: z$12.literal(true) });
-  const approvalDeniedSchema = z$12.extend(approvalRespondedSchema, { approved: z$12.literal(false) });
-  const steeringMessagePartSchema = z$12.discriminatedUnion("type", [z$12.object({
-    type: z$12.literal("text"),
-    text: z$12.string(),
-    providerMetadata: z$12.optional(providerMetadataSchema2)
-  }), z$12.object({
-    type: z$12.literal("file"),
-    mediaType: z$12.string(),
-    filename: z$12.optional(z$12.string()),
-    url: z$12.string(),
-    providerReference: z$12.optional(providerReferenceSchema$12),
-    providerMetadata: z$12.optional(providerMetadataSchema2)
-  })]);
-  const invalidPartTypeMessage = 'Invalid UI message part type. Expected a known part type (for example "text" or "dynamic-tool") or a type starting with "data-" or "tool-".';
-  const staticPartSchema = z$12.discriminatedUnion("type", [
-    z$12.object({
-      type: z$12.literal("text"),
-      text: z$12.string(),
-      citations: z$12.optional(arrayUntilFirstInvalidElement2(() => uiCitationSchema2)),
-      state: z$12.optional(z$12.enum(["streaming", "done"])),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("reasoning"),
-      id: z$12.optional(z$12.string()),
-      text: z$12.string(),
-      state: z$12.optional(z$12.enum(["streaming", "done"])),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("custom"),
-      kind: z$12.string(),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("source-url"),
-      sourceId: z$12.string(),
-      url: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("source-document"),
-      sourceId: z$12.string(),
-      mediaType: z$12.string(),
-      title: z$12.string(),
-      filename: z$12.optional(z$12.string()),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("file"),
-      mediaType: z$12.string(),
-      filename: z$12.optional(z$12.string()),
-      url: z$12.string(),
-      providerReference: z$12.optional(providerReferenceSchema$12),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("reasoning-file"),
-      mediaType: z$12.string(),
-      url: z$12.string(),
-      providerMetadata: z$12.optional(providerMetadataSchema2)
-    }),
-    z$12.object({
-      type: z$12.literal("steering-message"),
-      id: z$12.string(),
-      parts: arrayUntilFirstInvalidElement2(() => steeringMessagePartSchema)
-    }),
-    z$12.object({ type: z$12.literal("step-start") })
-  ], { error: (issue2) => issue2.code === "invalid_union" ? invalidPartTypeMessage : void 0 });
-  const dataPartSchema = z$12.object({
-    type: z$12.string().check(z$12.startsWith("data-")),
-    id: z$12.optional(z$12.string()),
-    data: z$12.unknown()
-  });
-  const dynamicToolPartSchema = z$12.discriminatedUnion("state", [
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("input-streaming"),
-      input: z$12.optional(z$12.unknown()),
-      rawInput: z$12.optional(z$12.string()),
-      inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      approval: z$12.optional(z$12.never())
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("input-available"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: z$12.optional(z$12.never())
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("approval-requested"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalRequestedSchema
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("approval-responded"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalRespondedSchema
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-available"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.unknown(),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
-      preliminary: z$12.optional(z$12.boolean()),
-      approval: z$12.optional(approvalGrantedSchema)
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-error"),
-      input: z$12.optional(z$12.unknown()),
-      rawInput: z$12.optional(z$12.unknown()),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.string(),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: z$12.optional(approvalGrantedSchema)
-    }),
-    z$12.object({
-      type: z$12.literal("dynamic-tool"),
-      dynamic: z$12.optional(z$12.literal(false)),
-      toolName: z$12.string(),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-denied"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalDeniedSchema
-    })
-  ]);
-  const toolPartSchema = z$12.discriminatedUnion("state", [
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("input-streaming"),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      input: z$12.optional(z$12.unknown()),
-      rawInput: z$12.optional(z$12.string()),
-      inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      approval: z$12.optional(z$12.never())
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("input-available"),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      input: z$12.unknown(),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: z$12.optional(z$12.never())
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("approval-requested"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalRequestedSchema
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("approval-responded"),
-      input: z$12.unknown(),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalRespondedSchema
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-available"),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      input: z$12.unknown(),
-      output: z$12.unknown(),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
-      preliminary: z$12.optional(z$12.boolean()),
-      approval: z$12.optional(approvalGrantedSchema)
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-error"),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      input: z$12.optional(z$12.unknown()),
-      rawInput: z$12.optional(z$12.unknown()),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.string(),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: z$12.optional(approvalGrantedSchema)
-    }),
-    z$12.object({
-      type: z$12.string().check(z$12.startsWith("tool-")),
-      toolCallId: z$12.string(),
-      title: z$12.optional(z$12.string()),
-      toolMetadata: z$12.optional(toolMetadataSchema2),
-      state: z$12.literal("output-denied"),
-      providerExecuted: z$12.optional(z$12.boolean()),
-      input: z$12.unknown(),
-      output: z$12.optional(z$12.never()),
-      errorText: z$12.optional(z$12.never()),
-      callProviderMetadata: z$12.optional(providerMetadataSchema2),
-      approval: approvalDeniedSchema
-    })
-  ]);
-  const messageSchema = z$12.object({
-    id: z$12.string(),
-    role: z$12.enum([
-      "system",
-      "user",
-      "assistant"
-    ]),
-    metadata: z$12.optional(z$12.unknown()),
-    parts: arrayUntilFirstInvalidElement2((part) => {
-      const type = part?.type;
-      if (typeof type === "string") {
-        if (type.startsWith("data-")) return dataPartSchema;
-        if (type.startsWith("tool-")) return toolPartSchema;
-        if (type === "dynamic-tool") return dynamicToolPartSchema;
-      }
-      return staticPartSchema;
-    })
-  }).check((context) => {
-    const message = context.value;
-    if (message.role !== "assistant" && message.parts.length === 0) context.issues.push({
-      continue: true,
-      origin: "array",
-      code: "too_small",
-      minimum: 1,
-      inclusive: true,
-      input: message.parts,
-      path: ["parts"],
-      message: "Message must contain at least one part"
-    });
-  });
-  return zodSchema2(arrayUntilFirstInvalidElement2(() => messageSchema).check(z$12.minLength(1, "Messages array must not be empty")));
-});
-function setOwn2(object3, key, value3) {
-  Object.defineProperty(object3, key, {
-    value: value3,
-    enumerable: true,
-    configurable: true,
-    writable: true
-  });
-}
-function createRestrictedTelemetryDispatcher$32({ telemetry }) {
-  const dispatcher = createTelemetryDispatcher2({ telemetry });
+  await store.get([]);
+  const opened = scope.move();
   return {
-    ...dispatcher,
-    onStart: (event) => dispatcher.onStart?.({
-      ...event,
-      runtimeContext: filterIncludedContext2({
-        context: event.runtimeContext,
-        includeContext: telemetry?.includeRuntimeContext
-      })
-    }),
-    onEnd: (event) => dispatcher.onEnd?.({
-      ...event,
-      runtimeContext: filterIncludedContext2({
-        context: event.runtimeContext,
-        includeContext: telemetry?.includeRuntimeContext
-      })
-    })
-  };
-}
-function validateEmbeddingDimensions2(dimensions) {
-  if (dimensions !== void 0 && (!Number.isInteger(dimensions) || dimensions <= 0)) throw new InvalidArgumentError3({
-    parameter: "dimensions",
-    value: dimensions,
-    message: "dimensions must be a positive integer"
-  });
-}
-var originalGenerateCallId$72 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-async function embed({ model: modelArg, value: value3, dimensions, providerOptions, maxRetries: maxRetriesArg, abortSignal, headers, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$72 } = {} }) {
-  validateEmbeddingDimensions2(dimensions);
-  const model = resolveEmbeddingModel2(modelArg);
-  const { maxRetries, retry } = prepareRetries2({
-    maxRetries: maxRetriesArg,
-    abortSignal
-  });
-  const resolvedOnStart = onStart ?? experimental_onStart;
-  const resolvedOnEnd = onEnd ?? experimental_onEnd;
-  const headersWithUserAgent = withUserAgentSuffix2(headers ?? {}, `ai/${VERSION6}`);
-  const callId = generateCallId();
-  const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
-  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
-  const startEvent = {
-    callId,
-    operationId: "ai.embed",
-    runtimeContext,
-    provider: model.provider,
-    modelId: model.modelId,
-    value: value3,
-    dimensions,
-    maxRetries,
-    headers: headersWithUserAgent,
-    providerOptions
-  };
-  return await runInTracingChannelSpan({
-    type: "embed",
-    event: startEvent,
-    execute: async () => {
-      await notify2({
-        event: startEvent,
-        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
-      });
-      try {
-        const { embedding, usage, warnings, response, providerMetadata } = await retry(async () => {
-          const embedCallId = generateCallId();
-          await notify2({
-            event: {
-              callId,
-              embedCallId,
-              operationId: "ai.embed.doEmbed",
-              provider: model.provider,
-              modelId: model.modelId,
-              values: [value3],
-              dimensions
-            },
-            callbacks: [telemetryDispatcher.onEmbedStart]
-          });
-          const modelResponse = await model.doEmbed({
-            values: [value3],
-            dimensions,
-            abortSignal,
-            headers: headersWithUserAgent,
-            providerOptions
-          });
-          const embedding2 = modelResponse.embeddings[0];
-          const usage2 = modelResponse.usage ?? { tokens: NaN };
-          await notify2({
-            event: {
-              callId,
-              embedCallId,
-              operationId: "ai.embed.doEmbed",
-              provider: model.provider,
-              modelId: model.modelId,
-              values: [value3],
-              embeddings: modelResponse.embeddings,
-              usage: usage2
-            },
-            callbacks: [telemetryDispatcher.onEmbedEnd]
-          });
-          if (embedding2 == null) throw new InvalidResponseDataError({
-            data: modelResponse.embeddings,
-            message: "No embedding generated."
-          });
-          return {
-            embedding: embedding2,
-            usage: usage2,
-            warnings: modelResponse.warnings ?? [],
-            providerMetadata: modelResponse.providerMetadata,
-            response: modelResponse.response
-          };
-        });
-        logWarnings2({
-          warnings,
-          provider: model.provider,
-          model: model.modelId
-        });
-        await notify2({
-          event: {
-            callId,
-            operationId: "ai.embed",
-            runtimeContext,
-            provider: model.provider,
-            modelId: model.modelId,
-            value: value3,
-            embedding,
-            usage,
-            warnings,
-            providerMetadata,
-            response
-          },
-          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
-        });
-        return new DefaultEmbedResult({
-          value: value3,
-          embedding,
-          usage,
-          warnings,
-          providerMetadata,
-          response
-        });
-      } catch (error62) {
-        await telemetryDispatcher.onError?.({
-          callId,
-          error: error62
-        });
-        throw error62;
-      }
+    middleware: [
+      embeddingCacheMiddleware({ store }),
+      ...vectorChecks(dimensions)
+    ],
+    throwIfFailed: () => {
+      store.throwIfFailed();
+    },
+    [Symbol.dispose]: () => {
+      opened.dispose();
     }
-  });
+  };
 }
-var DefaultEmbedResult = class {
-  constructor(options2) {
-    this.value = options2.value;
-    this.embedding = options2.embedding;
-    this.usage = options2.usage;
-    this.warnings = options2.warnings;
-    this.providerMetadata = options2.providerMetadata;
-    this.response = options2.response;
+function databaseAt(path, scope) {
+  try {
+    return new SqliteDatabase(
+      scope.use(open31(path, { timeout: BUSY_TIMEOUT_MS }))
+    );
+  } catch (error62) {
+    throw new VectorCacheError(path, error62);
   }
+}
+
+// ../../../../node_modules/@agent-plugin/memory-recall/src/memory-index.ts
+var SOURCE = "memory-curator";
+var VECTORIZER = "memories";
+var loadingColumns = {
+  full: ["content"],
+  "name-description": ["name", "description"],
+  description: ["description"]
 };
-function getEmbeddingModelMaxInputBytesPerCall2(model) {
-  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2];
-}
-function getEmbeddingModelProviderOptionsTransformer2(model) {
-  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2];
-}
-function splitArray2(array3, chunkSize) {
-  if (chunkSize <= 0) throw new InvalidArgumentError3({
-    parameter: "chunkSize",
-    value: chunkSize,
-    message: "chunkSize must be greater than 0"
-  });
-  const result = [];
-  for (let i = 0; i < array3.length; i += chunkSize) result.push(array3.slice(i, i + chunkSize));
-  return result;
-}
-var originalGenerateCallId$62 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-async function embedMany2({ model: modelArg, values, dimensions, maxParallelCalls = Infinity, maxRetries: maxRetriesArg, abortSignal, headers, providerOptions, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$62 } = {} }) {
-  validateEmbeddingDimensions2(dimensions);
-  const model = resolveEmbeddingModel2(modelArg);
-  const { maxRetries, retry } = prepareRetries2({
-    maxRetries: maxRetriesArg,
-    abortSignal
-  });
-  const resolvedOnStart = onStart ?? experimental_onStart;
-  const resolvedOnEnd = onEnd ?? experimental_onEnd;
-  const headersWithUserAgent = withUserAgentSuffix2(headers ?? {}, `ai/${VERSION6}`);
-  const callId = generateCallId();
-  const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
-  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
-  const startEvent = {
-    callId,
-    operationId: "ai.embedMany",
-    runtimeContext,
-    provider: model.provider,
-    modelId: model.modelId,
-    value: values,
-    dimensions,
-    maxRetries,
-    headers: headersWithUserAgent,
-    providerOptions
-  };
-  return await runInTracingChannelSpan({
-    type: "embedMany",
-    event: startEvent,
-    execute: async () => {
-      await notify2({
-        event: startEvent,
-        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
-      });
-      try {
-        const [maxEmbeddingsPerCall, maxInputBytesPerCall, supportsParallelCalls] = await Promise.all([
-          model.maxEmbeddingsPerCall,
-          getEmbeddingModelMaxInputBytesPerCall2(model),
-          model.supportsParallelCalls
-        ]);
-        const hasEmbeddingLimit = maxEmbeddingsPerCall != null && maxEmbeddingsPerCall !== Infinity;
-        const hasInputByteLimit = maxInputBytesPerCall != null && maxInputBytesPerCall !== Infinity;
-        if (!hasEmbeddingLimit && !hasInputByteLimit) {
-          const { embeddings: embeddings2, usage, warnings: warnings2, response, providerMetadata: providerMetadata2 } = await retry(async () => {
-            const embedCallId = generateCallId();
-            await notify2({
-              event: {
-                callId,
-                embedCallId,
-                operationId: "ai.embedMany.doEmbed",
-                provider: model.provider,
-                modelId: model.modelId,
-                values,
-                dimensions
-              },
-              callbacks: [telemetryDispatcher.onEmbedStart]
-            });
-            const modelResponse = await model.doEmbed({
-              values,
-              dimensions,
-              abortSignal,
-              headers: headersWithUserAgent,
-              providerOptions
-            });
-            const embeddings3 = modelResponse.embeddings;
-            const usage2 = modelResponse.usage ?? { tokens: NaN };
-            await notify2({
-              event: {
-                callId,
-                embedCallId,
-                operationId: "ai.embedMany.doEmbed",
-                provider: model.provider,
-                modelId: model.modelId,
-                values,
-                embeddings: embeddings3,
-                usage: usage2
-              },
-              callbacks: [telemetryDispatcher.onEmbedEnd]
-            });
-            return {
-              embeddings: embeddings3,
-              usage: usage2,
-              warnings: modelResponse.warnings ?? [],
-              providerMetadata: modelResponse.providerMetadata,
-              response: modelResponse.response
-            };
-          });
-          validateEmbeddingCount2({
-            embeddings: embeddings2,
-            values
-          });
-          logWarnings2({
-            warnings: warnings2,
-            provider: model.provider,
-            model: model.modelId
-          });
-          await notify2({
-            event: {
-              callId,
-              operationId: "ai.embedMany",
-              runtimeContext,
-              provider: model.provider,
-              modelId: model.modelId,
-              value: values,
-              embedding: embeddings2,
-              usage,
-              warnings: warnings2,
-              providerMetadata: providerMetadata2,
-              response: [response]
-            },
-            callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
-          });
-          return new DefaultEmbedManyResult2({
-            values,
-            embeddings: embeddings2,
-            usage,
-            warnings: warnings2,
-            providerMetadata: providerMetadata2,
-            responses: [response]
-          });
-        }
-        const valueChunks = splitByEmbeddingLimits2({
-          values,
-          maxEmbeddingsPerCall: hasEmbeddingLimit ? maxEmbeddingsPerCall : Infinity,
-          maxInputBytesPerCall: hasInputByteLimit ? maxInputBytesPerCall : Infinity
-        });
-        const providerOptionsTransformer = getEmbeddingModelProviderOptionsTransformer2(model);
-        const embeddings = [];
-        const warnings = [];
-        const responses = [];
-        let tokens2 = 0;
-        let providerMetadata;
-        const parallelChunks = splitArray2(valueChunks, supportsParallelCalls ? maxParallelCalls : 1);
-        let nextChunkStartIndex = 0;
-        for (const parallelChunk of parallelChunks) {
-          const results = await Promise.all(parallelChunk.map(async (chunk) => {
-            const startIndex = nextChunkStartIndex;
-            nextChunkStartIndex += chunk.length;
-            const chunkProviderOptions = providerOptionsTransformer ? await providerOptionsTransformer({
-              providerOptions,
-              values,
-              startIndex,
-              endIndex: startIndex + chunk.length
-            }) : providerOptions;
-            const result = await retry(async () => {
-              const embedCallId = generateCallId();
-              await notify2({
-                event: {
-                  callId,
-                  embedCallId,
-                  operationId: "ai.embedMany.doEmbed",
-                  provider: model.provider,
-                  modelId: model.modelId,
-                  values: chunk,
-                  dimensions
-                },
-                callbacks: [telemetryDispatcher.onEmbedStart]
-              });
-              const modelResponse = await model.doEmbed({
-                values: chunk,
-                dimensions,
-                abortSignal,
-                headers: headersWithUserAgent,
-                providerOptions: chunkProviderOptions
-              });
-              const chunkEmbeddings = modelResponse.embeddings;
-              const usage = modelResponse.usage ?? { tokens: NaN };
-              await notify2({
-                event: {
-                  callId,
-                  embedCallId,
-                  operationId: "ai.embedMany.doEmbed",
-                  provider: model.provider,
-                  modelId: model.modelId,
-                  values: chunk,
-                  embeddings: chunkEmbeddings,
-                  usage
-                },
-                callbacks: [telemetryDispatcher.onEmbedEnd]
-              });
-              return {
-                embeddings: chunkEmbeddings,
-                usage,
-                warnings: modelResponse.warnings ?? [],
-                providerMetadata: modelResponse.providerMetadata,
-                response: modelResponse.response
-              };
-            });
-            validateEmbeddingCount2({
-              embeddings: result.embeddings,
-              values: chunk
-            });
-            return result;
-          }));
-          for (const result of results) {
-            embeddings.push(...result.embeddings);
-            warnings.push(...result.warnings);
-            responses.push(result.response);
-            tokens2 += result.usage.tokens;
-            if (result.providerMetadata) {
-              if (!providerMetadata) providerMetadata = { ...result.providerMetadata };
-              else for (const [providerName, metadata3] of Object.entries(result.providerMetadata)) setOwn2(providerMetadata, providerName, {
-                ...getOwn2(providerMetadata, providerName),
-                ...metadata3
-              });
-            }
-          }
-        }
-        logWarnings2({
-          warnings,
-          provider: model.provider,
-          model: model.modelId
-        });
-        await notify2({
-          event: {
-            callId,
-            operationId: "ai.embedMany",
-            runtimeContext,
-            provider: model.provider,
-            modelId: model.modelId,
-            value: values,
-            embedding: embeddings,
-            usage: { tokens: tokens2 },
-            warnings,
-            providerMetadata,
-            response: responses
-          },
-          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
-        });
-        return new DefaultEmbedManyResult2({
-          values,
-          embeddings,
-          usage: { tokens: tokens2 },
-          warnings,
-          providerMetadata,
-          responses
-        });
-      } catch (error62) {
-        await telemetryDispatcher.onError?.({
-          callId,
-          error: error62
-        });
-        throw error62;
-      }
-    }
-  });
-}
-function validateEmbeddingCount2({ embeddings, values }) {
-  if (embeddings.length !== values.length) throw new InvalidResponseDataError({
-    data: embeddings,
-    message: `Expected ${values.length} embeddings, but received ${embeddings.length}.`
-  });
-}
-var textEncoder2 = new TextEncoder();
-function splitByEmbeddingLimits2({ values, maxEmbeddingsPerCall, maxInputBytesPerCall }) {
-  if (maxEmbeddingsPerCall <= 0) throw new Error("maxEmbeddingsPerCall must be greater than 0");
-  if (maxInputBytesPerCall <= 0) throw new Error("maxInputBytesPerCall must be greater than 0");
-  if (values.length === 0) return [];
-  const chunks = [];
-  let currentChunk = [];
-  let currentInputBytes = 0;
-  for (const value3 of values) {
-    const inputBytes = textEncoder2.encode(value3).length;
-    if (currentChunk.length > 0 && (currentChunk.length >= maxEmbeddingsPerCall || currentInputBytes + inputBytes > maxInputBytesPerCall)) {
-      chunks.push(currentChunk);
-      currentChunk = [];
-      currentInputBytes = 0;
-    }
-    currentChunk.push(value3);
-    currentInputBytes += inputBytes;
-  }
-  chunks.push(currentChunk);
-  return chunks;
-}
-var DefaultEmbedManyResult2 = class {
-  constructor(options2) {
-    this.values = options2.values;
-    this.embeddings = options2.embeddings;
-    this.usage = options2.usage;
-    this.warnings = options2.warnings;
-    this.providerMetadata = options2.providerMetadata;
-    this.responses = options2.responses;
-  }
-};
-var originalGenerateCallId$52 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var originalGenerateCallId$42 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var originalGenerateId$12 = createIdGenerator2({
-  prefix: "aiobj",
-  size: 24
-});
-function createDownload2(options2) {
-  const download$1 = ({ url: url3, abortSignal }) => download2({
-    url: url3,
-    maxBytes: options2?.maxBytes,
-    abortSignal,
-    fetch: options2?.fetch
-  });
-  return ((requests) => Array.isArray(requests) ? Promise.all(requests.map((request) => request.isUrlSupportedByModel ? null : download$1(request))) : download$1(requests));
-}
-var { atob: atob$12 } = globalThis;
-var originalGenerateId2 = createIdGenerator2({
-  prefix: "aiobj",
-  size: 24
-});
-var originalGenerateCallId$32 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var defaultDownload$12 = createDownload2();
-var fileInlineDataSchema2 = z5.union([
-  z5.string(),
-  z5.custom(isUint8Array2, { message: "Must be a Uint8Array" }),
-  z5.custom(isArrayBuffer2, { message: "Must be an ArrayBuffer" }),
-  z5.custom(isBuffer2, { message: "Must be a Buffer" })
-]);
-var providerReferenceSchema2 = z5.record(z5.string(), z5.string());
-var textPartSchema2 = z5.object({
-  type: z5.literal("text"),
-  text: z5.string(),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var imagePartSchema2 = z5.object({
-  type: z5.literal("image"),
-  image: z5.union([
-    fileInlineDataSchema2,
-    z5.instanceof(URL),
-    providerReferenceSchema2
-  ]),
-  mediaType: z5.string().optional(),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var taggedFileDataSchema2 = z5.discriminatedUnion("type", [
-  z5.object({
-    type: z5.literal("data"),
-    data: fileInlineDataSchema2
-  }),
-  z5.object({
-    type: z5.literal("url"),
-    url: z5.instanceof(URL)
-  }),
-  z5.object({
-    type: z5.literal("reference"),
-    reference: providerReferenceSchema2
-  }),
-  z5.object({
-    type: z5.literal("text"),
-    text: z5.string()
-  })
-]);
-var taggedReasoningFileDataSchema2 = z5.discriminatedUnion("type", [z5.object({
-  type: z5.literal("data"),
-  data: fileInlineDataSchema2
-}), z5.object({
-  type: z5.literal("url"),
-  url: z5.instanceof(URL)
-})]);
-var filePartSchema2 = z5.object({
-  type: z5.literal("file"),
-  data: z5.union([
-    taggedFileDataSchema2,
-    fileInlineDataSchema2,
-    z5.instanceof(URL),
-    providerReferenceSchema2
-  ]),
-  filename: z5.string().optional(),
-  mediaType: z5.string(),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var reasoningPartSchema2 = z5.object({
-  type: z5.literal("reasoning"),
-  text: z5.string(),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var customPartSchema2 = z5.object({
-  type: z5.literal("custom"),
-  kind: z5.string().transform((value3) => value3),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var reasoningFilePartSchema2 = z5.object({
-  type: z5.literal("reasoning-file"),
-  data: z5.union([
-    taggedReasoningFileDataSchema2,
-    fileInlineDataSchema2,
-    z5.instanceof(URL)
-  ]),
-  mediaType: z5.string(),
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var toolCallPartSchema2 = z5.object({
-  type: z5.literal("tool-call"),
-  toolCallId: z5.string(),
-  toolName: z5.string(),
-  input: z5.unknown(),
-  providerOptions: providerMetadataSchema$12.optional(),
-  providerExecuted: z5.boolean().optional()
-});
-var outputSchema2 = z5.discriminatedUnion("type", [
-  z5.object({
-    type: z5.literal("text"),
-    value: z5.string(),
-    providerOptions: providerMetadataSchema$12.optional()
-  }),
-  z5.object({
-    type: z5.literal("json"),
-    value: jsonValueSchema$12,
-    providerOptions: providerMetadataSchema$12.optional()
-  }),
-  z5.object({
-    type: z5.literal("execution-denied"),
-    reason: z5.string().optional(),
-    providerOptions: providerMetadataSchema$12.optional()
-  }),
-  z5.object({
-    type: z5.literal("error-text"),
-    value: z5.string(),
-    providerOptions: providerMetadataSchema$12.optional()
-  }),
-  z5.object({
-    type: z5.literal("error-json"),
-    value: jsonValueSchema$12,
-    providerOptions: providerMetadataSchema$12.optional()
-  }),
-  z5.object({
-    type: z5.literal("content"),
-    value: z5.array(z5.union([
-      z5.object({
-        type: z5.literal("text"),
-        text: z5.string(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("file"),
-        data: taggedFileDataSchema2,
-        mediaType: z5.string(),
-        filename: z5.string().optional(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("file-data"),
-        data: z5.string(),
-        mediaType: z5.string(),
-        filename: z5.string().optional(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("file-url"),
-        url: z5.string(),
-        mediaType: z5.string().optional(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("file-id"),
-        fileId: z5.union([z5.string(), z5.record(z5.string(), z5.string())]),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("file-reference"),
-        providerReference: z5.record(z5.string(), z5.string()),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("image-data"),
-        data: z5.string(),
-        mediaType: z5.string(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("image-url"),
-        url: z5.string(),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("image-file-id"),
-        fileId: z5.union([z5.string(), z5.record(z5.string(), z5.string())]),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("image-file-reference"),
-        providerReference: z5.record(z5.string(), z5.string()),
-        providerOptions: providerMetadataSchema$12.optional()
-      }),
-      z5.object({
-        type: z5.literal("custom"),
-        providerOptions: providerMetadataSchema$12.optional()
-      })
-    ]))
-  })
-]);
-var toolResultPartSchema2 = z5.object({
-  type: z5.literal("tool-result"),
-  toolCallId: z5.string(),
-  toolName: z5.string(),
-  output: outputSchema2,
-  providerOptions: providerMetadataSchema$12.optional()
-});
-var toolApprovalRequestSchema2 = z5.object({
-  type: z5.literal("tool-approval-request"),
-  approvalId: z5.string(),
-  toolCallId: z5.string(),
-  reason: z5.string().optional(),
-  isAutomatic: z5.boolean().optional(),
-  signature: z5.string().optional(),
-  inputSchemaInput: z5.unknown().optional()
-});
-var toolApprovalResponseSchema2 = z5.object({
-  type: z5.literal("tool-approval-response"),
-  approvalId: z5.string(),
-  approved: z5.boolean(),
-  reason: z5.string().optional()
-});
-var systemModelMessageSchema2 = z5.object({
-  role: z5.literal("system"),
-  content: z5.string(),
-  providerOptions: providerMetadataSchema$12.optional(),
-  summary: z5.boolean().optional()
-});
-var userModelMessageSchema2 = z5.object({
-  role: z5.literal("user"),
-  content: z5.union([z5.string(), z5.array(z5.union([
-    textPartSchema2,
-    imagePartSchema2,
-    filePartSchema2
-  ]))]),
-  providerOptions: providerMetadataSchema$12.optional(),
-  summary: z5.boolean().optional()
-});
-var assistantModelMessageSchema2 = z5.object({
-  role: z5.literal("assistant"),
-  content: z5.union([z5.string(), z5.array(z5.union([
-    textPartSchema2,
-    customPartSchema2,
-    filePartSchema2,
-    reasoningPartSchema2,
-    reasoningFilePartSchema2,
-    toolCallPartSchema2,
-    toolResultPartSchema2,
-    toolApprovalRequestSchema2
-  ]))]),
-  providerOptions: providerMetadataSchema$12.optional(),
-  summary: z5.boolean().optional()
-});
-var toolModelMessageSchema2 = z5.object({
-  role: z5.literal("tool"),
-  content: z5.array(z5.union([toolResultPartSchema2, toolApprovalResponseSchema2])),
-  providerOptions: providerMetadataSchema$12.optional(),
-  summary: z5.boolean().optional()
-});
-var modelMessageSchema2 = z5.union([
-  systemModelMessageSchema2,
-  userModelMessageSchema2,
-  assistantModelMessageSchema2,
-  toolModelMessageSchema2
-]);
-var setupSchema2 = z$12.object({
-  token: z$12.string().check(z$12.refine((value3) => value3.trim().length > 0)),
-  url: z$12.string().check(z$12.refine((value3) => {
-    try {
-      const url3 = new URL(value3);
-      return (url3.protocol === "ws:" || url3.protocol === "wss:") && url3.hostname !== "";
-    } catch {
-      return false;
-    }
-  })),
-  expiresAt: z$12.optional(z$12.number().check(z$12.positive()).check(z$12.maximum(Number.MAX_SAFE_INTEGER))),
-  tools: z$12.optional(z$12.array(z$12.object({
-    type: z$12.literal("function"),
-    name: z$12.string().check(z$12.minLength(1)),
-    description: z$12.optional(z$12.string()),
-    parameters: z$12.record(z$12.string(), z$12.unknown())
-  })))
-});
-var name9 = "AI_NoSuchProviderError";
-var marker9 = `vercel.ai.error.${name9}`;
-var symbol10 = Symbol.for(marker9);
-function createRestrictedTelemetryDispatcher3({ telemetry }) {
-  const dispatcher = createTelemetryDispatcher2({ telemetry });
-  return {
-    ...dispatcher,
-    onStart: (event) => dispatcher.onStart?.({
-      ...event,
-      runtimeContext: filterIncludedContext2({
-        context: event.runtimeContext,
-        includeContext: telemetry?.includeRuntimeContext
-      })
-    }),
-    onEnd: (event) => dispatcher.onEnd?.({
-      ...event,
-      runtimeContext: filterIncludedContext2({
-        context: event.runtimeContext,
-        includeContext: telemetry?.includeRuntimeContext
-      })
-    })
-  };
-}
-var originalGenerateCallId$22 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-async function rerank({ model: modelArg, documents, query, topN, maxRetries: maxRetriesArg, abortSignal, headers, providerOptions, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$22 } = {} }) {
-  const model = resolveRerankingModel2(modelArg);
-  const callId = generateCallId();
-  const resolvedOnStart = onStart ?? experimental_onStart;
-  const resolvedOnEnd = onEnd ?? experimental_onEnd;
-  const telemetryDispatcher = createRestrictedTelemetryDispatcher3({ telemetry });
-  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
-  if (documents.length === 0) {
-    await notify2({
-      event: {
-        callId,
-        operationId: "ai.rerank",
-        runtimeContext,
-        provider: model.provider,
-        modelId: model.modelId,
-        documents,
-        query,
-        topN,
-        maxRetries: maxRetriesArg ?? 2,
-        headers,
-        providerOptions
-      },
-      callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
-    });
-    await notify2({
-      event: {
-        callId,
-        operationId: "ai.rerank",
-        runtimeContext,
-        provider: model.provider,
-        modelId: model.modelId,
-        documents,
-        query,
-        ranking: [],
-        warnings: [],
-        providerMetadata: void 0,
-        response: {
-          timestamp: /* @__PURE__ */ new Date(),
-          modelId: model.modelId
-        }
-      },
-      callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
-    });
-    return new DefaultRerankResult({
-      originalDocuments: [],
-      ranking: [],
-      providerMetadata: void 0,
-      response: {
-        timestamp: /* @__PURE__ */ new Date(),
-        modelId: model.modelId
-      }
-    });
-  }
-  const { maxRetries, retry } = prepareRetries2({
-    maxRetries: maxRetriesArg,
-    abortSignal
-  });
-  const documentsToSend = typeof documents[0] === "string" ? {
-    type: "text",
-    values: documents
-  } : {
+var copied2 = {
+  description: "Every memory of every project. Each pass reads them all and replaces the copy, so a deleted memory is gone.",
+  jsonSchema: {
     type: "object",
-    values: documents
-  };
-  const startEvent = {
-    callId,
-    operationId: "ai.rerank",
-    runtimeContext,
-    provider: model.provider,
-    modelId: model.modelId,
-    documents,
-    query,
-    topN,
-    maxRetries,
-    headers,
-    providerOptions
-  };
-  return await runInTracingChannelSpan({
-    type: "rerank",
-    event: startEvent,
-    execute: async () => {
-      await notify2({
-        event: startEvent,
-        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
-      });
+    description: "A memory file.",
+    properties: {
+      path: { type: "string", description: "The path of the file." },
+      project: {
+        type: "string",
+        description: "The id of its project."
+      },
+      type: { type: "string", description: "The type it declares." },
+      name: { type: "string", description: "Its name." },
+      description: {
+        type: "string",
+        description: "Its description."
+      },
+      content: {
+        type: "string",
+        description: "Its type, name, description and body as one text."
+      }
+    },
+    required: ["path", "project", "type", "name", "description", "content"]
+  },
+  primaryKey: ["path"]
+};
+var refreshCodec = external_exports.object({ embedded: external_exports.number() });
+var MemoryIndex = class _MemoryIndex {
+  path;
+  contract;
+  /** The model of every stored vector; a query is embedded by it too. */
+  model;
+  #options;
+  #files;
+  #declared;
+  #chunking;
+  #dimensions;
+  constructor(options2) {
+    const { directory, text: text6, dense, model, tokenized, dimensions } = options2;
+    this.#options = options2;
+    this.#chunking = tokenized;
+    this.#dimensions = dimensions;
+    this.#declared = {
+      name: VECTORIZER,
+      description: "Memories as passages, their vectors and keywords.",
+      key: "path",
+      loading: { columns: loadingColumns[text6] },
+      metadata: ["project", "type"]
+    };
+    this.#files = new IndexFiles(directory, {
+      source: SOURCE,
+      copied: copied2,
+      declared: this.#declared,
+      chunking: dense.chunking,
+      model: [model.provider, model.modelId],
+      dimensions
+    });
+    this.path = this.#files.path;
+    this.model = model;
+    this.contract = this.#indexed(
+      passageEmbeddingModel(model)
+    ).vectorizer.contract;
+  }
+  static async create(options2) {
+    const { dense, models } = options2;
+    const model = new TransformersEmbeddingModel({
+      cacheDir: models,
+      spec: dense.embedder
+    });
+    return new _MemoryIndex({
+      ...options2,
+      model,
+      dimensions: await model.dimensions(),
+      tokenized: dense.chunking.kind === "off" ? "none" : {
+        tokenizer: await model.tokenizer(),
+        maxTokens: dense.chunking.tokens,
+        overlapTokens: dense.chunking.overlap
+      }
+    });
+  }
+  /**
+   * Brings the index in step with the memories and gives how many texts the model got.
+   * `onEmbedding` gets that count before each call of the model. A process that asks while another
+   * refreshes the same index gets that refresh's outcome.
+   */
+  async refresh(onEmbedding) {
+    await using store = new SocketStore(this.#files.flights, {
+      codec: {
+        encode: (refresh) => JSON.stringify(refresh),
+        decode: (text6) => refreshCodec.parse(JSON.parse(text6))
+      },
+      clock: globalThis
+    });
+    const flights = new SingleFlight(store);
+    for (; ; ) {
       try {
-        const { ranking, response, providerMetadata, warnings } = await retry(async () => {
-          await notify2({
-            event: {
-              callId,
-              operationId: "ai.rerank.doRerank",
-              provider: model.provider,
-              modelId: model.modelId,
-              documents,
-              documentsType: documentsToSend.type,
-              query,
-              topN
-            },
-            callbacks: [telemetryDispatcher.onRerankStart]
-          });
-          const modelResponse = await model.doRerank({
-            documents: documentsToSend,
-            query,
-            topN,
-            providerOptions,
-            abortSignal,
-            headers
-          });
-          const ranking2 = modelResponse.ranking;
-          await notify2({
-            event: {
-              callId,
-              operationId: "ai.rerank.doRerank",
-              provider: model.provider,
-              modelId: model.modelId,
-              documentsType: documentsToSend.type,
-              ranking: ranking2
-            },
-            callbacks: [telemetryDispatcher.onRerankEnd]
-          });
-          return {
-            ranking: ranking2,
-            providerMetadata: modelResponse.providerMetadata,
-            response: modelResponse.response,
-            warnings: modelResponse.warnings
-          };
-        });
-        validateRankingIndices({
-          ranking,
-          documents
-        });
-        logWarnings2({
-          warnings: warnings ?? [],
-          provider: model.provider,
-          model: model.modelId
-        });
-        await notify2({
-          event: {
-            callId,
-            operationId: "ai.rerank",
-            runtimeContext,
-            provider: model.provider,
-            modelId: model.modelId,
-            documents,
-            query,
-            ranking: ranking.map((ranking2) => ({
-              originalIndex: ranking2.index,
-              score: ranking2.relevanceScore,
-              document: documents[ranking2.index]
-            })),
-            warnings: warnings ?? [],
-            providerMetadata,
-            response: {
-              id: response?.id,
-              timestamp: response?.timestamp ?? /* @__PURE__ */ new Date(),
-              modelId: response?.modelId ?? model.modelId,
-              headers: response?.headers,
-              body: response?.body
-            }
-          },
-          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
-        });
-        return new DefaultRerankResult({
-          originalDocuments: documents,
-          ranking: ranking.map((ranking2) => ({
-            originalIndex: ranking2.index,
-            score: ranking2.relevanceScore,
-            document: documents[ranking2.index]
-          })),
-          providerMetadata,
-          response: {
-            id: response?.id,
-            timestamp: response?.timestamp ?? /* @__PURE__ */ new Date(),
-            modelId: response?.modelId ?? model.modelId,
-            headers: response?.headers,
-            body: response?.body
-          }
-        });
+        const { value: value3 } = await flights.run(
+          this.path,
+          () => this.#refresh(onEmbedding)
+        );
+        return value3;
       } catch (error62) {
-        await telemetryDispatcher.onError?.({
-          callId,
-          error: error62
-        });
-        throw error62;
+        if (error62 instanceof FlightInterruptedError) continue;
+        throw error62 instanceof FlightFailedError ? error62.cause : error62;
       }
     }
-  });
-}
-function validateRankingIndices({ ranking, documents }) {
-  for (const { index } of ranking) if (!Number.isInteger(index) || index < 0 || index >= documents.length) throw new InvalidResponseDataError({
-    data: ranking,
-    message: `Invalid ranking index ${index}. Expected an integer between 0 and ${documents.length - 1}.`
-  });
-}
-var DefaultRerankResult = class {
-  constructor(options2) {
-    this.originalDocuments = options2.originalDocuments;
-    this.ranking = options2.ranking;
-    this.response = options2.response;
-    this.providerMetadata = options2.providerMetadata;
   }
-  get rerankedDocuments() {
-    return this.ranking.map((ranking) => ranking.document);
+  /** A read-only connection to the index. */
+  open() {
+    return this.#files.open();
+  }
+  /** Runs `work` on a connection to the index, once more when the file had to be built again. */
+  async read(work) {
+    return await this.#files.read(work, () => this.refresh());
+  }
+  #indexed(model) {
+    const into = new SQLiteDestination({ path: this.path });
+    const from = into.table("memories");
+    const vectorizer = new Vectorizer({
+      ...this.#declared,
+      into,
+      from,
+      chunking: this.#chunking,
+      embedding: { model, dimensions: this.#dimensions, clock: globalThis }
+    });
+    return { into, from, vectorizer };
+  }
+  async #refresh(onEmbedding) {
+    const { directory, vectors, memories } = this.#options;
+    await mkdir4(directory, { recursive: true });
+    await mkdir4(dirname7(vectors), { recursive: true });
+    using cache = await openVectorCache(vectors, this.#dimensions);
+    let embedded = 0;
+    const { into, from, vectorizer } = this.#indexed(
+      wrapEmbeddingModel({
+        model: passageEmbeddingModel(this.model),
+        middleware: [
+          ...cache.middleware,
+          {
+            specificationVersion: "v4",
+            wrapEmbed: async ({ doEmbed, params }) => {
+              embedded += params.values.length;
+              onEmbedding?.(embedded);
+              return doEmbed();
+            }
+          }
+        ]
+      })
+    );
+    const rows = memories.map((memory) => ({
+      path: memory.path,
+      project: memory.project,
+      type: memory.type,
+      name: memory.name,
+      description: memory.description,
+      content: memory.text()
+    }));
+    const source2 = new IterableSource({
+      identity: SOURCE,
+      streams: {
+        memories: {
+          ...copied2,
+          snapshot: () => rows
+        }
+      }
+    });
+    const pipeline = new Pipeline({
+      clock: globalThis,
+      history: new SQLiteSyncHistory(),
+      connections: [
+        new Connection({
+          name: "memories",
+          source: source2,
+          destination: into,
+          steps: [
+            new Copy(source2.streams.memories, from, {
+              syncMode: "full_refresh",
+              destinationSyncMode: "overwrite_dedup"
+            })
+          ]
+        })
+      ],
+      derived: [vectorizer],
+      admission: new SemaphoreSlim(1)
+    });
+    const datasets = vectorizer.members.map(({ name: name14 }) => name14);
+    await this.#files.build(async () => {
+      {
+        using database = open32(this.path);
+        warehouse.apply(database, { rows: "keep" });
+      }
+      await pipeline.run();
+      this.#throwOnUnfinished(datasets);
+    });
+    cache.throwIfFailed();
+    this.#throwOnFailedRows();
+    return { embedded };
+  }
+  // The file can also hold datasets of an earlier version, whose status never changes again, so
+  // only the datasets of the vectorizer count.
+  #throwOnUnfinished(datasets) {
+    const statuses = this.#statuses();
+    const unfinished = datasets.flatMap((dataset) => {
+      const status2 = statuses.get(dataset);
+      if (status2 === void 0) return [`${dataset} has no status`];
+      const pending = "pending" in status2 ? status2.pending : 0;
+      if (status2.state === "current" && pending === 0) return [];
+      const reason = status2.error === null ? "" : `: ${status2.error}`;
+      return [
+        `${dataset} is ${status2.state} with ${pending} pending rows${reason}`
+      ];
+    });
+    if (unfinished.length > 0)
+      throw new Error(`it is not complete: ${unfinished.join("; ")}`);
+  }
+  // elt keeps a row that failed, with its error, and does not throw: a search would miss it.
+  #throwOnFailedRows() {
+    const statuses = this.#statuses();
+    const chunks = `${VECTORIZER}_chunks`;
+    const embeddings = `${VECTORIZER}_embeddings`;
+    const failedMemories = failedRows(statuses.get(chunks));
+    const failedVectors = failedRows(statuses.get(embeddings));
+    if (failedMemories === 0 && failedVectors === 0) return;
+    using database = this.open();
+    const errors4 = [chunks, embeddings].flatMap(
+      (dataset) => database.prepare(
+        `SELECT DISTINCT "error" FROM ${quoteIdentifier3(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
+      ).all().map((row) => String(row.error))
+    );
+    throw new Error(
+      `The refresh failed ${failedMemories} memories and ${failedVectors} vectors: ${errors4.join("; ")}`
+    );
+  }
+  #statuses() {
+    return new Map(
+      readDerivedStatus(this.path).datasets.map((status2) => [
+        status2.dataset,
+        status2
+      ])
+    );
   }
 };
-var originalGenerateCallId$12 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var defaultDownload2 = createDownload2();
-var originalGenerateCallId2 = createIdGenerator2({
-  prefix: "call",
-  size: 24
-});
-var sequenceSchema = z$12.number().check(z$12.int()).check(z$12.nonnegative());
-var stringRecordSchema = z$12.record(z$12.string(), z$12.string());
-var bodyRecordSchema = z$12.record(z$12.string(), z$12.unknown());
-var abortRequestSchema = z$12.object({
-  type: z$12.literal("abort"),
-  requestId: z$12.string()
-});
-var resumeRequestSchema = z$12.object({
-  type: z$12.literal("resume"),
-  requestId: z$12.string(),
-  id: z$12.string(),
-  lastSequence: z$12.optional(sequenceSchema),
-  headers: stringRecordSchema,
-  body: bodyRecordSchema,
-  metadata: z$12.optional(z$12.unknown())
-});
-var sendRequestEnvelopeSchema = z$12.object({
-  type: z$12.literal("send"),
-  requestId: z$12.string(),
-  id: z$12.string(),
-  trigger: z$12.enum(["submit-message", "regenerate-message"]),
-  messageId: z$12.optional(z$12.string()),
-  messages: z$12.unknown(),
-  headers: stringRecordSchema,
-  body: bodyRecordSchema,
-  metadata: z$12.optional(z$12.unknown())
-});
-var requestFrameSchema = z$12.discriminatedUnion("type", [
-  abortRequestSchema,
-  resumeRequestSchema,
-  sendRequestEnvelopeSchema
-]);
-var responseEnvelopeSchema = z$12.looseObject({
-  type: z$12.string(),
-  requestId: z$12.string()
-});
-var startResponseSchema = z$12.object({
-  type: z$12.literal("start"),
-  requestId: z$12.string()
-});
-var chunkResponseSchema = z$12.object({
-  type: z$12.literal("chunk"),
-  requestId: z$12.string(),
-  sequence: sequenceSchema,
-  chunk: z$12.unknown()
-});
-var endResponseSchema = z$12.object({
-  type: z$12.literal("end"),
-  requestId: z$12.string()
-});
-var errorResponseSchema = z$12.object({
-  type: z$12.literal("error"),
-  requestId: z$12.string(),
-  errorText: z$12.optional(z$12.string())
-});
-var noActiveResponseSchema = z$12.object({
-  type: z$12.literal("no-active"),
-  requestId: z$12.string()
-});
-var responseFrameSchema = z$12.discriminatedUnion("type", [
-  startResponseSchema,
-  chunkResponseSchema,
-  endResponseSchema,
-  errorResponseSchema,
-  noActiveResponseSchema
-]);
+function failedRows(status2) {
+  return status2 !== void 0 && "failed" in status2 ? status2.failed : 0;
+}
 
-// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/gateway/dist/gateway-realtime-auth.js
-var GATEWAY_REALTIME_SUBPROTOCOL3 = "ai-gateway-realtime.v1";
-var GATEWAY_TRANSCRIPTION_SUBPROTOCOL3 = "ai-gateway-transcription.v1";
-var GATEWAY_SPEECH_SUBPROTOCOL3 = "ai-gateway-speech.v1";
-var GATEWAY_AUTH_SUBPROTOCOL_PREFIX3 = "ai-gateway-auth.";
-var GATEWAY_TEAM_SUBPROTOCOL_PREFIX3 = "ai-gateway-team.";
-function getGatewayRealtimeProtocols3(token, options2) {
-  return buildGatewayProtocols3(GATEWAY_REALTIME_SUBPROTOCOL3, token, options2);
-}
-function getGatewayTranscriptionProtocols3(token, options2) {
-  return buildGatewayProtocols3(GATEWAY_TRANSCRIPTION_SUBPROTOCOL3, token, options2);
-}
-function getGatewaySpeechProtocols3(token, options2) {
-  return buildGatewayProtocols3(GATEWAY_SPEECH_SUBPROTOCOL3, token, options2);
-}
-function buildGatewayProtocols3(marker13, token, options2) {
-  const protocols = [marker13, `${GATEWAY_AUTH_SUBPROTOCOL_PREFIX3}${token}`];
-  if (options2?.teamIdOrSlug) protocols.push(`${GATEWAY_TEAM_SUBPROTOCOL_PREFIX3}${encodeSubprotocolValue3(options2.teamIdOrSlug)}`);
-  return protocols;
-}
-function encodeSubprotocolValue3(value3) {
-  const bytes = new TextEncoder().encode(value3);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
+// ../../../../node_modules/@zukhruf/retrieval/dist/combinations.js
+function sum() {
+  return {
+    combine: (contributions) => contributions.reduce((total, { score, weight }) => total + weight * score, 0)
+  };
 }
 
-// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider/dist/index.js
-var marker$182 = "vercel.ai.error";
-var symbol$182 = Symbol.for(marker$182);
-var AISDKError3 = class AISDKError4 extends Error {
-  /**
-  * Creates an AI SDK Error.
-  *
-  * @param {Object} params - The parameters for creating the error.
-  * @param {string} params.name - The name of the error.
-  * @param {string} params.message - The error message.
-  * @param {unknown} [params.cause] - The underlying cause of the error.
-  */
-  constructor({ name: name14, message, cause }) {
-    super(message);
-    this[symbol$182] = true;
-    this.name = name14;
-    this.cause = cause;
+// ../../../../node_modules/@zukhruf/retrieval/dist/count.js
+function positiveInteger(name14, value3) {
+  if (!(Number.isInteger(value3) && value3 >= 1)) {
+    throw new RangeError(`The ${name14} is a positive integer, not ${value3}`);
   }
-  /**
-  * Checks if the given error is an AI SDK Error.
-  * @param {unknown} error - The error to check.
-  * @returns {boolean} True if the error is an AI SDK Error, false otherwise.
-  */
-  static isInstance(error62) {
-    return AISDKError4.hasMarker(error62, marker$182);
-  }
-  static hasMarker(error62, marker13) {
-    const markerSymbol = Symbol.for(marker13);
-    return error62 != null && typeof error62 === "object" && markerSymbol in error62 && typeof error62[markerSymbol] === "boolean" && error62[markerSymbol] === true;
-  }
-};
-var name$172 = "AI_DecisionUnsupportedQuestionTypeError";
-var marker$172 = `vercel.ai.error.${name$172}`;
-var symbol$172 = Symbol.for(marker$172);
-var name$162 = "AI_APICallError";
-var marker$162 = `vercel.ai.error.${name$162}`;
-var symbol$162 = Symbol.for(marker$162);
-var APICallError2 = class extends AISDKError3 {
-  constructor({ message, url: url3, requestBodyValues, statusCode, responseHeaders, responseBody, cause, isRetryable = statusCode != null && (statusCode === 408 || statusCode === 409 || statusCode === 429 || statusCode >= 500), data }) {
-    super({
-      name: name$162,
-      message,
-      cause
-    });
-    this[symbol$162] = true;
-    this.url = url3;
-    this.requestBodyValues = requestBodyValues;
-    this.statusCode = statusCode;
-    this.responseHeaders = responseHeaders;
-    this.responseBody = responseBody;
-    this.isRetryable = isRetryable;
-    this.data = data;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$162);
-  }
-};
-var name$152 = "AI_EmptyResponseBodyError";
-var marker$152 = `vercel.ai.error.${name$152}`;
-var symbol$152 = Symbol.for(marker$152);
-var EmptyResponseBodyError2 = class extends AISDKError3 {
-  constructor({ message = "Empty response body" } = {}) {
-    super({
-      name: name$152,
-      message
-    });
-    this[symbol$152] = true;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$152);
-  }
-};
-var name$142 = "AI_DecisionRefusalError";
-var marker$142 = `vercel.ai.error.${name$142}`;
-var symbol$142 = Symbol.for(marker$142);
-var name$132 = "AI_ExtractionRefusalError";
-var marker$132 = `vercel.ai.error.${name$132}`;
-var symbol$132 = Symbol.for(marker$132);
-var name$122 = "AI_ExtractionUnsupportedFieldTypeError";
-var marker$122 = `vercel.ai.error.${name$122}`;
-var symbol$122 = Symbol.for(marker$122);
-var ExtractionUnsupportedFieldTypeError2 = class extends AISDKError3 {
-  constructor({ fieldId, fieldType, provider, modelId, message = `Field "${fieldId}" has type "${fieldType}", which is not supported by provider "${provider}" and model "${modelId}".` }) {
-    super({
-      name: name$122,
-      message
-    });
-    this[symbol$122] = true;
-    this.fieldId = fieldId;
-    this.fieldType = fieldType;
-    this.provider = provider;
-    this.modelId = modelId;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$122);
-  }
-};
-function getErrorMessage2(error62) {
-  if (error62 == null) return "unknown error";
-  if (typeof error62 === "string") return error62;
-  if (error62 instanceof Error) return error62.toString();
-  return JSON.stringify(error62);
+  return value3;
 }
-var name$1110 = "AI_InvalidArgumentError";
-var marker$1110 = `vercel.ai.error.${name$1110}`;
-var symbol$1111 = Symbol.for(marker$1110);
-var InvalidArgumentError4 = class extends AISDKError3 {
-  constructor({ message, cause, argument }) {
-    super({
-      name: name$1110,
-      message,
-      cause
-    });
-    this[symbol$1111] = true;
-    this.argument = argument;
+function callTopK(topK) {
+  const checked2 = topK ?? 10;
+  if (!(Number.isInteger(checked2) && checked2 >= 0)) {
+    throw new RangeError(`The topK is a whole number of 0 or more, not ${checked2}`);
   }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$1110);
-  }
-};
-var name$108 = "AI_InvalidPromptError";
-var marker$108 = `vercel.ai.error.${name$108}`;
-var symbol$108 = Symbol.for(marker$108);
-var name$98 = "AI_InvalidResponseDataError";
-var marker$98 = `vercel.ai.error.${name$98}`;
-var symbol$98 = Symbol.for(marker$98);
-var name$88 = "AI_JSONParseError";
-var marker$88 = `vercel.ai.error.${name$88}`;
-var symbol$88 = Symbol.for(marker$88);
-var JSONParseError2 = class extends AISDKError3 {
-  constructor({ text: text6, cause }) {
-    super({
-      name: name$88,
-      message: `JSON parsing failed: Text: ${text6}.
-Error message: ${getErrorMessage2(cause)}`,
-      cause
-    });
-    this[symbol$88] = true;
-    this.text = text6;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$88);
-  }
-};
-var name$78 = "AI_LoadAPIKeyError";
-var marker$78 = `vercel.ai.error.${name$78}`;
-var symbol$78 = Symbol.for(marker$78);
-var LoadAPIKeyError2 = class extends AISDKError3 {
-  constructor({ message }) {
-    super({
-      name: name$78,
-      message
-    });
-    this[symbol$78] = true;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$78);
-  }
-};
-var name$68 = "AI_LoadSettingError";
-var marker$68 = `vercel.ai.error.${name$68}`;
-var symbol$68 = Symbol.for(marker$68);
-var LoadSettingError2 = class extends AISDKError3 {
-  constructor({ message }) {
-    super({
-      name: name$68,
-      message
-    });
-    this[symbol$68] = true;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$68);
-  }
-};
-var name$58 = "AI_NoContentGeneratedError";
-var marker$58 = `vercel.ai.error.${name$58}`;
-var symbol$58 = Symbol.for(marker$58);
-var name$48 = "AI_NoSuchModelError";
-var marker$48 = `vercel.ai.error.${name$48}`;
-var symbol$48 = Symbol.for(marker$48);
-var NoSuchModelError2 = class extends AISDKError3 {
-  constructor({ errorName = name$48, modelId, modelType, message = `No such ${modelType}: ${modelId}` }) {
-    super({
-      name: errorName,
-      message
-    });
-    this[symbol$48] = true;
-    this.modelId = modelId;
-    this.modelType = modelType;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$48);
-  }
-};
-var name$38 = "AI_NoSuchProviderReferenceError";
-var marker$38 = `vercel.ai.error.${name$38}`;
-var symbol$38 = Symbol.for(marker$38);
-var name$28 = "AI_TooManyEmbeddingValuesForCallError";
-var marker$28 = `vercel.ai.error.${name$28}`;
-var symbol$28 = Symbol.for(marker$28);
-var name$120 = "AI_TypeValidationError";
-var marker$121 = `vercel.ai.error.${name$120}`;
-var symbol$123 = Symbol.for(marker$121);
-var TypeValidationError3 = class TypeValidationError4 extends AISDKError3 {
-  constructor({ value: value3, cause, context }) {
-    let contextPrefix = "Type validation failed";
-    if (context?.field) contextPrefix += ` for ${context.field}`;
-    if (context?.entityName || context?.entityId) {
-      contextPrefix += " (";
-      const parts = [];
-      if (context.entityName) parts.push(context.entityName);
-      if (context.entityId) parts.push(`id: "${context.entityId}"`);
-      contextPrefix += parts.join(", ");
-      contextPrefix += ")";
-    }
-    super({
-      name: name$120,
-      message: `${contextPrefix}: Value: ${JSON.stringify(value3)}.
-Error message: ${getErrorMessage2(cause)}`,
-      cause
-    });
-    this[symbol$123] = true;
-    this.value = value3;
-    this.context = context;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$121);
-  }
-  /**
-  * Wraps an error into a TypeValidationError.
-  * If the cause is already a TypeValidationError with the same value and context, it returns the cause.
-  * Otherwise, it creates a new TypeValidationError.
-  *
-  * @param {Object} params - The parameters for wrapping the error.
-  * @param {unknown} params.value - The value that failed validation.
-  * @param {unknown} params.cause - The original error or cause of the validation failure.
-  * @param {TypeValidationContext} params.context - Optional context about what is being validated.
-  * @returns {TypeValidationError} A TypeValidationError instance.
-  */
-  static wrap({ value: value3, cause, context }) {
-    if (TypeValidationError4.isInstance(cause) && cause.value === value3 && cause.context?.field === context?.field && cause.context?.entityName === context?.entityName && cause.context?.entityId === context?.entityId) return cause;
-    return new TypeValidationError4({
-      value: value3,
-      cause,
-      context
-    });
-  }
-};
-var name10 = "AI_UnsupportedFunctionalityError";
-var marker10 = `vercel.ai.error.${name10}`;
-var symbol11 = Symbol.for(marker10);
-var UnsupportedFunctionalityError2 = class extends AISDKError3 {
-  constructor({ functionality, message = `'${functionality}' functionality not supported.` }) {
-    super({
-      name: name10,
-      message
-    });
-    this[symbol11] = true;
-    this.functionality = functionality;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker10);
-  }
-};
+  return checked2;
+}
+var asksForNoPassages = (topK) => topK === 0;
 
-// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
+// ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/provider-utils/dist/index.js
+function asArray3(value3) {
+  return value3 === void 0 ? [] : Array.isArray(value3) ? value3 : [value3];
+}
 function combineHeaders3(...headers) {
   const combinedHeaders = {};
   for (const currentHeaders of headers) if (currentHeaders != null) Object.assign(combinedHeaders, currentHeaders);
@@ -86764,11 +80317,11 @@ function getWebSocketConstructor3(webSocket) {
   if (WebSocketConstructor == null) throw new Error("No WebSocket implementation available.");
   return WebSocketConstructor;
 }
-var textDecoder3 = new TextDecoder();
+var textDecoder$12 = new TextDecoder();
 async function readWebSocketMessageText3(data) {
   if (typeof data === "string") return data;
-  if (data instanceof ArrayBuffer) return textDecoder3.decode(data);
-  if (ArrayBuffer.isView(data)) return textDecoder3.decode(data);
+  if (data instanceof ArrayBuffer) return textDecoder$12.decode(data);
+  if (ArrayBuffer.isView(data)) return textDecoder$12.decode(data);
   if (typeof Blob !== "undefined" && data instanceof Blob) return data.text();
   return String(data);
 }
@@ -86897,6 +80450,18 @@ function convertUint8ArrayToBase643(array3) {
 }
 var typedArrayTag3 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 var arrayBufferByteLength3 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+function isUint8Array3(value3) {
+  return ArrayBuffer.isView(value3) && typedArrayTag3.call(value3) === "Uint8Array";
+}
+function isArrayBuffer3(value3) {
+  if (typeof value3 !== "object" || value3 === null || !("byteLength" in value3)) return false;
+  try {
+    arrayBufferByteLength3.call(value3);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function extractResponseHeaders3(response) {
   return Object.fromEntries([...response.headers]);
 }
@@ -86937,7 +80502,7 @@ function handleFetchError3({ error: error62, url: url3, requestBodyValues }) {
   if (isAbortError3(error62)) return error62;
   if (error62 instanceof TypeError && FETCH_FAILED_ERROR_MESSAGES3.includes(error62.message.toLowerCase())) {
     const cause = error62.cause;
-    if (cause != null) return new APICallError2({
+    if (cause != null) return new APICallError({
       message: `Cannot connect to API: ${cause.message}`,
       cause,
       url: url3,
@@ -86947,7 +80512,7 @@ function handleFetchError3({ error: error62, url: url3, requestBodyValues }) {
   }
   const networkError = findNetworkError3(error62);
   if (networkError != null) {
-    if (APICallError2.isInstance(error62)) return new APICallError2({
+    if (APICallError.isInstance(error62)) return new APICallError({
       message: error62.message,
       cause: error62.cause,
       url: error62.url,
@@ -86958,7 +80523,7 @@ function handleFetchError3({ error: error62, url: url3, requestBodyValues }) {
       data: error62.data,
       isRetryable: true
     });
-    return new APICallError2({
+    return new APICallError({
       message: `Cannot connect to API: ${error62 instanceof Error ? error62.message : networkError.message}`,
       cause: error62,
       url: url3,
@@ -86968,7 +80533,7 @@ function handleFetchError3({ error: error62, url: url3, requestBodyValues }) {
   }
   return error62;
 }
-var VERSION7 = "5.0.99";
+var VERSION5 = "5.0.92";
 function normalizeHeaders3(headers) {
   if (headers == null) return {};
   const normalized = {};
@@ -87101,23 +80666,23 @@ async function cancelResponseBody3(response) {
   } catch {
   }
 }
-var name$121 = "AI_DownloadError";
-var marker$123 = `vercel.ai.error.${name$121}`;
-var symbol$124 = Symbol.for(marker$123);
-var DownloadError3 = class extends AISDKError3 {
+var name$117 = "AI_DownloadError";
+var marker$118 = `vercel.ai.error.${name$117}`;
+var symbol$119 = Symbol.for(marker$118);
+var DownloadError3 = class extends AISDKError {
   constructor({ url: url3, statusCode, statusText, cause, message = cause == null ? `Failed to download ${url3}: ${statusCode} ${statusText}` : `Failed to download ${url3}: ${cause}` }) {
     super({
-      name: name$121,
+      name: name$117,
       message,
       cause
     });
-    this[symbol$124] = true;
+    this[symbol$119] = true;
     this.url = url3;
     this.statusCode = statusCode;
     this.statusText = statusText;
   }
   static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker$123);
+    return AISDKError.hasMarker(error62, marker$118);
   }
 };
 function isBrowserRuntime3(globalThisAny = globalThis) {
@@ -87172,10 +80737,7 @@ function validateDownloadUrl3(url3) {
     url: url3,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
-  const lower = parsed.hostname.toLowerCase();
-  let end = lower.length;
-  while (end > 0 && lower[end - 1] === ".") end--;
-  const hostname3 = lower.slice(0, end);
+  const hostname3 = parsed.hostname.toLowerCase().replace(/\.+$/, "");
   if (!hostname3) throw new DownloadError3({
     url: url3,
     message: `URL must have a hostname`
@@ -87327,6 +80889,40 @@ async function fetchWithValidatedRedirects3({ url: url3, headers, abortSignal, m
     message: `Too many redirects (max ${maxRedirects})`
   });
 }
+var SAFE_UNTRUSTED_FIRST_HOP_HEADERS2 = /* @__PURE__ */ new Set([
+  "accept",
+  "accept-language",
+  "baggage",
+  "cache-control",
+  "idempotency-key",
+  "if-match",
+  "if-modified-since",
+  "if-none-match",
+  "if-range",
+  "if-unmodified-since",
+  "pragma",
+  "range",
+  "traceparent",
+  "tracestate",
+  "user-agent",
+  "x-correlation-id",
+  "x-request-id"
+]);
+async function fetchUntrustedUrl3({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options2 }) {
+  let firstHopHeaders;
+  if (headers !== void 0) {
+    firstHopHeaders = sanitizeRequestHeaders3(headers);
+    const origin = credentialedOrigin ?? options2.trustedOrigin;
+    if (origin === void 0 || !isSameOrigin3(options2.url, origin)) {
+      const allowedHeaders = /* @__PURE__ */ new Set([...SAFE_UNTRUSTED_FIRST_HOP_HEADERS2, ...(untrustedFirstHopHeaders ?? []).map((name14) => name14.toLowerCase())]);
+      firstHopHeaders = new Headers([...firstHopHeaders].filter(([name14]) => allowedHeaders.has(name14)));
+    }
+  }
+  return fetchWithValidatedRedirects3({
+    ...options2,
+    headers: firstHopHeaders
+  });
+}
 var DEFAULT_MAX_DOWNLOAD_SIZE3 = 2147483648;
 async function readResponseWithSizeLimit3({ response, url: url3, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE3, onChunk }) {
   const contentLength = response.headers.get("content-length");
@@ -87376,11 +80972,28 @@ async function readResponseWithSizeLimit3({ response, url: url3, maxBytes = DEFA
   }
   return result;
 }
+var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL3 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
+var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER3 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
+var createIdGenerator3 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
+  const generator = () => {
+    const alphabetLength = alphabet.length;
+    const chars = new Array(size);
+    for (let i = 0; i < size; i++) chars[i] = alphabet[Math.random() * alphabetLength | 0];
+    return chars.join("");
+  };
+  if (prefix == null) return generator;
+  if (alphabet.includes(separator)) throw new InvalidArgumentError({
+    argument: "separator",
+    message: `The separator "${separator}" must not be part of the alphabet "${alphabet}".`
+  });
+  return () => `${prefix}${separator}${generator()}`;
+};
+var generateId3 = createIdGenerator3();
 var getOriginalFetch$23 = () => globalThis.fetch;
 var getFromApi3 = async ({ url: url3, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
   try {
     const requestFetch = fetch2 ?? getOriginalFetch$23();
-    const requestHeaders = withUserAgentSuffix3(credentialedOrigin !== void 0 && !isSameOrigin3(url3, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION7}`, getRuntimeEnvironmentUserAgent3());
+    const requestHeaders = withUserAgentSuffix3(credentialedOrigin !== void 0 && !isSameOrigin3(url3, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION5}`, getRuntimeEnvironmentUserAgent3());
     const response = validateUrl ? await fetchWithValidatedRedirects3({
       url: url3,
       headers: requestHeaders,
@@ -87402,8 +81015,8 @@ var getFromApi3 = async ({ url: url3, headers = {}, successfulResponseHandler, f
           requestBodyValues: {}
         });
       } catch (error62) {
-        if (isAbortError3(error62) || APICallError2.isInstance(error62)) throw error62;
-        throw new APICallError2({
+        if (isAbortError3(error62) || APICallError.isInstance(error62)) throw error62;
+        throw new APICallError({
           message: "Failed to process error response",
           cause: error62,
           statusCode: response.status,
@@ -87422,9 +81035,9 @@ var getFromApi3 = async ({ url: url3, headers = {}, successfulResponseHandler, f
       });
     } catch (error62) {
       if (error62 instanceof Error) {
-        if (isAbortError3(error62) || APICallError2.isInstance(error62)) throw error62;
+        if (isAbortError3(error62) || APICallError.isInstance(error62)) throw error62;
       }
-      throw new APICallError2({
+      throw new APICallError({
         message: "Failed to process successful response",
         cause: error62,
         statusCode: response.status,
@@ -87441,7 +81054,10 @@ var getFromApi3 = async ({ url: url3, headers = {}, successfulResponseHandler, f
     });
   }
 };
-function isRecord11(value3) {
+function isBuffer3(value3) {
+  return globalThis.Buffer?.isBuffer(value3) ?? false;
+}
+function isRecord12(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function loadOptionalSetting3({ settingValue, environmentVariableName }) {
@@ -87499,507 +81115,6 @@ function secureJsonParse3(text6) {
     Error.stackTraceLimit = stackTraceLimit;
   }
 }
-var getOriginalFetch3 = () => globalThis.fetch;
-var postJsonToApi3 = async ({ url: url3, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi3({
-  url: url3,
-  headers: {
-    "Content-Type": "application/json",
-    ...headers
-  },
-  body: {
-    content: JSON.stringify(body),
-    values: body
-  },
-  failedResponseHandler,
-  successfulResponseHandler,
-  abortSignal,
-  fetch: fetch2
-});
-var postToApi3 = async ({ url: url3, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch3() }) => {
-  try {
-    const response = await fetch2(url3, {
-      method: "POST",
-      headers: withUserAgentSuffix3(headers, `ai-sdk-provider-utils/${VERSION7}`, getRuntimeEnvironmentUserAgent3()),
-      body: body.content,
-      signal: abortSignal
-    });
-    const responseHeaders = extractResponseHeaders3(response);
-    if (!response.ok) {
-      let errorInformation;
-      try {
-        errorInformation = await failedResponseHandler({
-          response,
-          url: url3,
-          requestBodyValues: body.values
-        });
-      } catch (error62) {
-        if (isAbortError3(error62) || APICallError2.isInstance(error62)) throw error62;
-        throw new APICallError2({
-          message: "Failed to process error response",
-          cause: error62,
-          statusCode: response.status,
-          url: url3,
-          responseHeaders,
-          requestBodyValues: body.values
-        });
-      }
-      throw errorInformation.value;
-    }
-    try {
-      return await successfulResponseHandler({
-        response,
-        url: url3,
-        requestBodyValues: body.values
-      });
-    } catch (error62) {
-      if (error62 instanceof Error) {
-        if (isAbortError3(error62) || APICallError2.isInstance(error62)) throw error62;
-      }
-      throw new APICallError2({
-        message: "Failed to process successful response",
-        cause: error62,
-        statusCode: response.status,
-        url: url3,
-        responseHeaders,
-        requestBodyValues: body.values
-      });
-    }
-  } catch (error62) {
-    throw handleFetchError3({
-      error: error62,
-      url: url3,
-      requestBodyValues: body.values
-    });
-  }
-};
-function tool3(tool4) {
-  return tool4;
-}
-var telemetryRedaction3 = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
-function withTelemetryRedaction3(value3, redact) {
-  return Object.create(Object.getPrototypeOf(value3), {
-    ...Object.getOwnPropertyDescriptors(value3),
-    [telemetryRedaction3]: {
-      value: redact,
-      configurable: true
-    }
-  });
-}
-function createProviderExecutedToolFactory3({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
-  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool3({
-    type: "provider",
-    isProviderExecuted: true,
-    id,
-    args: redactArgs == null ? args : withTelemetryRedaction3(args, redactArgs),
-    inputSchema,
-    outputSchema: outputSchema3,
-    onInputStart,
-    onInputDelta,
-    onInputAvailable,
-    supportsDeferredResults
-  });
-}
-async function resolve6(value3) {
-  if (typeof value3 === "function") value3 = value3();
-  return value3;
-}
-function isJSONSerializable3(value3) {
-  if (value3 === null || value3 === void 0) return true;
-  const type = typeof value3;
-  if (type === "string" || type === "number" || type === "boolean") return true;
-  if (type === "function" || type === "symbol" || type === "bigint") return false;
-  if (Array.isArray(value3)) return value3.every(isJSONSerializable3);
-  if (Object.getPrototypeOf(value3) === Object.prototype) return Object.values(value3).every(isJSONSerializable3);
-  return false;
-}
-var name11 = "AI_SerializationError";
-var marker11 = `vercel.ai.error.${name11}`;
-var symbol12 = Symbol.for(marker11);
-var SerializationError3 = class extends AISDKError3 {
-  constructor({ message = "Failed to serialize value.", cause } = {}) {
-    super({
-      name: name11,
-      message,
-      cause
-    });
-    this[symbol12] = true;
-  }
-  static isInstance(error62) {
-    return AISDKError3.hasMarker(error62, marker11);
-  }
-};
-function serializeModelOptions3(options2) {
-  const serializableConfig = {};
-  for (const [key, value3] of Object.entries(options2.config)) if (key === "headers") {
-    const resolvedHeaders = resolveSync3(value3);
-    if (isJSONSerializable3(resolvedHeaders)) serializableConfig[key] = resolvedHeaders;
-  } else if (isJSONSerializable3(value3)) serializableConfig[key] = value3;
-  return {
-    modelId: options2.modelId,
-    config: serializableConfig
-  };
-}
-function resolveSync3(value3) {
-  let next = value3;
-  if (typeof value3 === "function") next = value3();
-  if (next instanceof Promise) throw new SerializationError3({ message: "Cannot serialize asynchronous model options." });
-  return next;
-}
-var SPEECH_STREAM_START_FRAME_TYPE3 = "speech-stream.start";
-var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3 = "speech-stream.text-delta";
-var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 = "speech-stream.text-done";
-function parseSpeechStreamPart3(text6) {
-  let value3;
-  try {
-    value3 = secureJsonParse3(text6);
-  } catch {
-    return;
-  }
-  if (!isRecord11(value3)) return;
-  const part = value3;
-  switch (part.type) {
-    case "stream-start": {
-      if (!Array.isArray(part.warnings)) return;
-      const warnings = part.warnings.filter((warning) => !isUnknownWarningType3(warning));
-      return warnings.every(isWarning$13) ? {
-        ...part,
-        warnings
-      } : void 0;
-    }
-    case "audio":
-      return isString$13(part.audio) && isAudioFormat3(part.audioFormat) && isOptional$13(part.id, isString$13) && isOptional$13(part.providerMetadata, isRecord11) ? part : void 0;
-    case "finish":
-      return isOptional$13(part.usage, isUsage3) && isOptional$13(part.providerMetadata, isRecord11) ? part : void 0;
-    case "response-metadata": {
-      if (!(isOptional$13(part.modelId, isString$13) && isOptional$13(part.headers, isRecord11))) return;
-      const timestamp = part.timestamp;
-      if (timestamp == null) return {
-        ...part,
-        timestamp: void 0
-      };
-      if (typeof timestamp !== "string") return;
-      const revived = new Date(timestamp);
-      return Number.isNaN(revived.getTime()) ? void 0 : {
-        ...part,
-        timestamp: revived
-      };
-    }
-    case "raw":
-      return "rawValue" in part ? part : void 0;
-    case "error":
-      return "error" in part ? part : void 0;
-    default:
-      return;
-  }
-}
-function isString$13(value3) {
-  return typeof value3 === "string";
-}
-function isOptional$13(value3, check2) {
-  return value3 === void 0 || check2(value3);
-}
-var knownWarningTypes3 = /* @__PURE__ */ new Set([
-  "compatibility",
-  "deprecated",
-  "other",
-  "unsupported"
-]);
-function isUnknownWarningType3(value3) {
-  return isRecord11(value3) && isString$13(value3.type) && !knownWarningTypes3.has(value3.type);
-}
-function isWarning$13(value3) {
-  if (!isRecord11(value3)) return false;
-  switch (value3.type) {
-    case "compatibility":
-    case "unsupported":
-      return isString$13(value3.feature) && isOptional$13(value3.details, isString$13);
-    case "deprecated":
-      return isString$13(value3.setting) && isString$13(value3.message);
-    case "other":
-      return isString$13(value3.message);
-    default:
-      return false;
-  }
-}
-function isAudioFormat3(value3) {
-  return isRecord11(value3) && isString$13(value3.type) && value3.type.length > 0 && isOptional$13(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
-}
-function isUsage3(value3) {
-  return isRecord11(value3) && [
-    "inputCharacters",
-    "inputTokens",
-    "outputTokens"
-  ].every((key) => isOptional$13(value3[key], (count) => typeof count === "number"));
-}
-var TRANSCRIPTION_STREAM_START_FRAME_TYPE3 = "transcription-stream.start";
-var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart3(text6) {
-  let value3;
-  try {
-    value3 = secureJsonParse3(text6);
-  } catch {
-    return;
-  }
-  if (value3 == null || typeof value3 !== "object" || Array.isArray(value3)) return;
-  const part = value3;
-  switch (part.type) {
-    case "stream-start":
-      return Array.isArray(part.warnings) && part.warnings.every(isWarning3) ? part : void 0;
-    case "transcript-delta":
-      return isString3(part.delta) && isOptional3(part.id, isString3) && isOptional3(part.providerMetadata, isRecord11) ? part : void 0;
-    case "transcript-partial":
-      return isString3(part.text) && isOptional3(part.id, isString3) && isOptional3(part.startSecond, isNumber3) && isOptional3(part.durationInSeconds, isNumber3) && isOptional3(part.channelIndex, isNumber3) && isOptional3(part.providerMetadata, isRecord11) ? part : void 0;
-    case "transcript-final":
-      return isString3(part.text) && isOptional3(part.id, isString3) && isOptional3(part.startSecond, isNumber3) && isOptional3(part.endSecond, isNumber3) && isOptional3(part.channelIndex, isNumber3) && isOptional3(part.providerMetadata, isRecord11) ? part : void 0;
-    case "finish":
-      return isString3(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment3) && isOptional3(part.language, isString3) && isOptional3(part.durationInSeconds, isNumber3) && isOptional3(part.usage, isRecord11) && isOptional3(part.providerMetadata, isRecord11) ? part : void 0;
-    case "response-metadata": {
-      if (!(isOptional3(part.modelId, isString3) && isOptional3(part.headers, isRecord11))) return;
-      const timestamp = part.timestamp;
-      if (timestamp == null) return {
-        ...part,
-        timestamp: void 0
-      };
-      if (typeof timestamp !== "string") return;
-      const revived = new Date(timestamp);
-      return Number.isNaN(revived.getTime()) ? void 0 : {
-        ...part,
-        timestamp: revived
-      };
-    }
-    case "raw":
-      return "rawValue" in part ? part : void 0;
-    case "error":
-      return "error" in part ? part : void 0;
-    default:
-      return;
-  }
-}
-function isString3(value3) {
-  return typeof value3 === "string";
-}
-function isNumber3(value3) {
-  return typeof value3 === "number";
-}
-function isOptional3(value3, check2) {
-  return value3 === void 0 || check2(value3);
-}
-function isWarning3(value3) {
-  return isRecord11(value3) && isString3(value3.type);
-}
-function isSegment3(value3) {
-  return isRecord11(value3) && isString3(value3.text) && isNumber3(value3.startSecond) && isNumber3(value3.endSecond);
-}
-function withoutTrailingSlash3(url3) {
-  return url3?.replace(/\/$/, "");
-}
-
-// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/validate-5f20661f.js
-var schemaSymbol3 = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
-function lazySchema3(createSchema) {
-  let schema3;
-  return () => {
-    if (schema3 == null) schema3 = createSchema();
-    return schema3;
-  };
-}
-function jsonSchema3(jsonSchema4, { validate: validate2 } = {}) {
-  return {
-    [schemaSymbol3]: true,
-    _type: void 0,
-    get jsonSchema() {
-      if (typeof jsonSchema4 === "function") jsonSchema4 = jsonSchema4();
-      return jsonSchema4;
-    },
-    validate: validate2
-  };
-}
-function isSchema3(value3) {
-  return typeof value3 === "object" && value3 !== null && schemaSymbol3 in value3 && value3[schemaSymbol3] === true && "jsonSchema" in value3 && "validate" in value3;
-}
-function isZod4Schema3(zodSchema4) {
-  return "_zod" in zodSchema4;
-}
-function ensureZod4DefaultLocale() {
-  if (!config().localeError) config(en_default());
-}
-async function validateZod4Schema(zodSchema4, value3) {
-  ensureZod4DefaultLocale();
-  const result = await safeParseAsync2(zodSchema4, value3);
-  return result.success ? {
-    success: true,
-    value: result.data
-  } : {
-    success: false,
-    error: result.error
-  };
-}
-async function validateZod3Schema(zodSchema4, value3) {
-  const result = await zodSchema4.safeParseAsync(value3);
-  return result.success ? {
-    success: true,
-    value: result.data
-  } : {
-    success: false,
-    error: result.error
-  };
-}
-async function validateStandardSchema(standardSchema4, value3) {
-  const result = await standardSchema4["~standard"].validate(value3);
-  return result.issues === void 0 && "value" in result ? {
-    success: true,
-    value: result.value
-  } : {
-    success: false,
-    error: new TypeValidationError3({
-      value: value3,
-      cause: result.issues
-    })
-  };
-}
-function isStandardSchema(value3) {
-  return (typeof value3 === "object" || typeof value3 === "function") && value3 !== null && "~standard" in value3 && typeof value3["~standard"] === "object" && value3["~standard"] !== null;
-}
-async function validateFlexibleSchema(schema3, value3) {
-  if (isSchema3(schema3)) return schema3.validate == null ? {
-    success: true,
-    value: value3
-  } : schema3.validate(value3);
-  if (isStandardSchema(schema3)) {
-    if (schema3["~standard"].vendor === "zod") {
-      const zodCandidate = schema3;
-      return isZod4Schema3(zodCandidate) ? validateZod4Schema(zodCandidate, value3) : validateZod3Schema(zodCandidate, value3);
-    }
-    return validateStandardSchema(schema3, value3);
-  }
-  if (typeof schema3 === "function") {
-    const resolved = schema3();
-    if (!isSchema3(resolved)) return {
-      success: false,
-      error: new TypeValidationError3({
-        value: value3,
-        cause: /* @__PURE__ */ new Error("Invalid lazy schema.")
-      })
-    };
-    return resolved.validate == null ? {
-      success: true,
-      value: value3
-    } : resolved.validate(value3);
-  }
-  return {
-    success: false,
-    error: new TypeValidationError3({
-      value: value3,
-      cause: /* @__PURE__ */ new Error("Invalid schema.")
-    })
-  };
-}
-async function validateTypes3({ value: value3, schema: schema3, context }) {
-  const result = await safeValidateTypes3({
-    value: value3,
-    schema: schema3,
-    context
-  });
-  if (!result.success) throw TypeValidationError3.wrap({
-    value: value3,
-    cause: result.error,
-    context
-  });
-  return result.value;
-}
-async function safeValidateTypes3({ value: value3, schema: schema3, context }) {
-  try {
-    const result = await validateFlexibleSchema(schema3, value3);
-    if (result.success) return {
-      success: true,
-      value: result.value,
-      rawValue: value3
-    };
-    return {
-      success: false,
-      error: TypeValidationError3.wrap({
-        value: value3,
-        cause: result.error,
-        context
-      }),
-      rawValue: value3
-    };
-  } catch (error62) {
-    return {
-      success: false,
-      error: TypeValidationError3.wrap({
-        value: value3,
-        cause: error62,
-        context
-      }),
-      rawValue: value3
-    };
-  }
-}
-async function parseJSON3({ text: text6, schema: schema3 }) {
-  try {
-    const value3 = secureJsonParse3(text6);
-    if (schema3 == null) return value3;
-    return await validateTypes3({
-      value: value3,
-      schema: schema3
-    });
-  } catch (error62) {
-    if (JSONParseError2.isInstance(error62) || TypeValidationError3.isInstance(error62)) throw error62;
-    throw new JSONParseError2({
-      text: text6,
-      cause: error62
-    });
-  }
-}
-async function safeParseJSON3({ text: text6, schema: schema3 }) {
-  try {
-    const value3 = secureJsonParse3(text6);
-    if (schema3 == null) return {
-      success: true,
-      value: value3,
-      rawValue: value3
-    };
-    return await safeValidateTypes3({
-      value: value3,
-      schema: schema3
-    });
-  } catch (error62) {
-    return {
-      success: false,
-      error: JSONParseError2.isInstance(error62) ? error62 : new JSONParseError2({
-        text: text6,
-        cause: error62
-      }),
-      rawValue: void 0
-    };
-  }
-}
-var DEFAULT_MAX_EVENT_SIZE3 = 67108864;
-function parseJsonEventStream3({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE3 }) {
-  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
-    if (data === "[DONE]") return;
-    controller.enqueue(await safeParseJSON3({
-      text: data,
-      schema: schema3
-    }));
-  } }));
-}
-async function parseProviderOptions3({ provider, providerOptions, schema: schema3 }) {
-  if (providerOptions?.[provider] == null) return;
-  const parsedProviderOptions = await safeValidateTypes3({
-    value: providerOptions[provider],
-    schema: schema3
-  });
-  if (!parsedProviderOptions.success) throw new InvalidArgumentError4({
-    argument: "providerOptions",
-    message: `invalid ${provider} provider options`,
-    cause: parsedProviderOptions.error
-  });
-  return parsedProviderOptions.value;
-}
-
-// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider-utils/dist/schema-ba7249aa.js
 function addAdditionalPropertiesToJsonSchema3(jsonSchema4) {
   if (jsonSchema4.type === "object" || Array.isArray(jsonSchema4.type) && jsonSchema4.type.includes("object")) {
     const { additionalProperties } = jsonSchema4;
@@ -88515,31 +81630,31 @@ var primitiveMappings3 = {
 function parseUnionDef3(def, refs) {
   const options2 = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options2.every((x) => x._def.typeName in primitiveMappings3 && (!x._def.checks || !x._def.checks.length))) {
-    const types = [];
+    const types2 = [];
     for (const x of options2) {
       const type = primitiveMappings3[x._def.typeName];
-      if (type && !types.includes(type)) types.push(type);
+      if (type && !types2.includes(type)) types2.push(type);
     }
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options2.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = [];
+    const types2 = [];
     for (const x of options2) {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
         case "number":
         case "boolean":
-          types.push(type);
+          types2.push(type);
           break;
         case "bigint":
-          types.push("integer");
+          types2.push("integer");
           break;
         case "object":
-          if (x._def.value === null) types.push("null");
+          if (x._def.value === null) types2.push("null");
       }
     }
-    if (types.length === options2.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options2.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       const values = [];
       for (const x of options2) if (!values.includes(x._def.value)) values.push(x._def.value);
       return {
@@ -88937,6 +82052,28 @@ var zod3ToJsonSchema3 = (schema3, options2) => {
   combined2.$schema = "http://json-schema.org/draft-07/schema#";
   return combined2;
 };
+var schemaSymbol3 = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
+function lazySchema3(createSchema) {
+  let schema3;
+  return () => {
+    if (schema3 == null) schema3 = createSchema();
+    return schema3;
+  };
+}
+function jsonSchema3(jsonSchema4, { validate: validate2 } = {}) {
+  return {
+    [schemaSymbol3]: true,
+    _type: void 0,
+    get jsonSchema() {
+      if (typeof jsonSchema4 === "function") jsonSchema4 = jsonSchema4();
+      return jsonSchema4;
+    },
+    validate: validate2
+  };
+}
+function isSchema3(value3) {
+  return typeof value3 === "object" && value3 !== null && schemaSymbol3 in value3 && value3[schemaSymbol3] === true && "jsonSchema" in value3 && "validate" in value3;
+}
 function asSchema3(schema3) {
   return schema3 == null ? jsonSchema3({
     type: "object",
@@ -88948,27 +82085,330 @@ function standardSchema3(standardSchema4) {
   return jsonSchema3(() => {
     if (!hasStandardJsonSchema3(standardSchema4)) throw new Error(`Standard schema vendor '${standardSchema4["~standard"].vendor}' does not support JSON Schema conversion.`);
     return addAdditionalPropertiesToJsonSchema3(standardSchema4["~standard"].jsonSchema.input({ target: "draft-07" }));
-  }, { validate: (value3) => validateStandardSchema(standardSchema4, value3) });
+  }, { validate: async (value3) => {
+    const result = await standardSchema4["~standard"].validate(value3);
+    return result.issues === void 0 && "value" in result ? {
+      success: true,
+      value: result.value
+    } : {
+      success: false,
+      error: new TypeValidationError({
+        value: value3,
+        cause: result.issues
+      })
+    };
+  } });
 }
 function hasStandardJsonSchema3(schema3) {
   return schema3["~standard"].jsonSchema != null;
 }
 function zod3Schema3(zodSchema4, options2) {
   const useReferences = options2?.useReferences ?? false;
-  return jsonSchema3(() => zod3ToJsonSchema3(zodSchema4, { $refStrategy: useReferences ? "root" : "none" }), { validate: (value3) => validateZod3Schema(zodSchema4, value3) });
+  return jsonSchema3(() => zod3ToJsonSchema3(zodSchema4, { $refStrategy: useReferences ? "root" : "none" }), { validate: async (value3) => {
+    const result = await zodSchema4.safeParseAsync(value3);
+    return result.success ? {
+      success: true,
+      value: result.data
+    } : {
+      success: false,
+      error: result.error
+    };
+  } });
 }
 function zod4Schema3(zodSchema4, options2) {
-  ensureZod4DefaultLocale();
+  if (!config().localeError) config(en_default());
   const useReferences = options2?.useReferences ?? false;
   return jsonSchema3(() => addAdditionalPropertiesToJsonSchema3(toJSONSchema(zodSchema4, {
     target: "draft-7",
     io: "input",
     reused: useReferences ? "ref" : "inline"
-  })), { validate: (value3) => validateZod4Schema(zodSchema4, value3) });
+  })), { validate: async (value3) => {
+    const result = await safeParseAsync2(zodSchema4, value3);
+    return result.success ? {
+      success: true,
+      value: result.data
+    } : {
+      success: false,
+      error: result.error
+    };
+  } });
+}
+function isZod4Schema3(zodSchema4) {
+  return "_zod" in zodSchema4;
 }
 function zodSchema3(zodSchema4, options2) {
   if (isZod4Schema3(zodSchema4)) return zod4Schema3(zodSchema4, options2);
   else return zod3Schema3(zodSchema4, options2);
+}
+async function validateTypes3({ value: value3, schema: schema3, context }) {
+  const result = await safeValidateTypes3({
+    value: value3,
+    schema: schema3,
+    context
+  });
+  if (!result.success) throw TypeValidationError.wrap({
+    value: value3,
+    cause: result.error,
+    context
+  });
+  return result.value;
+}
+async function safeValidateTypes3({ value: value3, schema: schema3, context }) {
+  const actualSchema = asSchema3(schema3);
+  try {
+    if (actualSchema.validate == null) return {
+      success: true,
+      value: value3,
+      rawValue: value3
+    };
+    const result = await actualSchema.validate(value3);
+    if (result.success) return {
+      success: true,
+      value: result.value,
+      rawValue: value3
+    };
+    return {
+      success: false,
+      error: TypeValidationError.wrap({
+        value: value3,
+        cause: result.error,
+        context
+      }),
+      rawValue: value3
+    };
+  } catch (error62) {
+    return {
+      success: false,
+      error: TypeValidationError.wrap({
+        value: value3,
+        cause: error62,
+        context
+      }),
+      rawValue: value3
+    };
+  }
+}
+async function parseJSON3({ text: text6, schema: schema3 }) {
+  try {
+    const value3 = secureJsonParse3(text6);
+    if (schema3 == null) return value3;
+    return await validateTypes3({
+      value: value3,
+      schema: schema3
+    });
+  } catch (error62) {
+    if (JSONParseError.isInstance(error62) || TypeValidationError.isInstance(error62)) throw error62;
+    throw new JSONParseError({
+      text: text6,
+      cause: error62
+    });
+  }
+}
+async function safeParseJSON3({ text: text6, schema: schema3 }) {
+  try {
+    const value3 = secureJsonParse3(text6);
+    if (schema3 == null) return {
+      success: true,
+      value: value3,
+      rawValue: value3
+    };
+    return await safeValidateTypes3({
+      value: value3,
+      schema: schema3
+    });
+  } catch (error62) {
+    return {
+      success: false,
+      error: JSONParseError.isInstance(error62) ? error62 : new JSONParseError({
+        text: text6,
+        cause: error62
+      }),
+      rawValue: void 0
+    };
+  }
+}
+var DEFAULT_MAX_EVENT_SIZE3 = 67108864;
+function parseJsonEventStream3({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE3 }) {
+  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
+    if (data === "[DONE]") return;
+    controller.enqueue(await safeParseJSON3({
+      text: data,
+      schema: schema3
+    }));
+  } }));
+}
+async function parseProviderOptions3({ provider, providerOptions, schema: schema3 }) {
+  if (providerOptions?.[provider] == null) return;
+  const parsedProviderOptions = await safeValidateTypes3({
+    value: providerOptions[provider],
+    schema: schema3
+  });
+  if (!parsedProviderOptions.success) throw new InvalidArgumentError({
+    argument: "providerOptions",
+    message: `invalid ${provider} provider options`,
+    cause: parsedProviderOptions.error
+  });
+  return parsedProviderOptions.value;
+}
+var getOriginalFetch3 = () => globalThis.fetch;
+var postJsonToApi3 = async ({ url: url3, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi3({
+  url: url3,
+  headers: {
+    "Content-Type": "application/json",
+    ...headers
+  },
+  body: {
+    content: JSON.stringify(body),
+    values: body
+  },
+  failedResponseHandler,
+  successfulResponseHandler,
+  abortSignal,
+  fetch: fetch2
+});
+var postToApi3 = async ({ url: url3, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch3() }) => {
+  try {
+    const response = await fetch2(url3, {
+      method: "POST",
+      headers: withUserAgentSuffix3(headers, `ai-sdk-provider-utils/${VERSION5}`, getRuntimeEnvironmentUserAgent3()),
+      body: body.content,
+      signal: abortSignal
+    });
+    const responseHeaders = extractResponseHeaders3(response);
+    if (!response.ok) {
+      let errorInformation;
+      try {
+        errorInformation = await failedResponseHandler({
+          response,
+          url: url3,
+          requestBodyValues: body.values
+        });
+      } catch (error62) {
+        if (isAbortError3(error62) || APICallError.isInstance(error62)) throw error62;
+        throw new APICallError({
+          message: "Failed to process error response",
+          cause: error62,
+          statusCode: response.status,
+          url: url3,
+          responseHeaders,
+          requestBodyValues: body.values
+        });
+      }
+      throw errorInformation.value;
+    }
+    try {
+      return await successfulResponseHandler({
+        response,
+        url: url3,
+        requestBodyValues: body.values
+      });
+    } catch (error62) {
+      if (error62 instanceof Error) {
+        if (isAbortError3(error62) || APICallError.isInstance(error62)) throw error62;
+      }
+      throw new APICallError({
+        message: "Failed to process successful response",
+        cause: error62,
+        statusCode: response.status,
+        url: url3,
+        responseHeaders,
+        requestBodyValues: body.values
+      });
+    }
+  } catch (error62) {
+    throw handleFetchError3({
+      error: error62,
+      url: url3,
+      requestBodyValues: body.values
+    });
+  }
+};
+function tool3(tool4) {
+  return tool4;
+}
+var telemetryRedaction3 = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
+function withTelemetryRedaction3(value3, redact) {
+  return Object.create(Object.getPrototypeOf(value3), {
+    ...Object.getOwnPropertyDescriptors(value3),
+    [telemetryRedaction3]: {
+      value: redact,
+      configurable: true
+    }
+  });
+}
+function redactTelemetryValue3(value3) {
+  if (value3 == null || typeof value3 !== "object") return value3;
+  const redact = Object.getOwnPropertyDescriptor(value3, telemetryRedaction3)?.value;
+  if (typeof redact !== "function") return value3;
+  try {
+    return redact(value3);
+  } catch {
+    return;
+  }
+}
+function createProviderExecutedToolFactory3({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool3({
+    type: "provider",
+    isProviderExecuted: true,
+    id,
+    args: redactArgs == null ? args : withTelemetryRedaction3(args, redactArgs),
+    inputSchema,
+    outputSchema: outputSchema3,
+    onInputStart,
+    onInputDelta,
+    onInputAvailable,
+    supportsDeferredResults
+  });
+}
+async function resolve6(value3) {
+  if (typeof value3 === "function") value3 = value3();
+  return value3;
+}
+var retryWithExponentialBackoff3 = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal2(f, {
+  maxRetries,
+  delayInMs: initialDelayInMs,
+  backoffFactor,
+  abortSignal,
+  shouldRetry,
+  getDelayInMs,
+  createRetryError
+});
+async function retryWithExponentialBackoffInternal2(f, { maxRetries, delayInMs, backoffFactor, abortSignal, shouldRetry, getDelayInMs, createRetryError }, errors4 = []) {
+  try {
+    return await f();
+  } catch (error62) {
+    if (isAbortError3(error62)) throw error62;
+    if (maxRetries === 0) throw error62;
+    const errorMessage2 = getErrorMessage(error62);
+    const newErrors = [...errors4, error62];
+    const tryNumber = newErrors.length;
+    if (tryNumber > maxRetries) throw createRetryError({
+      message: `Failed after ${tryNumber} attempts. Last error: ${errorMessage2}`,
+      reason: "maxRetriesExceeded",
+      errors: newErrors
+    });
+    if (await shouldRetry(error62) && tryNumber <= maxRetries) {
+      await delay4(getDelayInMs({
+        error: error62,
+        exponentialBackoffDelay: delayInMs
+      }), { abortSignal });
+      return retryWithExponentialBackoffInternal2(f, {
+        maxRetries,
+        delayInMs: backoffFactor * delayInMs,
+        backoffFactor,
+        abortSignal,
+        shouldRetry,
+        getDelayInMs,
+        createRetryError
+      }, newErrors);
+    }
+    if (tryNumber === 1) throw error62;
+    throw createRetryError({
+      message: `Failed after ${tryNumber} attempts with non-retryable error: '${errorMessage2}'`,
+      reason: "errorNotRetryable",
+      errors: newErrors
+    });
+  }
 }
 var DEFAULT_BINARY_FIELD_MIN_BYTES3 = 65536;
 var QUOTE3 = 34;
@@ -88987,7 +82427,7 @@ var BLOB3 = 3;
 function compileBinaryFieldPaths3(paths) {
   const root = /* @__PURE__ */ new Map();
   for (const path of paths) {
-    if (!/^(?:[\w-]+|\[\*])(?:\.[\w-]+|\[\*])*$/.test(path)) throw new InvalidArgumentError4({
+    if (!/^(?:[\w-]+|\[\*])(?:\.[\w-]+|\[\*])*$/.test(path)) throw new InvalidArgumentError({
       argument: "experimental_binaryFields",
       message: `Invalid binary field path "${path}"`
     });
@@ -89222,7 +82662,7 @@ function wrapResponseBodyStream3({ stream, url: url3, requestBodyValues, statusC
           return;
         }
         controller.error(handleFetchError3({
-          error: new APICallError2({
+          error: new APICallError({
             message: "Failed to process successful response",
             cause: error62,
             statusCode,
@@ -89258,7 +82698,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
   const responseHeaders = extractResponseHeaders3(response);
   if (responseBody.trim() === "") return {
     responseHeaders,
-    value: new APICallError2({
+    value: new APICallError({
       message: response.statusText,
       url: url3,
       requestBodyValues,
@@ -89275,7 +82715,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
     });
     return {
       responseHeaders,
-      value: new APICallError2({
+      value: new APICallError({
         message: errorToMessage(parsedError),
         url: url3,
         requestBodyValues,
@@ -89289,7 +82729,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
   } catch {
     return {
       responseHeaders,
-      value: new APICallError2({
+      value: new APICallError({
         message: response.statusText,
         url: url3,
         requestBodyValues,
@@ -89303,7 +82743,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
 };
 var createEventSourceResponseHandler3 = (chunkSchema, { maxEventSize } = {}) => async ({ response, url: url3, requestBodyValues }) => {
   const responseHeaders = extractResponseHeaders3(response);
-  if (response.body == null) throw new EmptyResponseBodyError2({});
+  if (response.body == null) throw new EmptyResponseBodyError({});
   return {
     responseHeaders,
     value: parseJsonEventStream3({
@@ -89344,7 +82784,7 @@ var createJsonResponseHandler3 = (responseSchema, { experimental_binaryFields } 
       schema: schema3
     });
     const responseHeaders = extractResponseHeaders3(response);
-    if (!parsedResult.success) throw new APICallError2({
+    if (!parsedResult.success) throw new APICallError({
       message: "Invalid JSON response",
       cause: parsedResult.error,
       statusCode: response.status,
@@ -89361,13 +82801,13 @@ var createJsonResponseHandler3 = (responseSchema, { experimental_binaryFields } 
   };
 };
 var createJsonLinesResponseHandler3 = (responseSchema, { maxLineBytes = DEFAULT_MAX_JSON_LINE_BYTES3 } = {}) => {
-  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes <= 0) throw new InvalidArgumentError4({
+  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes <= 0) throw new InvalidArgumentError({
     argument: "maxLineBytes",
     message: "maxLineBytes must be a positive safe integer."
   });
   return async ({ response, url: url3 }) => {
     const responseHeaders = extractResponseHeaders3(response);
-    if (response.body == null) throw new EmptyResponseBodyError2({});
+    if (response.body == null) throw new EmptyResponseBodyError({});
     return {
       responseHeaders,
       value: parseJsonLines3({
@@ -89425,6 +82865,7407 @@ async function* parseJsonLines3({ stream, schema: schema3, url: url3, maxLineByt
     });
     reader3.releaseLock();
   }
+}
+function isJSONSerializable3(value3) {
+  if (value3 === null || value3 === void 0) return true;
+  const type = typeof value3;
+  if (type === "string" || type === "number" || type === "boolean") return true;
+  if (type === "function" || type === "symbol" || type === "bigint") return false;
+  if (Array.isArray(value3)) return value3.every(isJSONSerializable3);
+  if (Object.getPrototypeOf(value3) === Object.prototype) return Object.values(value3).every(isJSONSerializable3);
+  return false;
+}
+var name8 = "AI_SerializationError";
+var marker8 = `vercel.ai.error.${name8}`;
+var symbol9 = Symbol.for(marker8);
+var SerializationError3 = class extends AISDKError {
+  constructor({ message = "Failed to serialize value.", cause } = {}) {
+    super({
+      name: name8,
+      message,
+      cause
+    });
+    this[symbol9] = true;
+  }
+  static isInstance(error62) {
+    return AISDKError.hasMarker(error62, marker8);
+  }
+};
+function serializeModelOptions3(options2) {
+  const serializableConfig = {};
+  for (const [key, value3] of Object.entries(options2.config)) if (key === "headers") {
+    const resolvedHeaders = resolveSync3(value3);
+    if (isJSONSerializable3(resolvedHeaders)) serializableConfig[key] = resolvedHeaders;
+  } else if (isJSONSerializable3(value3)) serializableConfig[key] = value3;
+  return {
+    modelId: options2.modelId,
+    config: serializableConfig
+  };
+}
+function resolveSync3(value3) {
+  let next = value3;
+  if (typeof value3 === "function") next = value3();
+  if (next instanceof Promise) throw new SerializationError3({ message: "Cannot serialize asynchronous model options." });
+  return next;
+}
+var SPEECH_STREAM_START_FRAME_TYPE3 = "speech-stream.start";
+var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3 = "speech-stream.text-delta";
+var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 = "speech-stream.text-done";
+function parseSpeechStreamPart3(text6) {
+  let value3;
+  try {
+    value3 = secureJsonParse3(text6);
+  } catch {
+    return;
+  }
+  if (!isRecord12(value3)) return;
+  const part = value3;
+  switch (part.type) {
+    case "stream-start": {
+      if (!Array.isArray(part.warnings)) return;
+      const warnings = part.warnings.filter((warning) => !isUnknownWarningType3(warning));
+      return warnings.every(isWarning$13) ? {
+        ...part,
+        warnings
+      } : void 0;
+    }
+    case "audio":
+      return isString$13(part.audio) && isAudioFormat3(part.audioFormat) && isOptional$13(part.id, isString$13) && isOptional$13(part.providerMetadata, isRecord12) ? part : void 0;
+    case "finish":
+      return isOptional$13(part.usage, isUsage3) && isOptional$13(part.providerMetadata, isRecord12) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional$13(part.modelId, isString$13) && isOptional$13(part.headers, isRecord12))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString$13(value3) {
+  return typeof value3 === "string";
+}
+function isOptional$13(value3, check2) {
+  return value3 === void 0 || check2(value3);
+}
+var knownWarningTypes3 = /* @__PURE__ */ new Set([
+  "compatibility",
+  "deprecated",
+  "other",
+  "unsupported"
+]);
+function isUnknownWarningType3(value3) {
+  return isRecord12(value3) && isString$13(value3.type) && !knownWarningTypes3.has(value3.type);
+}
+function isWarning$13(value3) {
+  if (!isRecord12(value3)) return false;
+  switch (value3.type) {
+    case "compatibility":
+    case "unsupported":
+      return isString$13(value3.feature) && isOptional$13(value3.details, isString$13);
+    case "deprecated":
+      return isString$13(value3.setting) && isString$13(value3.message);
+    case "other":
+      return isString$13(value3.message);
+    default:
+      return false;
+  }
+}
+function isAudioFormat3(value3) {
+  return isRecord12(value3) && isString$13(value3.type) && value3.type.length > 0 && isOptional$13(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+}
+function isUsage3(value3) {
+  return isRecord12(value3) && [
+    "inputCharacters",
+    "inputTokens",
+    "outputTokens"
+  ].every((key) => isOptional$13(value3[key], (count) => typeof count === "number"));
+}
+var TRANSCRIPTION_STREAM_START_FRAME_TYPE3 = "transcription-stream.start";
+var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 = "transcription-stream.audio-done";
+function parseTranscriptionStreamPart3(text6) {
+  let value3;
+  try {
+    value3 = secureJsonParse3(text6);
+  } catch {
+    return;
+  }
+  if (value3 == null || typeof value3 !== "object" || Array.isArray(value3)) return;
+  const part = value3;
+  switch (part.type) {
+    case "stream-start":
+      return Array.isArray(part.warnings) && part.warnings.every(isWarning3) ? part : void 0;
+    case "transcript-delta":
+      return isString3(part.delta) && isOptional3(part.id, isString3) && isOptional3(part.providerMetadata, isRecord12) ? part : void 0;
+    case "transcript-partial":
+      return isString3(part.text) && isOptional3(part.id, isString3) && isOptional3(part.startSecond, isNumber3) && isOptional3(part.durationInSeconds, isNumber3) && isOptional3(part.channelIndex, isNumber3) && isOptional3(part.providerMetadata, isRecord12) ? part : void 0;
+    case "transcript-final":
+      return isString3(part.text) && isOptional3(part.id, isString3) && isOptional3(part.startSecond, isNumber3) && isOptional3(part.endSecond, isNumber3) && isOptional3(part.channelIndex, isNumber3) && isOptional3(part.providerMetadata, isRecord12) ? part : void 0;
+    case "finish":
+      return isString3(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment3) && isOptional3(part.language, isString3) && isOptional3(part.durationInSeconds, isNumber3) && isOptional3(part.usage, isRecord12) && isOptional3(part.providerMetadata, isRecord12) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional3(part.modelId, isString3) && isOptional3(part.headers, isRecord12))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString3(value3) {
+  return typeof value3 === "string";
+}
+function isNumber3(value3) {
+  return typeof value3 === "number";
+}
+function isOptional3(value3, check2) {
+  return value3 === void 0 || check2(value3);
+}
+function isWarning3(value3) {
+  return isRecord12(value3) && isString3(value3.type);
+}
+function isSegment3(value3) {
+  return isRecord12(value3) && isString3(value3.text) && isNumber3(value3.startSecond) && isNumber3(value3.endSecond);
+}
+function withoutTrailingSlash3(url3) {
+  return url3?.replace(/\/$/, "");
+}
+
+// ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/gateway/dist/index.js
+var import_oidc2 = __toESM(require_dist2(), 1);
+var GATEWAY_REALTIME_SUBPROTOCOL2 = "ai-gateway-realtime.v1";
+var GATEWAY_TRANSCRIPTION_SUBPROTOCOL2 = "ai-gateway-transcription.v1";
+var GATEWAY_SPEECH_SUBPROTOCOL2 = "ai-gateway-speech.v1";
+var GATEWAY_AUTH_SUBPROTOCOL_PREFIX2 = "ai-gateway-auth.";
+var GATEWAY_TEAM_SUBPROTOCOL_PREFIX2 = "ai-gateway-team.";
+function getGatewayRealtimeProtocols2(token, options2) {
+  return buildGatewayProtocols2(GATEWAY_REALTIME_SUBPROTOCOL2, token, options2);
+}
+function getGatewayTranscriptionProtocols2(token, options2) {
+  return buildGatewayProtocols2(GATEWAY_TRANSCRIPTION_SUBPROTOCOL2, token, options2);
+}
+function getGatewaySpeechProtocols2(token, options2) {
+  return buildGatewayProtocols2(GATEWAY_SPEECH_SUBPROTOCOL2, token, options2);
+}
+function buildGatewayProtocols2(marker13, token, options2) {
+  const protocols = [marker13, `${GATEWAY_AUTH_SUBPROTOCOL_PREFIX2}${token}`];
+  if (options2?.teamIdOrSlug) protocols.push(`${GATEWAY_TEAM_SUBPROTOCOL_PREFIX2}${encodeSubprotocolValue2(options2.teamIdOrSlug)}`);
+  return protocols;
+}
+function encodeSubprotocolValue2(value3) {
+  const bytes = new TextEncoder().encode(value3);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
+}
+var z4 = {
+  any: any2,
+  array: array2,
+  boolean: boolean4,
+  catchall,
+  describe: describe6,
+  discriminatedUnion: discriminatedUnion2,
+  enum: _enum3,
+  extend: extend2,
+  instanceof: _instanceof2,
+  int: int2,
+  json: json3,
+  length: _length,
+  literal: literal3,
+  maxLength: _maxLength,
+  maximum: _lte,
+  minLength: _minLength,
+  minimum: _gte,
+  never: never2,
+  nullable: nullable2,
+  nullish: nullish3,
+  number: number4,
+  object: object2,
+  optional: optional2,
+  pipe: pipe2,
+  record: record5,
+  refine: refine2,
+  string: string4,
+  transform: transform2,
+  union: union2,
+  unknown: unknown3,
+  url: url2
+};
+function describe6(schema3, description) {
+  const clone2 = schema3.clone();
+  globalRegistry.add(clone2, { description });
+  return clone2;
+}
+var symbol$1110 = /* @__PURE__ */ Symbol.for("vercel.ai.gateway.error");
+var GatewayError3 = class GatewayError4 extends Error {
+  constructor({ message, statusCode = 500, cause, generationId, isRetryable = statusCode != null && (statusCode === 408 || statusCode === 409 || statusCode === 429 || statusCode >= 500) }) {
+    super(generationId ? `${message} [${generationId}]` : message);
+    this[symbol$1110] = true;
+    this.statusCode = statusCode;
+    this.cause = cause;
+    this.generationId = generationId;
+    this.isRetryable = isRetryable;
+  }
+  /**
+  * Checks if the given error is a Gateway Error.
+  * @param {unknown} error - The error to check.
+  * @returns {boolean} True if the error is a Gateway Error, false otherwise.
+  */
+  static isInstance(error62) {
+    return GatewayError4.hasMarker(error62);
+  }
+  static hasMarker(error62) {
+    return typeof error62 === "object" && error62 !== null && symbol$1110 in error62 && error62[symbol$1110] === true;
+  }
+};
+var name$106 = "GatewayAuthenticationError";
+var marker$106 = `vercel.ai.gateway.error.${name$106}`;
+var symbol$106 = Symbol.for(marker$106);
+var GatewayAuthenticationError3 = class GatewayAuthenticationError4 extends GatewayError3 {
+  constructor({ message = "Authentication failed", statusCode = 401, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$106] = true;
+    this.name = name$106;
+    this.type = "authentication_error";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$106 in error62;
+  }
+  /**
+  * Creates a contextual error message when authentication fails
+  */
+  static createContextualError({ apiKeyProvided, oidcTokenProvided, statusCode = 401, cause, generationId }) {
+    let contextualMessage;
+    if (apiKeyProvided) contextualMessage = `AI Gateway authentication failed: Invalid API key or token.
+
+Create a new API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
+
+Provide an API key or Vercel access token via 'apiKey' option or 'AI_GATEWAY_API_KEY' environment variable.`;
+    else if (oidcTokenProvided) contextualMessage = `AI Gateway authentication failed: Invalid OIDC token.
+
+Run 'npx vercel link' to link your project, then 'vc env pull' to fetch the token.
+
+Alternatively, use an API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
+or pass a Vercel access token via the 'apiKey' option.`;
+    else contextualMessage = `AI Gateway authentication failed: No authentication provided.
+
+Option 1 - API key:
+Create an API key: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys
+Provide via 'apiKey' option or 'AI_GATEWAY_API_KEY' environment variable.
+
+Option 2 - Vercel access token:
+Pass a Vercel personal access token or Vercel app access token via the 'apiKey' option.
+
+Option 3 - OIDC token:
+Run 'npx vercel link' to link your project, then 'vc env pull' to fetch the token.`;
+    return new GatewayAuthenticationError4({
+      message: contextualMessage,
+      statusCode,
+      cause,
+      generationId
+    });
+  }
+};
+var name$96 = "GatewayInvalidRequestError";
+var marker$96 = `vercel.ai.gateway.error.${name$96}`;
+var symbol$96 = Symbol.for(marker$96);
+var GatewayInvalidRequestError2 = class extends GatewayError3 {
+  constructor({ message = "Invalid request", statusCode = 400, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$96] = true;
+    this.name = name$96;
+    this.type = "invalid_request_error";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$96 in error62;
+  }
+};
+var name$86 = "GatewayRateLimitError";
+var marker$86 = `vercel.ai.gateway.error.${name$86}`;
+var symbol$86 = Symbol.for(marker$86);
+var GatewayRateLimitError2 = class extends GatewayError3 {
+  constructor({ message = "Rate limit exceeded", statusCode = 429, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$86] = true;
+    this.name = name$86;
+    this.type = "rate_limit_exceeded";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$86 in error62;
+  }
+};
+var name$76 = "GatewayModelNotFoundError";
+var marker$76 = `vercel.ai.gateway.error.${name$76}`;
+var symbol$76 = Symbol.for(marker$76);
+var modelNotFoundParamSchema2 = lazySchema3(() => zodSchema3(z4.object({ modelId: z4.string() })));
+var GatewayModelNotFoundError2 = class extends GatewayError3 {
+  constructor({ message = "Model not found", statusCode = 404, modelId, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$76] = true;
+    this.name = name$76;
+    this.type = "model_not_found";
+    this.modelId = modelId;
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$76 in error62;
+  }
+};
+var name$66 = "GatewayNotFoundError";
+var marker$66 = `vercel.ai.gateway.error.${name$66}`;
+var symbol$66 = Symbol.for(marker$66);
+var GatewayNotFoundError2 = class extends GatewayError3 {
+  constructor({ message = "Resource not found", statusCode = 404, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$66] = true;
+    this.name = name$66;
+    this.type = "not_found";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$66 in error62;
+  }
+};
+var name$56 = "GatewayInternalServerError";
+var marker$56 = `vercel.ai.gateway.error.${name$56}`;
+var symbol$56 = Symbol.for(marker$56);
+var GatewayInternalServerError2 = class extends GatewayError3 {
+  constructor({ message = "Internal server error", statusCode = 500, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$56] = true;
+    this.name = name$56;
+    this.type = "internal_server_error";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$56 in error62;
+  }
+};
+var name$46 = "GatewayFailedDependencyError";
+var marker$46 = `vercel.ai.gateway.error.${name$46}`;
+var symbol$46 = Symbol.for(marker$46);
+var GatewayFailedDependencyError2 = class extends GatewayError3 {
+  constructor({ message = "Failed dependency", statusCode = 424, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$46] = true;
+    this.name = name$46;
+    this.type = "failed_dependency";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$46 in error62;
+  }
+};
+var name$36 = "GatewayForbiddenError";
+var marker$36 = `vercel.ai.gateway.error.${name$36}`;
+var symbol$36 = Symbol.for(marker$36);
+var forbiddenParamSchema2 = lazySchema3(() => zodSchema3(z4.object({ ruleId: z4.string() })));
+var GatewayForbiddenError2 = class extends GatewayError3 {
+  constructor({ message = "Forbidden", statusCode = 403, cause, generationId, ruleId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$36] = true;
+    this.name = name$36;
+    this.type = "forbidden";
+    this.ruleId = ruleId;
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$36 in error62;
+  }
+};
+var name$26 = "GatewayAccessPolicyDeniedError";
+var marker$26 = `vercel.ai.gateway.error.${name$26}`;
+var symbol$26 = Symbol.for(marker$26);
+var accessPolicyDeniedParamSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  policyIds: z4.optional(z4.array(z4.string())),
+  removedModels: z4.optional(z4.array(z4.string())),
+  removedProviders: z4.optional(z4.array(z4.string()))
+})));
+var GatewayAccessPolicyDeniedError2 = class extends GatewayError3 {
+  constructor({ message = "Access policy denied", statusCode = 403, cause, generationId, policyIds, removedModels, removedProviders } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol$26] = true;
+    this.name = name$26;
+    this.type = "access_policy_denied";
+    this.policyIds = policyIds;
+    this.removedModels = removedModels;
+    this.removedProviders = removedProviders;
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$26 in error62;
+  }
+};
+var name$118 = "GatewayResponseError";
+var marker$119 = `vercel.ai.gateway.error.${name$118}`;
+var symbol$120 = Symbol.for(marker$119);
+var GatewayResponseError2 = class extends GatewayError3 {
+  constructor({ message = "Invalid response from Gateway", statusCode = 502, response, validationError, cause, generationId, isRetryable } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId,
+      isRetryable
+    });
+    this[symbol$120] = true;
+    this.name = name$118;
+    this.type = "response_error";
+    this.response = response;
+    this.validationError = validationError;
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol$120 in error62;
+  }
+};
+async function createGatewayErrorFromResponse2({ response, statusCode, defaultMessage = "Gateway request failed", cause, authMethod, isRetryable }) {
+  const parseResult = await safeValidateTypes3({
+    value: response,
+    schema: gatewayErrorResponseSchema2
+  });
+  if (!parseResult.success) {
+    const rawGenerationId = typeof response === "object" && response !== null && "generationId" in response ? response.generationId : void 0;
+    return new GatewayResponseError2({
+      message: `Invalid error response format: ${defaultMessage}`,
+      statusCode,
+      response,
+      validationError: parseResult.error,
+      cause,
+      generationId: rawGenerationId,
+      isRetryable
+    });
+  }
+  const validatedResponse = parseResult.value;
+  const errorType = validatedResponse.error.type;
+  const message = validatedResponse.error.message;
+  const generationId = validatedResponse.generationId ?? void 0;
+  switch (errorType) {
+    case "authentication_error":
+      return GatewayAuthenticationError3.createContextualError({
+        apiKeyProvided: authMethod === "api-key",
+        oidcTokenProvided: authMethod === "oidc",
+        statusCode,
+        cause,
+        generationId
+      });
+    case "invalid_request_error":
+      return new GatewayInvalidRequestError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+    case "rate_limit_exceeded":
+      return new GatewayRateLimitError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+    case "model_not_found": {
+      const modelResult = await safeValidateTypes3({
+        value: validatedResponse.error.param,
+        schema: modelNotFoundParamSchema2
+      });
+      return new GatewayModelNotFoundError2({
+        message,
+        statusCode,
+        modelId: modelResult.success ? modelResult.value.modelId : void 0,
+        cause,
+        generationId
+      });
+    }
+    case "not_found":
+      return new GatewayNotFoundError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+    case "internal_server_error":
+      return new GatewayInternalServerError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+    case "failed_dependency":
+      return new GatewayFailedDependencyError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+    case "forbidden": {
+      const ruleResult = await safeValidateTypes3({
+        value: validatedResponse.error.param,
+        schema: forbiddenParamSchema2
+      });
+      return new GatewayForbiddenError2({
+        message,
+        statusCode,
+        cause,
+        generationId,
+        ruleId: ruleResult.success ? ruleResult.value.ruleId : void 0
+      });
+    }
+    case "access_policy_denied": {
+      const paramResult = await safeValidateTypes3({
+        value: validatedResponse.error.param,
+        schema: accessPolicyDeniedParamSchema2
+      });
+      const param = paramResult.success ? paramResult.value : void 0;
+      return new GatewayAccessPolicyDeniedError2({
+        message,
+        statusCode,
+        cause,
+        generationId,
+        policyIds: param?.policyIds,
+        removedModels: param?.removedModels,
+        removedProviders: param?.removedProviders
+      });
+    }
+    default:
+      return new GatewayInternalServerError2({
+        message,
+        statusCode,
+        cause,
+        generationId
+      });
+  }
+}
+var gatewayErrorResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  error: z4.object({
+    message: z4.string(),
+    type: z4.nullish(z4.string()),
+    param: z4.nullish(z4.unknown()),
+    code: z4.nullish(z4.union([z4.string(), z4.number()]))
+  }),
+  generationId: z4.nullish(z4.string())
+})));
+function extractApiCallResponse2(error62) {
+  if (error62.data !== void 0) return error62.data;
+  if (error62.responseBody != null) try {
+    return secureJsonParse3(error62.responseBody);
+  } catch {
+    return error62.responseBody;
+  }
+  return {};
+}
+var name9 = "GatewayTimeoutError";
+var marker9 = `vercel.ai.gateway.error.${name9}`;
+var symbol10 = Symbol.for(marker9);
+var GatewayTimeoutError3 = class GatewayTimeoutError4 extends GatewayError3 {
+  constructor({ message = "Request timed out", statusCode = 408, cause, generationId } = {}) {
+    super({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+    this[symbol10] = true;
+    this.name = name9;
+    this.type = "timeout_error";
+  }
+  static isInstance(error62) {
+    return GatewayError3.hasMarker(error62) && symbol10 in error62;
+  }
+  /**
+  * Creates a helpful timeout error message with troubleshooting guidance
+  */
+  static createTimeoutError({ originalMessage, statusCode = 408, cause, generationId }) {
+    const message = `Gateway request timed out: ${originalMessage}
+
+    This is a client-side timeout. To resolve this, increase your timeout configuration: https://vercel.com/docs/ai-gateway/capabilities/video-generation#extending-timeouts-for-node.js`;
+    return new GatewayTimeoutError4({
+      message,
+      statusCode,
+      cause,
+      generationId
+    });
+  }
+};
+function isTimeoutError2(error62) {
+  if (!(error62 instanceof Error)) return false;
+  const errorCode = error62.code;
+  if (typeof errorCode === "string") return [
+    "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT",
+    "UND_ERR_CONNECT_TIMEOUT"
+  ].includes(errorCode);
+  return false;
+}
+async function asGatewayError2(error62, authMethod) {
+  if ((error62 instanceof Error || typeof DOMException === "function" && error62 instanceof DOMException) && (error62.name === "AbortError" || error62.name === "TimeoutError")) throw error62;
+  if (GatewayError3.isInstance(error62)) return error62;
+  if (isTimeoutError2(error62)) return GatewayTimeoutError3.createTimeoutError({
+    originalMessage: error62 instanceof Error ? error62.message : "Unknown error",
+    cause: error62
+  });
+  if (APICallError.isInstance(error62)) {
+    if (error62.cause && isTimeoutError2(error62.cause)) return GatewayTimeoutError3.createTimeoutError({
+      originalMessage: error62.message,
+      cause: error62
+    });
+    return await createGatewayErrorFromResponse2({
+      response: extractApiCallResponse2(error62),
+      statusCode: error62.statusCode ?? 500,
+      defaultMessage: "Gateway request failed",
+      cause: error62,
+      authMethod,
+      isRetryable: error62.isRetryable && (error62.statusCode == null || error62.statusCode < 400) ? true : void 0
+    });
+  }
+  return await createGatewayErrorFromResponse2({
+    response: {},
+    statusCode: 500,
+    defaultMessage: error62 instanceof Error ? `Gateway request failed: ${error62.message}` : "Unknown Gateway error",
+    cause: error62,
+    authMethod
+  });
+}
+var GATEWAY_AUTH_METHOD_HEADER2 = "ai-gateway-auth-method";
+var VERCEL_AI_GATEWAY_TEAM_HEADER2 = "x-vercel-ai-gateway-team";
+async function parseAuthMethod2(headers) {
+  const result = await safeValidateTypes3({
+    value: headers[GATEWAY_AUTH_METHOD_HEADER2],
+    schema: gatewayAuthMethodSchema2
+  });
+  return result.success ? result.value : void 0;
+}
+var gatewayAuthMethodSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.literal("api-key"), z4.literal("oidc")])));
+var KNOWN_MODEL_TYPES2 = [
+  "embedding",
+  "decision",
+  "evaluation",
+  "extraction",
+  "image",
+  "language",
+  "realtime",
+  "reranking",
+  "speech",
+  "transcription",
+  "video"
+];
+var GatewayFetchMetadata2 = class {
+  constructor(config2) {
+    this.config = config2;
+  }
+  async getAvailableModels() {
+    try {
+      const { value: value3 } = await getFromApi3({
+        url: `${this.config.baseURL}/config`,
+        validateUrl: false,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler3(gatewayAvailableModelsResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        fetch: this.config.fetch
+      });
+      return value3;
+    } catch (error62) {
+      throw await asGatewayError2(error62);
+    }
+  }
+  async getCredits() {
+    try {
+      const baseUrl = new URL(this.config.baseURL);
+      const headers = this.config.headers ? await resolve6(this.config.headers) : void 0;
+      const url3 = new URL("/v1/credits", baseUrl.origin);
+      const teamIdOrSlug = getTeamIdOrSlug2(headers);
+      if (teamIdOrSlug) url3.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
+      const { value: value3 } = await getFromApi3({
+        url: url3.toString(),
+        validateUrl: false,
+        headers,
+        successfulResponseHandler: createJsonResponseHandler3(gatewayCreditsResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        fetch: this.config.fetch
+      });
+      return value3;
+    } catch (error62) {
+      throw await asGatewayError2(error62);
+    }
+  }
+};
+function getTeamIdOrSlug2(headers) {
+  if (!headers) return void 0;
+  for (const [name14, value3] of Object.entries(headers)) if (name14.toLowerCase() === "x-vercel-ai-gateway-team") return value3?.trim() || void 0;
+}
+var gatewayAvailableModelsResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({ models: z4.pipe(z4.array(z4.object({
+  id: z4.string(),
+  name: z4.string(),
+  description: z4.nullish(z4.string()),
+  pricing: z4.nullish(z4.pipe(z4.object({
+    input: z4.string(),
+    output: z4.string(),
+    input_cache_read: z4.nullish(z4.string()),
+    input_cache_write: z4.nullish(z4.string())
+  }), z4.transform(({ input: input2, output: output2, input_cache_read, input_cache_write }) => ({
+    input: input2,
+    output: output2,
+    ...input_cache_read ? { cachedInputTokens: input_cache_read } : {},
+    ...input_cache_write ? { cacheCreationInputTokens: input_cache_write } : {}
+  })))),
+  specification: z4.object({
+    specificationVersion: z4.literal("v4"),
+    provider: z4.string(),
+    modelId: z4.string()
+  }),
+  modelType: z4.nullish(z4.string())
+})), z4.transform((models) => models.filter((m) => m.modelType == null || KNOWN_MODEL_TYPES2.includes(m.modelType)))) })));
+var gatewayCreditsResponseSchema2 = lazySchema3(() => zodSchema3(z4.pipe(z4.object({
+  balance: z4.string(),
+  total_used: z4.string()
+}), z4.transform(({ balance, total_used }) => ({
+  balance,
+  totalUsed: total_used
+})))));
+var GatewaySpendReport2 = class {
+  constructor(config2) {
+    this.config = config2;
+  }
+  async getSpendReport(params) {
+    try {
+      const baseUrl = new URL(this.config.baseURL);
+      const searchParams = new URLSearchParams();
+      searchParams.set("start_date", params.startDate);
+      searchParams.set("end_date", params.endDate);
+      if (params.groupBy) searchParams.set("group_by", params.groupBy);
+      if (params.datePart) searchParams.set("date_part", params.datePart);
+      if (params.userId) searchParams.set("user_id", params.userId);
+      if (params.model) searchParams.set("model", params.model);
+      if (params.provider) searchParams.set("provider", params.provider);
+      if (params.credentialType) searchParams.set("credential_type", params.credentialType);
+      if (params.tags && params.tags.length > 0) searchParams.set("tags", params.tags.join(","));
+      const { value: value3 } = await getFromApi3({
+        url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
+        validateUrl: false,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler3(gatewaySpendReportResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        fetch: this.config.fetch
+      });
+      return value3;
+    } catch (error62) {
+      throw await asGatewayError2(error62);
+    }
+  }
+};
+var gatewaySpendReportResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({ results: z4.array(z4.pipe(z4.object({
+  day: z4.optional(z4.string()),
+  hour: z4.optional(z4.string()),
+  user: z4.optional(z4.string()),
+  model: z4.optional(z4.string()),
+  tag: z4.optional(z4.string()),
+  provider: z4.optional(z4.string()),
+  credential_type: z4.optional(z4.enum(["byok", "system"])),
+  total_cost: z4.number(),
+  market_cost: z4.optional(z4.number()),
+  input_tokens: z4.optional(z4.number()),
+  output_tokens: z4.optional(z4.number()),
+  cached_input_tokens: z4.optional(z4.number()),
+  cache_creation_input_tokens: z4.optional(z4.number()),
+  reasoning_tokens: z4.optional(z4.number()),
+  request_count: z4.optional(z4.number())
+}), z4.transform(({ credential_type, total_cost, market_cost, input_tokens, output_tokens, cached_input_tokens, cache_creation_input_tokens, reasoning_tokens, request_count, ...rest }) => ({
+  ...rest,
+  ...credential_type !== void 0 ? { credentialType: credential_type } : {},
+  totalCost: total_cost,
+  ...market_cost !== void 0 ? { marketCost: market_cost } : {},
+  ...input_tokens !== void 0 ? { inputTokens: input_tokens } : {},
+  ...output_tokens !== void 0 ? { outputTokens: output_tokens } : {},
+  ...cached_input_tokens !== void 0 ? { cachedInputTokens: cached_input_tokens } : {},
+  ...cache_creation_input_tokens !== void 0 ? { cacheCreationInputTokens: cache_creation_input_tokens } : {},
+  ...reasoning_tokens !== void 0 ? { reasoningTokens: reasoning_tokens } : {},
+  ...request_count !== void 0 ? { requestCount: request_count } : {}
+})))) })));
+var GatewayGenerationInfoFetcher2 = class {
+  constructor(config2) {
+    this.config = config2;
+  }
+  async getGenerationInfo(params) {
+    try {
+      const baseUrl = new URL(this.config.baseURL);
+      const { value: value3 } = await getFromApi3({
+        url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
+        validateUrl: false,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler3(gatewayGenerationInfoResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        fetch: this.config.fetch
+      });
+      return value3;
+    } catch (error62) {
+      throw await asGatewayError2(error62);
+    }
+  }
+};
+var gatewayGenerationInfoResponseSchema2 = lazySchema3(() => zodSchema3(z4.pipe(z4.object({ data: z4.pipe(z4.object({
+  id: z4.string(),
+  total_cost: z4.number(),
+  market_cost: z4.nullish(z4.number()),
+  surcharge_cost: z4.nullish(z4.number()),
+  gateway_cost: z4.nullish(z4.number()),
+  upstream_inference_cost: z4.number(),
+  usage: z4.number(),
+  created_at: z4.string(),
+  model: z4.string(),
+  is_byok: z4.boolean(),
+  provider_name: z4.string(),
+  streamed: z4.boolean(),
+  finish_reason: z4.string(),
+  latency: z4.number(),
+  generation_time: z4.number(),
+  native_tokens_prompt: z4.number(),
+  native_tokens_completion: z4.number(),
+  native_tokens_reasoning: z4.number(),
+  native_tokens_cached: z4.number(),
+  native_tokens_cache_creation: z4.number(),
+  billable_web_search_calls: z4.number()
+}), z4.transform(({ total_cost, market_cost, surcharge_cost, gateway_cost, upstream_inference_cost, created_at, is_byok, provider_name, finish_reason, generation_time, native_tokens_prompt, native_tokens_completion, native_tokens_reasoning, native_tokens_cached, native_tokens_cache_creation, billable_web_search_calls, ...rest }) => ({
+  ...rest,
+  totalCost: total_cost,
+  ...market_cost != null ? { marketCost: market_cost } : {},
+  ...surcharge_cost != null ? { surchargeCost: surcharge_cost } : {},
+  ...gateway_cost != null ? { gatewayCost: gateway_cost } : {},
+  upstreamInferenceCost: upstream_inference_cost,
+  createdAt: created_at,
+  isByok: is_byok,
+  providerName: provider_name,
+  finishReason: finish_reason,
+  generationTime: generation_time,
+  promptTokens: native_tokens_prompt,
+  completionTokens: native_tokens_completion,
+  reasoningTokens: native_tokens_reasoning,
+  cachedTokens: native_tokens_cached,
+  cacheCreationTokens: native_tokens_cache_creation,
+  billableWebSearchCalls: billable_web_search_calls
+}))) }), z4.transform(({ data }) => data))));
+var REDACTED2 = "[redacted]";
+function withGatewayRequestTelemetryRedaction2(value3) {
+  if (!isRecord12(value3)) return value3;
+  const body = value3;
+  if (!hasByok2(body.providerOptions) && !hasRequestByok2(body.requests)) return value3;
+  return withTelemetryRedaction3(body, (redacted) => ({
+    ...redacted,
+    ...hasByok2(redacted.providerOptions) && { providerOptions: redactProviderOptions2(redacted.providerOptions) },
+    ...Array.isArray(redacted.requests) && { requests: redacted.requests.map(redactRequestProviderOptions2) }
+  }));
+}
+function redactRequestProviderOptions2(request) {
+  if (!isRecord12(request) || !isRecord12(request.options)) return request;
+  const options2 = request.options;
+  if (!hasByok2(options2.providerOptions)) return request;
+  return {
+    ...request,
+    options: {
+      ...options2,
+      providerOptions: redactProviderOptions2(options2.providerOptions)
+    }
+  };
+}
+function redactProviderOptions2(value3) {
+  if (!isRecord12(value3) || !isRecord12(value3.gateway)) return value3;
+  return {
+    ...value3,
+    gateway: {
+      ...value3.gateway,
+      byok: redactByok2(value3.gateway.byok)
+    }
+  };
+}
+function redactByok2(value3) {
+  if (Array.isArray(value3)) return value3.map(redactByok2);
+  if (isRecord12(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
+  return REDACTED2;
+}
+function hasByok2(providerOptions) {
+  return isRecord12(providerOptions) && isRecord12(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
+}
+function hasRequestByok2(requests) {
+  return Array.isArray(requests) && requests.some((request) => {
+    if (!isRecord12(request) || !isRecord12(request.options)) return false;
+    return hasByok2(request.options.providerOptions);
+  });
+}
+var GatewayBatch2 = class {
+  constructor(config2) {
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.supportedUrls = { "*/*": [/.*/] };
+    this.provider = `${config2.provider}.batch`;
+  }
+  /**
+  * Starts a durable batch of text-generation requests through the Gateway's
+  * async batch surface (`POST {baseURL}/batch/start`). The returned
+  * `batchId` is the Gateway job id — provider-native batch ids stay
+  * server-side, so status and results always route back through the
+  * Gateway job.
+  */
+  async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
+    assertTextBatchRequests2(requests);
+    const modelId = validateSingleModel2(requests);
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const idempotencyKey = getGatewayBatchIdempotencyKey2(providerOptions);
+    const forwardedProviderOptions = omitGatewayIdempotencyKey2(providerOptions);
+    try {
+      const { value: responseBody } = await postJsonToApi3({
+        url: this.getBatchUrl("start"),
+        headers: combineHeaders3(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve6(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
+        body: withGatewayRequestTelemetryRedaction2({
+          ...webhookUrl != null && { callbackUrl: webhookUrl },
+          requests: requests.map((request) => ({
+            id: request.id,
+            type: request.type,
+            modelId: request.modelId,
+            options: maybeEncodeBatchFileParts2(request.options)
+          })),
+          ...forwardedProviderOptions != null && { providerOptions: forwardedProviderOptions }
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStartResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        batchId: responseBody.batchId,
+        ...convertGatewayBatchStatus2(responseBody),
+        warnings: responseBody.warnings ?? []
+      };
+    } catch (error62) {
+      if (isAbortOrTimeoutError2(error62)) throw error62;
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  /**
+  * Retrieves the lifecycle status of a Gateway batch job
+  * (`POST {baseURL}/batch/status`).
+  */
+  async doGetBatchStatus({ batchId, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { value: responseBody } = await postJsonToApi3({
+        url: this.getBatchUrl("status"),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        body: { batchId },
+        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return convertGatewayBatchStatus2(responseBody);
+    } catch (error62) {
+      if (isAbortOrTimeoutError2(error62)) throw error62;
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  /**
+  * Streams the per-request results of a terminal Gateway batch job
+  * (`POST {baseURL}/batch/results`, `application/x-ndjson`: one
+  * `BatchV4ItemResult` JSON object per line). Items are validated minimally
+  * (id + status) and passed through — the Gateway sanitizes them
+  * server-side. The route responds 400 while the batch is non-terminal.
+  */
+  async doGetBatchResults({ batchId, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { value: lines } = await postJsonToApi3({
+        url: this.getBatchUrl("results"),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        body: { batchId },
+        successfulResponseHandler: createJsonLinesResponseHandler3(gatewayBatchItemResultLineSchema2, { maxLineBytes: this.config.maxLineBytes }),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return convertAsyncIteratorToReadableStream3(convertGatewayBatchResultLines2(lines));
+    } catch (error62) {
+      if (isAbortOrTimeoutError2(error62)) throw error62;
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  /** Requests cancellation; status and partial results remain separate reads. */
+  async doCancelBatch({ batchId, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { value: responseBody } = await postJsonToApi3({
+        url: this.getBatchUrl("cancel"),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        body: { batchId },
+        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return { ...responseBody.providerMetadata != null && { providerMetadata: responseBody.providerMetadata } };
+    } catch (error62) {
+      if (isAbortOrTimeoutError2(error62)) throw error62;
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getBatchUrl(path) {
+    return `${this.config.baseURL}/batch/${path}`;
+  }
+};
+function maybeEncodeBatchFileParts2(options2) {
+  for (const message of options2.prompt) {
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content) if (part.type === "file" || part.type === "reasoning-file") part.data = maybeBase64EncodeFileData$12(part.data);
+    else if (part.type === "tool-result" && part.output.type === "content") {
+      for (const contentPart of part.output.value) if (contentPart.type === "file") contentPart.data = maybeBase64EncodeFileData$12(contentPart.data);
+    }
+  }
+  return options2;
+}
+function maybeBase64EncodeFileData$12(data) {
+  if (data.type === "data") {
+    const bytes = data.data;
+    if (bytes instanceof Uint8Array) return {
+      ...data,
+      data: Buffer.from(bytes).toString("base64")
+    };
+  }
+  return data;
+}
+function validateSingleModel2(requests) {
+  const modelId = requests[0]?.modelId;
+  if (modelId == null) throw new InvalidArgumentError({
+    argument: "requests",
+    message: "The AI Gateway Batch API requires at least one request."
+  });
+  for (const request of requests) if (request.modelId !== modelId) throw new InvalidArgumentError({
+    argument: "requests",
+    message: `The AI Gateway Batch API requires all requests in a batch to use the same model. Found "${modelId}" and "${request.modelId}".`
+  });
+  return modelId;
+}
+function assertTextBatchRequests2(requests) {
+  for (const request of requests) {
+    const requestType = request.type;
+    if (requestType !== "text") throw new UnsupportedFunctionalityError({
+      functionality: `batch request type: ${requestType}`,
+      message: `The AI Gateway Batch API does not support batch requests with type "${requestType}".`
+    });
+  }
+}
+function getGatewayBatchIdempotencyKey2(providerOptions) {
+  const gatewayOptions = providerOptions?.gateway;
+  if (gatewayOptions == null || typeof gatewayOptions !== "object" || Array.isArray(gatewayOptions)) return;
+  const key = gatewayOptions.idempotencyKey;
+  return typeof key === "string" && key.length > 0 ? key : void 0;
+}
+function omitGatewayIdempotencyKey2(providerOptions) {
+  const gatewayOptions = providerOptions?.gateway;
+  if (gatewayOptions == null || typeof gatewayOptions !== "object" || Array.isArray(gatewayOptions) || !("idempotencyKey" in gatewayOptions)) return providerOptions;
+  const { idempotencyKey: _idempotencyKey, ...restGatewayOptions } = gatewayOptions;
+  const restProviderOptions = { ...providerOptions };
+  if (Object.keys(restGatewayOptions).length === 0) delete restProviderOptions.gateway;
+  else restProviderOptions.gateway = restGatewayOptions;
+  if (Object.keys(restProviderOptions).length === 0) return;
+  return restProviderOptions;
+}
+function isAbortOrTimeoutError2(error62) {
+  if (!(error62 instanceof Error || error62 instanceof DOMException)) return false;
+  return error62.name === "AbortError" || error62.name === "TimeoutError";
+}
+function convertGatewayBatchStatus2(body) {
+  const requestCounts = normalizeBatchRequestCounts3({
+    total: body.requestCounts?.total,
+    pending: body.requestCounts?.pending,
+    completed: body.requestCounts?.completed,
+    failed: body.requestCounts?.failed
+  });
+  return {
+    status: body.status,
+    ...body.rawStatus != null && { rawStatus: body.rawStatus },
+    ...requestCounts != null && { requestCounts },
+    ...body.error != null && { error: {
+      message: body.error.message,
+      ...body.error.type != null && { type: body.error.type },
+      ...body.error.code != null && { code: body.error.code },
+      ...body.error.statusCode != null && { statusCode: body.error.statusCode }
+    } },
+    ...body.createdAt != null && { createdAt: body.createdAt },
+    ...body.expiresAt != null && { expiresAt: body.expiresAt },
+    ...body.providerMetadata != null && { providerMetadata: body.providerMetadata }
+  };
+}
+async function* convertGatewayBatchResultLines2(lines) {
+  for await (const line of lines) {
+    const item = line;
+    if (item.status === "succeeded") {
+      const response = item.result?.response;
+      if (response !== void 0 && typeof response.timestamp === "string") response.timestamp = new Date(response.timestamp);
+    }
+    yield item;
+  }
+}
+var gatewayBatchItemResultLineSchema2 = lazySchema3(() => zodSchema3(z4.catchall(z4.object({
+  type: z4.literal("text"),
+  id: z4.string(),
+  status: z4.enum([
+    "cancelled",
+    "expired",
+    "failed",
+    "succeeded"
+  ])
+}), z4.unknown())));
+var gatewayBatchErrorSchema2 = () => z4.object({
+  message: z4.string(),
+  type: z4.nullish(z4.string()),
+  code: z4.nullish(z4.string()),
+  statusCode: z4.nullish(z4.number())
+});
+var gatewayBatchRequestCountsSchema2 = () => z4.object({
+  total: z4.nullish(z4.number()),
+  pending: z4.nullish(z4.number()),
+  completed: z4.nullish(z4.number()),
+  failed: z4.nullish(z4.number())
+});
+var gatewayBatchProviderMetadataSchema2 = () => z4.record(z4.string(), z4.record(z4.string(), z4.unknown()));
+var gatewayBatchStatusFieldsSchema2 = () => z4.object({
+  status: z4.enum([
+    "completed",
+    "failed",
+    "pending"
+  ]),
+  rawStatus: z4.nullish(z4.string()),
+  requestCounts: z4.nullish(gatewayBatchRequestCountsSchema2()),
+  error: z4.nullish(gatewayBatchErrorSchema2()),
+  createdAt: z4.nullish(z4.string()),
+  expiresAt: z4.nullish(z4.string()),
+  providerMetadata: z4.nullish(gatewayBatchProviderMetadataSchema2())
+});
+var gatewayBatchStartResponseSchema2 = lazySchema3(() => zodSchema3(z4.extend(gatewayBatchStatusFieldsSchema2(), {
+  batchId: z4.string(),
+  warnings: z4.nullish(z4.array(z4.catchall(z4.object({
+    requestId: z4.nullish(z4.string()),
+    warning: z4.unknown()
+  }), z4.unknown())))
+})));
+var gatewayBatchStatusResponseSchema2 = lazySchema3(() => zodSchema3(gatewayBatchStatusFieldsSchema2()));
+var GatewayLanguageModel3 = class GatewayLanguageModel4 {
+  static [WORKFLOW_SERIALIZE](model) {
+    return serializeModelOptions3({
+      modelId: model.modelId,
+      config: model.config
+    });
+  }
+  static [WORKFLOW_DESERIALIZE](options2) {
+    return new GatewayLanguageModel4(options2.modelId, options2.config);
+  }
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.supportedUrls = { "*/*": [/.*/] };
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async getArgs(options2) {
+    const { abortSignal: _abortSignal, ...optionsWithoutSignal } = options2;
+    return {
+      args: withGatewayRequestTelemetryRedaction2(this.maybeEncodeFileParts(optionsWithoutSignal)),
+      warnings: []
+    };
+  }
+  async doGenerate(options2) {
+    const { args, warnings } = await this.getArgs(options2);
+    const { abortSignal } = options2;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, false), await resolve6(this.config.o11yHeaders)),
+        body: args,
+        successfulResponseHandler: createJsonResponseHandler3(z4.any()),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        ...responseBody,
+        request: { body: args },
+        response: {
+          headers: responseHeaders,
+          body: rawResponse
+        },
+        warnings: [...responseBody.warnings ?? [], ...warnings]
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  async doStream(options2) {
+    const { args, warnings } = await this.getArgs(options2);
+    const { abortSignal } = options2;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { value: response, responseHeaders } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, true), await resolve6(this.config.o11yHeaders)),
+        body: args,
+        successfulResponseHandler: createEventSourceResponseHandler3(z4.any()),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        stream: response.pipeThrough(new TransformStream({
+          start(controller) {
+            if (warnings.length > 0) controller.enqueue({
+              type: "stream-start",
+              warnings
+            });
+          },
+          transform(chunk, controller) {
+            if (chunk.success) {
+              const streamPart = chunk.value;
+              if (streamPart.type === "raw" && !options2.includeRawChunks) return;
+              if (streamPart.type === "response-metadata" && streamPart.timestamp && typeof streamPart.timestamp === "string") streamPart.timestamp = new Date(streamPart.timestamp);
+              controller.enqueue(streamPart);
+            } else controller.error(chunk.error);
+          }
+        })),
+        request: { body: args },
+        response: { headers: responseHeaders }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  /**
+  * Encodes inline `Uint8Array` file data to a base64 string in place.
+  * @param options - The options to encode.
+  * @returns The options with the file data encoded.
+  */
+  maybeEncodeFileParts(options2) {
+    for (const message of options2.prompt) {
+      if (!Array.isArray(message.content)) continue;
+      for (const part of message.content) if (part.type === "file" || part.type === "reasoning-file") part.data = maybeBase64EncodeFileData2(part.data);
+      else if (part.type === "tool-result" && part.output.type === "content") {
+        for (const contentPart of part.output.value) if (contentPart.type === "file") contentPart.data = maybeBase64EncodeFileData2(contentPart.data);
+      }
+    }
+    return options2;
+  }
+  getUrl() {
+    return `${this.config.baseURL}/language-model`;
+  }
+  getModelConfigHeaders(modelId, streaming) {
+    return {
+      "ai-language-model-specification-version": "4",
+      "ai-language-model-id": modelId,
+      "ai-language-model-streaming": String(streaming)
+    };
+  }
+};
+function maybeBase64EncodeFileData2(data) {
+  if (data.type === "data") {
+    const bytes = data.data;
+    if (bytes instanceof Uint8Array) return {
+      ...data,
+      data: Buffer.from(bytes).toString("base64")
+    };
+  }
+  return data;
+}
+var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
+  static [WORKFLOW_SERIALIZE](model) {
+    return serializeModelOptions3({
+      modelId: model.modelId,
+      config: model.config
+    });
+  }
+  static [WORKFLOW_DESERIALIZE](options2) {
+    return new GatewayEmbeddingModel4(options2.modelId, options2.config);
+  }
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.maxEmbeddingsPerCall = 2048;
+    this.supportsParallelCalls = true;
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          values,
+          dimensions,
+          ...providerOptions ? { providerOptions } : {}
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayEmbeddingResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        embeddings: responseBody.embeddings,
+        usage: responseBody.usage ?? void 0,
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          headers: responseHeaders,
+          body: rawValue
+        },
+        warnings: responseBody.warnings ?? []
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getUrl() {
+    return `${this.config.baseURL}/embedding-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-embedding-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+var gatewayEmbeddingWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewayEmbeddingResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  embeddings: z4.array(z4.array(z4.number())),
+  usage: z4.nullish(z4.object({ tokens: z4.number() })),
+  warnings: z4.optional(z4.array(gatewayEmbeddingWarningSchema2())),
+  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
+})));
+var GatewayImageModel3 = class GatewayImageModel4 {
+  static [WORKFLOW_SERIALIZE](model) {
+    return serializeModelOptions3({
+      modelId: model.modelId,
+      config: model.config
+    });
+  }
+  static [WORKFLOW_DESERIALIZE](options2) {
+    return new GatewayImageModel4(options2.modelId, options2.config);
+  }
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.maxImagesPerCall = Number.MAX_SAFE_INTEGER;
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doGenerate({ prompt, n, size, aspectRatio, seed, files, mask, providerOptions, headers, abortSignal }) {
+    const gatewayOptions = providerOptions?.gateway;
+    const streamingImageDecoding = gatewayOptions?.experimental_streamingImageDecoding === true;
+    let requestProviderOptions = providerOptions;
+    if (gatewayOptions && "experimental_streamingImageDecoding" in gatewayOptions) {
+      const { experimental_streamingImageDecoding: _, ...serviceOptions } = gatewayOptions;
+      requestProviderOptions = { ...providerOptions };
+      if (Object.keys(serviceOptions).length > 0) requestProviderOptions.gateway = serviceOptions;
+      else delete requestProviderOptions.gateway;
+      if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
+    }
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          prompt,
+          n,
+          ...size && { size },
+          ...aspectRatio && { aspectRatio },
+          ...seed != null && { seed },
+          ...requestProviderOptions && { providerOptions: requestProviderOptions },
+          ...files && { files: files.map((file2) => maybeEncodeImageFile2(file2)) },
+          ...mask && { mask: maybeEncodeImageFile2(mask) }
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayImageResponseSchema2, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        images: toImageModelImages2(responseBody.images),
+        ...responseBody.isRetryable != null && { isRetryable: responseBody.isRetryable },
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: this.modelId,
+          headers: responseHeaders
+        },
+        ...responseBody.usage != null && { usage: {
+          inputTokens: responseBody.usage.inputTokens ?? void 0,
+          outputTokens: responseBody.usage.outputTokens ?? void 0,
+          totalTokens: responseBody.usage.totalTokens ?? void 0
+        } }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getUrl() {
+    return `${this.config.baseURL}/image-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-image-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+function maybeEncodeImageFile2(file2) {
+  if (file2.type === "file" && file2.data instanceof Uint8Array) return {
+    ...file2,
+    data: convertUint8ArrayToBase643(file2.data)
+  };
+  return file2;
+}
+function toImageModelImages2(images) {
+  if (images.every((image) => typeof image === "string")) return images;
+  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array3(image) : image);
+}
+var providerMetadataEntrySchema$32 = () => z4.catchall(z4.object({ images: z4.optional(z4.array(z4.unknown())) }), z4.unknown());
+var gatewayImageWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewayImageUsageSchema2 = () => z4.object({
+  inputTokens: z4.nullish(z4.number()),
+  outputTokens: z4.nullish(z4.number()),
+  totalTokens: z4.nullish(z4.number())
+});
+var gatewayImageResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  images: z4.array(z4.union([z4.string(), z4.instanceof(Uint8Array)])),
+  isRetryable: z4.optional(z4.boolean()),
+  warnings: z4.optional(z4.array(gatewayImageWarningSchema2())),
+  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$32())),
+  usage: z4.optional(gatewayImageUsageSchema2())
+})));
+var MAX_RESULT_EVENT_SIZE2 = 536870912;
+var GatewayVideoModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.maxVideosPerCall = Number.MAX_SAFE_INTEGER;
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doGenerate(options2) {
+    const { headers, abortSignal } = options2;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders), { accept: "text/event-stream" }),
+        body: withGatewayRequestTelemetryRedaction2(this.buildRequestBody(options2)),
+        successfulResponseHandler: async ({ response, url: url3, requestBodyValues }) => {
+          if (response.body == null) throw new APICallError({
+            message: "SSE response body is empty",
+            url: url3,
+            requestBodyValues,
+            statusCode: response.status
+          });
+          const reader3 = parseJsonEventStream3({
+            stream: response.body,
+            schema: gatewayVideoEventSchema2,
+            maxEventSize: MAX_RESULT_EVENT_SIZE2
+          }).getReader();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
+          if (done || !parseResult) throw new APICallError({
+            message: "SSE stream ended without a data event",
+            url: url3,
+            requestBodyValues,
+            statusCode: response.status
+          });
+          if (!parseResult.success) throw new APICallError({
+            message: "Failed to parse video SSE event",
+            cause: parseResult.error,
+            url: url3,
+            requestBodyValues,
+            statusCode: response.status
+          });
+          const event = parseResult.value;
+          if (event.type === "error") throw new APICallError({
+            message: event.message,
+            statusCode: event.statusCode,
+            url: url3,
+            requestBodyValues,
+            responseHeaders: Object.fromEntries([...response.headers]),
+            responseBody: JSON.stringify(event),
+            data: { error: {
+              message: event.message,
+              type: event.errorType,
+              param: event.param
+            } }
+          });
+          return {
+            value: {
+              videos: event.videos,
+              warnings: event.warnings,
+              providerMetadata: event.providerMetadata
+            },
+            responseHeaders: Object.fromEntries([...response.headers])
+          };
+        },
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        videos: responseBody.videos,
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: this.modelId,
+          headers: responseHeaders
+        }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  async handleWebhookOption({ webhook }) {
+    const { url: url3, received } = await webhook();
+    return {
+      webhookUrl: url3,
+      received
+    };
+  }
+  async doStart(options2) {
+    const { headers, abortSignal, webhookUrl } = options2;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+        url: this.getStartUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          ...this.buildRequestBody(options2),
+          ...webhookUrl && { callbackUrl: webhookUrl }
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStartResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        operation: responseBody.operation,
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: this.modelId,
+          headers: responseHeaders
+        }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  async doStatus({ operation, abortSignal, headers }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+        url: this.getStatusUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: { operation },
+        successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStatusResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      const response = {
+        timestamp: /* @__PURE__ */ new Date(),
+        modelId: this.modelId,
+        headers: responseHeaders
+      };
+      if (responseBody.status === "completed") return {
+        status: "completed",
+        videos: responseBody.videos,
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response
+      };
+      if (responseBody.status === "error") return {
+        status: "error",
+        error: responseBody.error,
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response
+      };
+      if (responseBody.status === "cancelled") return {
+        status: "error",
+        error: "Video generation was cancelled.",
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response
+      };
+      return {
+        status: "pending",
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  buildRequestBody({ prompt, n, aspectRatio, resolution, duration: duration3, fps, seed, generateAudio, image, frameImages, inputReferences, providerOptions }) {
+    return {
+      prompt,
+      n,
+      ...aspectRatio && { aspectRatio },
+      ...resolution && { resolution },
+      ...duration3 && { duration: duration3 },
+      ...fps && { fps },
+      ...seed != null && { seed },
+      ...generateAudio !== void 0 && { generateAudio },
+      ...providerOptions && { providerOptions },
+      ...image && { image: maybeEncodeVideoFile2(image) },
+      ...frameImages && { frameImages: frameImages.map((frame) => ({
+        ...frame,
+        image: maybeEncodeVideoFile2(frame.image)
+      })) },
+      ...inputReferences && { inputReferences: inputReferences.map((reference) => maybeEncodeVideoFile2(reference)) }
+    };
+  }
+  getUrl() {
+    return `${this.config.baseURL}/video-model`;
+  }
+  getStartUrl() {
+    return `${this.config.baseURL}/video-model/start`;
+  }
+  getStatusUrl() {
+    return `${this.config.baseURL}/video-model/status`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-video-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+function maybeEncodeVideoFile2(file2) {
+  if (file2.type === "file" && file2.data instanceof Uint8Array) return {
+    ...file2,
+    data: convertUint8ArrayToBase643(file2.data)
+  };
+  return file2;
+}
+var providerMetadataEntrySchema$22 = () => z4.catchall(z4.object({ videos: z4.optional(z4.array(z4.unknown())) }), z4.unknown());
+var gatewayVideoDataSchema2 = () => z4.union([
+  z4.object({
+    type: z4.literal("uploaded"),
+    mediaType: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("url"),
+    url: z4.string(),
+    mediaType: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("base64"),
+    data: z4.string(),
+    mediaType: z4.string()
+  })
+]);
+var gatewayVideoWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewayVideoEventSchema2 = lazySchema3(() => zodSchema3(z4.discriminatedUnion("type", [z4.object({
+  type: z4.literal("result"),
+  videos: z4.array(gatewayVideoDataSchema2()),
+  warnings: z4.optional(z4.array(gatewayVideoWarningSchema2())),
+  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+}), z4.object({
+  type: z4.literal("error"),
+  message: z4.string(),
+  errorType: z4.string(),
+  statusCode: z4.number(),
+  param: z4.nullable(z4.unknown())
+})])));
+var gatewayVideoStartResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  operation: z4.unknown(),
+  warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
+  providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+})));
+var gatewayVideoStatusResponseSchema2 = lazySchema3(() => zodSchema3(z4.discriminatedUnion("status", [
+  z4.object({
+    status: z4.literal("pending"),
+    warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
+    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+  }),
+  z4.object({
+    status: z4.literal("completed"),
+    videos: z4.array(gatewayVideoDataSchema2()),
+    warnings: z4.nullish(z4.array(gatewayVideoWarningSchema2())),
+    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+  }),
+  z4.object({
+    status: z4.literal("error"),
+    error: z4.string(),
+    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+  }),
+  z4.object({
+    status: z4.literal("cancelled"),
+    providerMetadata: z4.nullish(z4.record(z4.string(), providerMetadataEntrySchema$22()))
+  })
+])));
+var gatewayDecisionProviderOptionsSchema2 = lazySchema3(() => zodSchema3(z4.catchall(z4.object({ models: z4.optional(gatewayModelFallbacksSchema2()) }), z4.unknown())));
+var probabilitySchema2 = () => z4.number().check(z4.minimum(0)).check(z4.maximum(1));
+var questionSchema2 = () => z4.string().check(z4.minLength(1)).check(z4.maxLength(256));
+var directConditionSchema2 = () => z4.union([z4.catchall(z4.object({
+  question: z4.optional(questionSchema2()),
+  confidenceBelow: probabilitySchema2()
+}), z4.never()), z4.catchall(z4.object({
+  question: z4.optional(questionSchema2()),
+  probabilityBetween: z4.array(probabilitySchema2()).check(z4.length(2)).check(z4.refine(([minimum, maximum]) => minimum <= maximum, { message: "probabilityBetween minimum must be less than or equal to maximum" }))
+}), z4.never())]);
+var groupBeyondMaxDepthSchema2 = () => z4.union([
+  z4.object({ any: z4.unknown() }),
+  z4.object({ all: z4.unknown() }),
+  z4.object({ atLeast: z4.unknown() })
+]).check((context) => {
+  context.issues.push({
+    input: context.value,
+    continue: true,
+    code: "custom",
+    message: `conditions can be nested at most 5 levels deep`
+  });
+});
+var conditionalModelFallbackSchema2 = () => z4.catchall(z4.object({
+  model: z4.string().check(z4.minLength(1)),
+  when: conditionSchema2(1)
+}), z4.never());
+var gatewayModelFallbacksSchema2 = () => z4.array(z4.union([z4.string(), conditionalModelFallbackSchema2()])).check((context) => {
+  const conditionalIndexes = context.value.flatMap((entry, index) => typeof entry === "string" ? [] : [index]);
+  if (conditionalIndexes.length > 1) context.issues.push({
+    input: context.value,
+    continue: true,
+    code: "custom",
+    message: "models supports at most one conditional decision fallback"
+  });
+  if (conditionalIndexes[0] !== void 0 && conditionalIndexes[0] !== 0) context.issues.push({
+    input: context.value,
+    continue: true,
+    code: "custom",
+    message: "a conditional decision fallback must be the first models entry",
+    path: [conditionalIndexes[0]]
+  });
+});
+function conditionSchema2(depth) {
+  if (depth === 5) return z4.union([directConditionSchema2(), groupBeyondMaxDepthSchema2()]);
+  const childConditionSchema = conditionSchema2(depth + 1);
+  const conditionListSchema = z4.array(childConditionSchema).check(z4.minLength(1)).check(z4.maxLength(20));
+  return z4.union([
+    directConditionSchema2(),
+    z4.catchall(z4.object({ any: conditionListSchema }), z4.never()),
+    z4.catchall(z4.object({ all: conditionListSchema }), z4.never()),
+    z4.catchall(z4.object({ atLeast: z4.catchall(z4.object({
+      count: z4.number().check(z4.int()).check(z4.minimum(1)),
+      conditions: conditionListSchema
+    }), z4.never()).check(z4.refine(({ count, conditions }) => count <= conditions.length, {
+      message: "atLeast count cannot exceed the number of conditions",
+      path: ["count"]
+    })) }), z4.never())
+  ]);
+}
+var gatewayWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+function toGatewayStateParts2({ state, modelType, allowReferences = false }) {
+  return state.map((part) => {
+    if (part.type !== "file") return part;
+    if (allowReferences && part.data.type === "reference") return part;
+    if (part.data.type !== "data") throw new UnsupportedFunctionalityError({ functionality: `Gateway ${modelType} file input: ${part.data.type} data` });
+    const { data } = part.data;
+    return {
+      ...part,
+      data: {
+        type: "data",
+        data: typeof data === "string" ? data : convertUint8ArrayToBase643(data)
+      }
+    };
+  });
+}
+var GatewayDecisionModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.supportedQuestionTypes = [
+      "choice",
+      "score",
+      "boolean"
+    ];
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  /** @deprecated Use `doDecide` instead. */
+  doEvaluate(options2) {
+    return this.doDecide(options2);
+  }
+  async doDecide({ state, questions, maxOutputTokens, reasoning, headers, abortSignal, providerOptions }) {
+    const stateParts = toGatewayStateParts2({
+      state,
+      modelType: "decision"
+    });
+    const gatewayOptions = await parseProviderOptions3({
+      provider: "gateway",
+      providerOptions,
+      schema: gatewayDecisionProviderOptionsSchema2
+    });
+    const validatedProviderOptions = gatewayOptions == null ? providerOptions : {
+      ...providerOptions,
+      gateway: gatewayOptions
+    };
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          stateParts,
+          questions,
+          maxOutputTokens,
+          reasoning,
+          ...validatedProviderOptions ? { providerOptions: validatedProviderOptions } : {}
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayDecisionResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        answers: responseBody.answers,
+        ...responseBody.rounding ? { rounding: responseBody.rounding } : {},
+        ...responseBody.usage ? { usage: responseBody.usage } : {},
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          modelId: responseBody.model ?? this.modelId,
+          headers: responseHeaders,
+          body: rawValue
+        }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getUrl() {
+    return `${this.config.baseURL}/decision-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-decision-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+var gatewayDecisionAnswerSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("choice"),
+    choice: z4.string(),
+    probabilities: z4.optional(z4.record(z4.string(), z4.number()))
+  }),
+  z4.object({
+    type: z4.literal("score"),
+    score: z4.number(),
+    probabilities: z4.optional(z4.record(z4.string(), z4.number()))
+  }),
+  z4.object({
+    type: z4.literal("boolean"),
+    probability: z4.number()
+  }),
+  z4.object({ type: z4.literal("refusal") })
+]);
+var gatewayDecisionResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  answers: z4.record(z4.string(), gatewayDecisionAnswerSchema2()),
+  model: z4.optional(z4.string()),
+  rounding: z4.optional(z4.object({
+    probabilityDecimals: z4.optional(z4.number()),
+    scoreDecimals: z4.optional(z4.number())
+  })),
+  usage: z4.optional(z4.object({
+    inputTokens: z4.optional(z4.number()),
+    outputTokens: z4.optional(z4.number())
+  })),
+  warnings: z4.optional(z4.array(gatewayWarningSchema2())),
+  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
+})));
+var GatewayExtractionModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+    this.supportedFieldTypes = [
+      "text",
+      "number",
+      "date",
+      "time",
+      "datetime",
+      "duration",
+      "list"
+    ];
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doExtract({ state, fields, referenceDate, maxOutputTokens, reasoning, headers, abortSignal, providerOptions }) {
+    const stateParts = toGatewayStateParts2({
+      state,
+      modelType: "extraction",
+      allowReferences: true
+    });
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          stateParts,
+          fields,
+          referenceDate,
+          maxOutputTokens,
+          reasoning,
+          ...providerOptions ? { providerOptions } : {}
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayExtractionResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        answers: omitNulls2(responseBody.answers),
+        ...responseBody.usage ? { usage: {
+          inputTokens: responseBody.usage.inputTokens ?? void 0,
+          outputTokens: responseBody.usage.outputTokens ?? void 0
+        } } : {},
+        warnings: responseBody.warnings ?? [],
+        providerMetadata: responseBody.providerMetadata ?? void 0,
+        response: {
+          modelId: responseBody.model ?? this.modelId,
+          headers: responseHeaders,
+          body: rawValue
+        }
+      };
+    } catch (error62) {
+      const unsupportedField = await getUnsupportedField2(error62);
+      if (unsupportedField != null) throw new ExtractionUnsupportedFieldTypeError({
+        ...unsupportedField,
+        provider: this.provider,
+        modelId: this.modelId
+      });
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getUrl() {
+    return `${this.config.baseURL}/extraction-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-extraction-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+var gatewayExtractionSourceSchema2 = () => z4.discriminatedUnion("type", [z4.object({
+  type: z4.literal("text"),
+  part: z4.number(),
+  start: z4.number(),
+  end: z4.number()
+}), z4.object({
+  type: z4.literal("file"),
+  part: z4.number()
+})]);
+var stringAnswerSchema2 = (type) => z4.object({
+  type: z4.literal(type),
+  value: z4.nullable(z4.string()),
+  guess: z4.nullish(z4.string()),
+  pNull: z4.nullish(z4.number()),
+  confidence: z4.nullish(z4.number()),
+  source: z4.nullish(gatewayExtractionSourceSchema2())
+});
+var numberAnswerSchema2 = (type) => z4.object({
+  type: z4.literal(type),
+  value: z4.nullable(z4.number()),
+  guess: z4.nullish(z4.number()),
+  pNull: z4.nullish(z4.number()),
+  confidence: z4.nullish(z4.number()),
+  source: z4.nullish(gatewayExtractionSourceSchema2())
+});
+var gatewayExtractionAnswerSchema2 = () => z4.discriminatedUnion("type", [
+  stringAnswerSchema2("text"),
+  numberAnswerSchema2("number"),
+  stringAnswerSchema2("date"),
+  stringAnswerSchema2("time"),
+  stringAnswerSchema2("datetime"),
+  numberAnswerSchema2("duration"),
+  z4.object({
+    type: z4.literal("list"),
+    value: z4.nullable(z4.union([z4.array(z4.string()), z4.array(z4.number())])),
+    pNull: z4.nullish(z4.number()),
+    confidence: z4.nullish(z4.number()),
+    items: z4.nullish(z4.array(z4.object({
+      confidence: z4.nullish(z4.number()),
+      source: z4.nullish(gatewayExtractionSourceSchema2())
+    })))
+  }),
+  z4.object({ type: z4.literal("refusal") })
+]);
+var gatewayExtractionWarningSchema2 = () => z4.union([gatewayWarningSchema2(), z4.pipe(z4.unknown(), z4.transform((warning) => ({
+  type: "other",
+  message: `Unknown warning: ${JSON.stringify(warning)}`
+})))]);
+var gatewayExtractionResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  answers: z4.record(z4.string(), gatewayExtractionAnswerSchema2()),
+  model: z4.nullish(z4.string()),
+  usage: z4.nullish(z4.object({
+    inputTokens: z4.nullish(z4.number()),
+    outputTokens: z4.nullish(z4.number())
+  })),
+  warnings: z4.nullish(z4.array(gatewayExtractionWarningSchema2())),
+  providerMetadata: z4.nullish(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
+})));
+var gatewayUnsupportedFieldErrorSchema2 = lazySchema3(() => zodSchema3(z4.object({ error: z4.object({
+  type: z4.literal("invalid_request_error"),
+  param: z4.object({
+    name: z4.literal("AI_ExtractionUnsupportedFieldTypeError"),
+    fieldId: z4.string(),
+    fieldType: z4.string()
+  })
+}) })));
+async function getUnsupportedField2(error62) {
+  if (!APICallError.isInstance(error62)) return void 0;
+  const result = await safeValidateTypes3({
+    value: extractApiCallResponse2(error62),
+    schema: gatewayUnsupportedFieldErrorSchema2
+  });
+  if (!result.success) return void 0;
+  const { fieldId, fieldType } = result.value.error.param;
+  return {
+    fieldId,
+    fieldType
+  };
+}
+function omitNulls2(value3) {
+  if (Array.isArray(value3)) return value3.map(omitNulls2);
+  if (value3 == null || typeof value3 !== "object") return value3;
+  return Object.fromEntries(Object.entries(value3).filter(([key, entry]) => entry !== null || key === "value").map(([key, entry]) => [key, omitNulls2(entry)]));
+}
+var GatewayRerankingModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          documents,
+          query,
+          ...topN != null ? { topN } : {},
+          ...providerOptions ? { providerOptions } : {}
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayRerankingResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        ranking: responseBody.ranking,
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          headers: responseHeaders,
+          body: rawValue
+        },
+        warnings: responseBody.warnings ?? []
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  getUrl() {
+    return `${this.config.baseURL}/reranking-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-reranking-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+var gatewayRerankingWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewayRerankingResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  ranking: z4.array(z4.object({
+    index: z4.number(),
+    relevanceScore: z4.number()
+  })),
+  warnings: z4.optional(z4.array(gatewayRerankingWarningSchema2())),
+  providerMetadata: z4.optional(z4.record(z4.string(), z4.record(z4.string(), z4.unknown())))
+})));
+async function errorControllerWithGatewayError2(controller, error62, authMethod) {
+  controller.error(await asGatewayError2(error62, authMethod).catch((error63) => error63));
+}
+function getServerErrorMessage2(error62) {
+  if (error62 != null && typeof error62 === "object" && "message" in error62 && typeof error62.message === "string") return error62.message;
+  return getErrorMessage(error62);
+}
+var SERVER_ERROR_STATUS_CODES2 = {
+  authentication_error: 401,
+  failed_dependency: 424,
+  forbidden: 403,
+  internal_server_error: 500,
+  invalid_request_error: 400,
+  model_not_found: 404,
+  rate_limit_exceeded: 429
+};
+async function createErrorFromServerErrorPart2(error62, authMethod, streamLabel = "transcription") {
+  if (typeof error62 === "object" && error62 != null && "message" in error62 && typeof error62.message === "string" && "type" in error62 && typeof error62.type === "string" && error62.type in SERVER_ERROR_STATUS_CODES2) return createGatewayErrorFromResponse2({
+    response: { error: {
+      message: error62.message,
+      type: error62.type
+    } },
+    statusCode: SERVER_ERROR_STATUS_CODES2[error62.type],
+    authMethod
+  });
+  return /* @__PURE__ */ new Error(`AI Gateway ${streamLabel} stream failed: ${getServerErrorMessage2(error62)}`);
+}
+var GatewayTranscriptionModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase643(audio) : audio,
+          mediaType,
+          ...providerOptions && { providerOptions }
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewayTranscriptionResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      const warnings = [...responseBody.warnings ?? []];
+      if (timestampGranularities?.length) warnings.push({
+        type: "unsupported",
+        feature: "timestampGranularities",
+        details: "The AI Gateway adapter does not forward the shared timestampGranularities option."
+      });
+      if (isXaiTranscriptionModel2(this.modelId) && requestsXaiDiarization2(providerOptions) && !containsSpeaker2(rawValue)) warnings.push({
+        type: "unsupported",
+        feature: "providerOptions.xai.diarize",
+        details: "AI Gateway does not currently expose xAI speaker diarization metadata."
+      });
+      return {
+        text: responseBody.text,
+        segments: responseBody.segments ?? [],
+        ...responseBody.words != null && { words: responseBody.words },
+        language: responseBody.language ?? void 0,
+        durationInSeconds: responseBody.durationInSeconds ?? void 0,
+        warnings,
+        ...responseBody.usage != null && { usage: responseBody.usage },
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: this.modelId,
+          headers: responseHeaders,
+          body: rawValue
+        }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  async doStream(options2) {
+    const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
+    const headers = combineHeaders3(await resolve6(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
+    const authMethod = await parseAuthMethod2(headers);
+    const startFrame = withGatewayRequestTelemetryRedaction2({
+      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE3,
+      inputAudioFormat: options2.inputAudioFormat,
+      ...options2.providerOptions != null && { providerOptions: options2.providerOptions },
+      ...options2.includeRawChunks != null && { includeRawChunks: options2.includeRawChunks }
+    });
+    return {
+      stream: createGatewayTranscriptionStream2({
+        webSocket: this.config.webSocket,
+        url: toGatewayTranscriptionUrl2(this.config.baseURL, this.modelId),
+        protocols: getProtocolsFromHeaders2(headers),
+        headers,
+        startFrame,
+        audio: options2.audio,
+        abortSignal: options2.abortSignal,
+        authMethod
+      }),
+      request: { body: startFrame },
+      response: {
+        timestamp: currentDate,
+        modelId: this.modelId
+      }
+    };
+  }
+  getUrl() {
+    return `${this.config.baseURL}/transcription-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-transcription-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+function isXaiTranscriptionModel2(modelId) {
+  return modelId.startsWith("spacexai/") || modelId.startsWith("xai/");
+}
+function requestsXaiDiarization2(providerOptions) {
+  return providerOptions?.xai?.diarize === true || providerOptions?.spacexai?.diarize === true;
+}
+function containsSpeaker2(value3) {
+  if (Array.isArray(value3)) return value3.some(containsSpeaker2);
+  if (value3 == null || typeof value3 !== "object") return false;
+  return Object.entries(value3).some(([key, nestedValue]) => key === "speaker" && nestedValue != null || containsSpeaker2(nestedValue));
+}
+function toGatewayTranscriptionUrl2(baseURL, modelId) {
+  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/transcription-model`);
+  url3.searchParams.set("ai-model-id", modelId);
+  return url3.toString();
+}
+function getProtocolsFromHeaders2(headers, { marker: marker13 = GATEWAY_TRANSCRIPTION_SUBPROTOCOL2, getProtocols = getGatewayTranscriptionProtocols2 } = {}) {
+  const normalizedHeaders = normalizeHeaders3(headers);
+  const authorization = normalizedHeaders.authorization;
+  const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : void 0;
+  return token == null ? [marker13] : getProtocols(token, { teamIdOrSlug: normalizedHeaders[VERCEL_AI_GATEWAY_TEAM_HEADER2] });
+}
+var MAX_AUDIO_FRAME_BYTES2 = 65536;
+function createGatewayTranscriptionStream2({ webSocket, url: url3, protocols, headers, startFrame, audio, abortSignal, authMethod }) {
+  let finished = false;
+  let cleanup = () => {
+  };
+  return new ReadableStream({
+    start: (controller) => {
+      let audioReader;
+      let hasServerErrorPart = false;
+      let lastServerError;
+      let audioStopped = false;
+      let connection;
+      cleanup = (closeCode) => {
+        if (audioReader != null) audioReader.cancel().catch(() => {
+        });
+        else audio.cancel().catch(() => {
+        });
+        connection?.close(closeCode);
+      };
+      const stopAudio = () => {
+        audioStopped = true;
+        if (audioReader != null) {
+          audioReader.cancel().catch(() => {
+          });
+          audioReader = void 0;
+        } else audio.cancel().catch(() => {
+        });
+      };
+      const finishWithError = (error62) => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        errorControllerWithGatewayError2(controller, error62, authMethod);
+      };
+      const sendAudio = async (socket) => {
+        const reader3 = audio.getReader();
+        audioReader = reader3;
+        try {
+          while (true) {
+            const { done, value: value3 } = await reader3.read();
+            if (done || finished) break;
+            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array3(value3) : value3;
+            for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES2) {
+              if (finished) break;
+              socket.send(bytes.subarray(offset, offset + MAX_AUDIO_FRAME_BYTES2));
+              await waitForWebSocketBufferDrain3(socket);
+            }
+          }
+        } finally {
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
+        }
+        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 }));
+      };
+      connection = connectToWebSocket3({
+        url: url3,
+        protocols,
+        headers,
+        webSocket,
+        abortSignal,
+        onAbort: (reason) => {
+          if (finished) return;
+          finished = true;
+          cleanup();
+          controller.error(reason);
+        },
+        onProcessingError: finishWithError,
+        onOpen: (socket) => {
+          socket.send(JSON.stringify(startFrame));
+          sendAudio(socket).catch(finishWithError);
+        },
+        onMessageText: (text6) => {
+          if (finished) return;
+          const part = parseTranscriptionStreamPart3(text6);
+          if (part == null) return;
+          if (part.type === "finish") {
+            finished = true;
+            controller.enqueue(part);
+            controller.close();
+            cleanup(1e3);
+            return;
+          }
+          if (part.type === "error") {
+            hasServerErrorPart = true;
+            lastServerError = part.error;
+            stopAudio();
+          }
+          controller.enqueue(part);
+        },
+        onSocketError: () => {
+          finishWithError(/* @__PURE__ */ new Error("Connection error on AI Gateway transcription stream"));
+        },
+        onClose: () => {
+          if (hasServerErrorPart) {
+            if (finished) return;
+            createErrorFromServerErrorPart2(lastServerError, authMethod).then(finishWithError);
+            return;
+          }
+          finishWithError(/* @__PURE__ */ new Error("AI Gateway transcription stream closed before a finish part was received"));
+        }
+      });
+    },
+    cancel: () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+    }
+  });
+}
+var providerMetadataEntrySchema$12 = () => z4.catchall(z4.object({}), z4.unknown());
+var gatewayTranscriptionWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewayTranscriptionResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  text: z4.string(),
+  segments: z4.optional(z4.array(z4.object({
+    text: z4.string(),
+    startSecond: z4.number(),
+    endSecond: z4.number()
+  }))),
+  words: z4.nullish(z4.array(z4.object({
+    text: z4.string(),
+    startSecond: z4.number(),
+    endSecond: z4.number()
+  }))),
+  language: z4.nullish(z4.string()),
+  durationInSeconds: z4.nullish(z4.number()),
+  warnings: z4.optional(z4.array(gatewayTranscriptionWarningSchema2())),
+  usage: z4.optional(z4.record(z4.string(), z4.json())),
+  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema$12()))
+})));
+var GatewaySpeechModel2 = class {
+  constructor(modelId, config2) {
+    this.modelId = modelId;
+    this.config = config2;
+    this.specificationVersion = "v4";
+  }
+  get provider() {
+    return this.config.provider;
+  }
+  async doGenerate({ text: text6, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    try {
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+        url: this.getUrl(),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        body: withGatewayRequestTelemetryRedaction2({
+          text: text6,
+          ...voice && { voice },
+          ...outputFormat && { outputFormat },
+          ...instructions && { instructions },
+          ...speed != null && { speed },
+          ...language && { language },
+          ...providerOptions && { providerOptions }
+        }),
+        successfulResponseHandler: createJsonResponseHandler3(gatewaySpeechResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        ...abortSignal && { abortSignal },
+        fetch: this.config.fetch
+      });
+      return {
+        audio: responseBody.audio,
+        warnings: responseBody.warnings ?? [],
+        ...responseBody.usage != null && { usage: responseBody.usage },
+        providerMetadata: responseBody.providerMetadata,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: this.modelId,
+          headers: responseHeaders,
+          body: rawValue
+        }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    }
+  }
+  async doStream(options2) {
+    const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
+    const headers = combineHeaders3(await resolve6(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
+    const authMethod = await parseAuthMethod2(headers);
+    const startFrame = withGatewayRequestTelemetryRedaction2({
+      type: SPEECH_STREAM_START_FRAME_TYPE3,
+      ...options2.voice != null && { voice: options2.voice },
+      ...options2.outputFormat != null && { outputFormat: options2.outputFormat },
+      ...options2.instructions != null && { instructions: options2.instructions },
+      ...options2.speed != null && { speed: options2.speed },
+      ...options2.language != null && { language: options2.language },
+      ...options2.providerOptions != null && { providerOptions: options2.providerOptions },
+      ...options2.includeRawChunks != null && { includeRawChunks: options2.includeRawChunks }
+    });
+    return {
+      stream: createGatewaySpeechStream2({
+        webSocket: this.config.webSocket,
+        url: toGatewaySpeechUrl2(this.config.baseURL, this.modelId),
+        protocols: getProtocolsFromHeaders2(headers, {
+          marker: GATEWAY_SPEECH_SUBPROTOCOL2,
+          getProtocols: getGatewaySpeechProtocols2
+        }),
+        headers,
+        startFrame,
+        text: options2.text,
+        abortSignal: options2.abortSignal,
+        authMethod
+      }),
+      request: { body: startFrame },
+      response: {
+        timestamp: currentDate,
+        modelId: this.modelId
+      }
+    };
+  }
+  getUrl() {
+    return `${this.config.baseURL}/speech-model`;
+  }
+  getModelConfigHeaders() {
+    return {
+      "ai-speech-model-specification-version": "4",
+      "ai-model-id": this.modelId
+    };
+  }
+};
+function toGatewaySpeechUrl2(baseURL, modelId) {
+  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/speech-model`);
+  url3.searchParams.set("ai-model-id", modelId);
+  return url3.toString();
+}
+var MAX_TEXT_DELTA_CODE_UNITS2 = 8192;
+function splitTextDelta2(delta) {
+  const pieces = [];
+  let offset = 0;
+  while (offset < delta.length) {
+    let end = Math.min(offset + MAX_TEXT_DELTA_CODE_UNITS2, delta.length);
+    const lastCodeUnit = delta.charCodeAt(end - 1);
+    if (end < delta.length && lastCodeUnit >= 55296 && lastCodeUnit <= 56319) end--;
+    pieces.push(delta.slice(offset, end));
+    offset = end;
+  }
+  return pieces;
+}
+function createGatewaySpeechStream2({ webSocket, url: url3, protocols, headers, startFrame, text: text6, abortSignal, authMethod }) {
+  let finished = false;
+  let cleanup = () => {
+  };
+  return new ReadableStream({
+    start: (controller) => {
+      let textReader;
+      let hasServerErrorPart = false;
+      let lastServerError;
+      let textStopped = false;
+      let connection;
+      const cancelText = () => {
+        if (textReader != null) {
+          textReader.cancel().catch(() => {
+          });
+          textReader = void 0;
+        } else text6.cancel().catch(() => {
+        });
+      };
+      cleanup = (closeCode) => {
+        cancelText();
+        connection?.close(closeCode);
+      };
+      const finishWithError = (error62) => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        errorControllerWithGatewayError2(controller, error62, authMethod);
+      };
+      const sendText = async (socket) => {
+        const reader3 = text6.getReader();
+        textReader = reader3;
+        try {
+          while (true) {
+            const { done, value: value3 } = await reader3.read();
+            if (done || finished || textStopped) break;
+            let first = true;
+            const pieces = splitTextDelta2(value3.text);
+            if (pieces.length === 0 && (value3.voice != null || value3.providerOptions != null)) pieces.push("");
+            for (const delta of pieces) {
+              if (finished || textStopped) break;
+              const frame = {
+                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3,
+                delta,
+                ...value3.voice != null && { voice: value3.voice },
+                ...first && value3.providerOptions != null && { providerOptions: value3.providerOptions }
+              };
+              first = false;
+              socket.send(JSON.stringify(frame));
+              await waitForWebSocketBufferDrain3(socket);
+            }
+          }
+        } finally {
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
+        }
+        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 }));
+      };
+      connection = connectToWebSocket3({
+        url: url3,
+        protocols,
+        headers,
+        webSocket,
+        abortSignal,
+        onAbort: (reason) => {
+          if (finished) return;
+          finished = true;
+          cleanup();
+          controller.error(reason);
+        },
+        onProcessingError: finishWithError,
+        onOpen: (socket) => {
+          socket.send(JSON.stringify(startFrame));
+          sendText(socket).catch(finishWithError);
+        },
+        onMessageText: async (messageText) => {
+          if (finished) return;
+          const part = parseSpeechStreamPart3(messageText);
+          if (part == null) return;
+          if (part.type === "finish") {
+            finished = true;
+            controller.enqueue(part);
+            controller.close();
+            cleanup(1e3);
+            return;
+          }
+          if (part.type === "error") {
+            hasServerErrorPart = true;
+            lastServerError = part.error;
+            textStopped = true;
+            cancelText();
+            part.error = await createErrorFromServerErrorPart2(part.error, authMethod, "speech");
+            if (finished) return;
+          }
+          controller.enqueue(part);
+        },
+        onSocketError: () => {
+          finishWithError(/* @__PURE__ */ new Error("Connection error on AI Gateway speech stream"));
+        },
+        onClose: ({ code, reason }) => {
+          if (hasServerErrorPart) {
+            if (finished) return;
+            createErrorFromServerErrorPart2(lastServerError, authMethod, "speech").then(finishWithError);
+            return;
+          }
+          finishWithError(/* @__PURE__ */ new Error("AI Gateway speech stream closed before a finish part was received" + (code != null ? ` (code ${code}${reason ? `: ${reason}` : ""})` : "") + "."));
+        }
+      });
+    },
+    cancel: () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+    }
+  });
+}
+var providerMetadataEntrySchema2 = () => z4.catchall(z4.object({}), z4.unknown());
+var gatewaySpeechWarningSchema2 = () => z4.discriminatedUnion("type", [
+  z4.object({
+    type: z4.literal("unsupported"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("compatibility"),
+    feature: z4.string(),
+    details: z4.optional(z4.string())
+  }),
+  z4.object({
+    type: z4.literal("deprecated"),
+    setting: z4.string(),
+    message: z4.string()
+  }),
+  z4.object({
+    type: z4.literal("other"),
+    message: z4.string()
+  })
+]);
+var gatewaySpeechResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  audio: z4.string(),
+  warnings: z4.optional(z4.array(gatewaySpeechWarningSchema2())),
+  usage: z4.optional(z4.record(z4.string(), z4.json())),
+  providerMetadata: z4.optional(z4.record(z4.string(), providerMetadataEntrySchema2()))
+})));
+var supportedSessionSettings2 = /* @__PURE__ */ new Set([
+  "instructions",
+  "voice",
+  "inputAudioFormat",
+  "outputAudioFormat",
+  "providerOptions"
+]);
+var GatewayRealtimeModelLive2 = class {
+  constructor(modelId, config2) {
+    this.specificationVersion = "v4";
+    this.capabilities = {
+      conversation: "continuous",
+      transports: ["websocket"],
+      connections: ["client-secret-websocket", "server-websocket"],
+      startup: "session-start",
+      finalization: "session-close"
+    };
+    this.modelId = modelId;
+    this.provider = config2.provider;
+    this.config = config2;
+  }
+  /**
+  * Mints a short-lived client secret bound to this Live model. The browser
+  * opens the Live WebSocket with it through the `ai-gateway-auth.<token>`
+  * subprotocol; the session configuration is sent later in `session-start`.
+  */
+  async doCreateClientSecret(options2) {
+    const secret = await this.config.createClientSecret({
+      modelId: this.modelId,
+      routeKind: "live",
+      ...options2?.expiresAfterSeconds != null && { expiresAfterSeconds: options2.expiresAfterSeconds }
+    });
+    return {
+      token: secret.token,
+      url: toGatewayLiveUrl2(this.config.baseURL, this.modelId),
+      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
+    };
+  }
+  getWebSocketConfig(options2) {
+    return {
+      url: options2.url,
+      protocols: getGatewayRealtimeProtocols2(options2.token, { teamIdOrSlug: this.config.teamIdOrSlug })
+    };
+  }
+  async getServerWebSocketConfig(options2) {
+    this.assertConversationIntent(options2);
+    return {
+      url: toGatewayLiveUrl2(this.config.baseURL, this.modelId),
+      headers: removeUndefinedEntries3(await this.config.getHeaders())
+    };
+  }
+  parseServerEvent(frame) {
+    if (!isRecord12(frame) || typeof frame.type !== "string") return {
+      type: "error",
+      code: "invalid_server_event",
+      message: "Invalid AI Gateway Live server event.",
+      raw: frame
+    };
+    if (frame.type === "error" && !("raw" in frame)) return {
+      ...frame,
+      raw: frame
+    };
+    return frame;
+  }
+  serializeClientEvent(event, options2) {
+    this.assertConversationIntent(options2);
+    const eventId = "eventId" in event && event.eventId != null ? { eventId: event.eventId } : {};
+    switch (event.type) {
+      case "session-start":
+        return {
+          type: "session-start",
+          modelId: this.modelId,
+          config: this.buildSessionConfig(event.config),
+          ...eventId
+        };
+      case "session-close":
+      case "input-audio-mute":
+      case "input-audio-unmute":
+        return {
+          type: event.type,
+          ...eventId
+        };
+      case "input-audio-append":
+        return {
+          type: "input-audio-append",
+          audio: event.audio,
+          ...eventId
+        };
+      case "context-append":
+        validateContextOptions2(event.providerOptions);
+        return {
+          type: "context-append",
+          content: event.content,
+          delegationId: event.delegationId,
+          ...event.providerOptions != null && { providerOptions: event.providerOptions },
+          ...eventId
+        };
+      default:
+        throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live client event: ${event.type}` });
+    }
+  }
+  buildSessionConfig(config2, options2) {
+    this.assertConversationIntent(options2);
+    for (const [key, value3] of Object.entries(config2)) if (value3 != null && !supportedSessionSettings2.has(key)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live session setting: ${key}` });
+    validateSessionProviderOptions2(config2.providerOptions);
+    const input2 = config2.inputAudioFormat;
+    const output2 = config2.outputAudioFormat;
+    for (const [argument, format] of [["inputAudioFormat", input2], ["outputAudioFormat", output2]]) if (format != null && !isSupportedAudioFormat2(format)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live ${argument} ${format.type} at ${format.rate ?? "an unspecified"} Hz; use audio/pcm at 16000 or 24000 Hz, or audio/pcma or audio/pcmu at 8000 Hz` });
+    if (input2 != null && output2 != null && (input2.type !== output2.type || input2.rate !== output2.rate)) throw new InvalidArgumentError({
+      argument: "outputAudioFormat",
+      message: "AI Gateway Live requires the same input and output audio format."
+    });
+    return removeUndefinedEntries3(config2);
+  }
+  assertConversationIntent(options2) {
+    if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway Live does not support the '${options2.intent}' session intent.`);
+  }
+};
+var cachedLiveSchemas;
+function getLiveSchemas() {
+  return cachedLiveSchemas ??= createLiveSchemas();
+}
+function createLiveSchemas() {
+  const closedObject = (shape) => z4.catchall(z4.object(shape), z4.optional(z4.never()));
+  const inputMessageSchema = z4.discriminatedUnion("role", [closedObject({
+    type: z4.literal("message"),
+    role: z4.enum(["developer", "user"]),
+    content: z4.array(closedObject({
+      type: z4.literal("input_text"),
+      text: z4.string()
+    })).check(z4.length(1))
+  }), closedObject({
+    type: z4.literal("message"),
+    role: z4.literal("assistant"),
+    content: z4.array(closedObject({
+      type: z4.enum(["text", "output_text"]),
+      text: z4.string()
+    })).check(z4.length(1))
+  })]);
+  return {
+    openaiOptions: {
+      delegation: z4.nullable(closedObject({ type: z4.literal("client") })),
+      input: z4.array(inputMessageSchema).check(z4.maxLength(128)),
+      store: z4.boolean(),
+      voice: closedObject({ id: z4.string().check(z4.minLength(1)) })
+    },
+    contextProviderOptions: closedObject({ openai: z4.optional(closedObject({ channel: z4.optional(z4.enum([
+      "commentary",
+      "instructions",
+      "thinking"
+    ])) })) })
+  };
+}
+var openaiLiveOptionMessages2 = {
+  input: 'input must be at most 128 messages, each { type: "message", role, content: [{ type, text }] }.',
+  store: "store must be a boolean.",
+  voice: "voice must be { id: string } with a nonempty id."
+};
+function validateSessionProviderOptions2(providerOptions) {
+  if (providerOptions == null) return;
+  if (!isRecord12(providerOptions)) throw new InvalidArgumentError({
+    argument: "providerOptions",
+    message: "providerOptions must be an object."
+  });
+  for (const [namespace, options2] of Object.entries(providerOptions)) {
+    if (options2 === void 0) continue;
+    if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
+    if (!isRecord12(options2)) throw new InvalidArgumentError({
+      argument: `providerOptions.${namespace}`,
+      message: `providerOptions.${namespace} must be an object.`
+    });
+  }
+  const openai = providerOptions.openai;
+  if (!isRecord12(openai)) return;
+  const { openaiOptions } = getLiveSchemas();
+  for (const [key, value3] of Object.entries(openai)) {
+    if (value3 === void 0) continue;
+    if (!Object.hasOwn(openaiOptions, key)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live OpenAI option: ${key}` });
+    const optionKey = key;
+    if (!openaiOptions[optionKey].safeParse(value3).success) {
+      if (optionKey === "delegation") throw new UnsupportedFunctionalityError({ functionality: 'AI Gateway Live delegation other than { type: "client" } or null' });
+      throw new InvalidArgumentError({
+        argument: `providerOptions.openai.${optionKey}`,
+        message: openaiLiveOptionMessages2[optionKey]
+      });
+    }
+  }
+}
+function validateContextOptions2(providerOptions) {
+  if (providerOptions == null) return;
+  if (!getLiveSchemas().contextProviderOptions.safeParse(providerOptions).success) throw new UnsupportedFunctionalityError({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
+}
+function isSupportedAudioFormat2(format) {
+  return format.type === "audio/pcm" ? format.rate === 16e3 || format.rate === 24e3 : (format.type === "audio/pcma" || format.type === "audio/pcmu") && format.rate === 8e3;
+}
+function toGatewayLiveUrl2(baseURL, modelId) {
+  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/live-model`);
+  url3.searchParams.set("ai-model-id", modelId);
+  return url3.toString();
+}
+var GatewayRealtimeModel2 = class {
+  constructor(modelId, config2) {
+    this.specificationVersion = "v4";
+    this.capabilities = {
+      conversation: "turn-based",
+      transports: ["websocket"],
+      connections: ["client-secret-websocket", "server-websocket"]
+    };
+    this.modelId = modelId;
+    this.provider = config2.provider;
+    this.config = config2;
+  }
+  /**
+  * Mints a single-use, short-lived client secret (`vcst_`) the browser uses to
+  * open the realtime WebSocket without ever holding the long-lived Gateway
+  * credential. The customer's server calls this (via
+  * `gateway.experimental_realtime.getToken`) and hands the returned token to
+  * the browser, which connects with it through the `ai-gateway-auth.<token>`
+  * subprotocol. `expiresAfterSeconds` is forwarded to the mint endpoint;
+  * `sessionConfig` is intentionally unused here — it is applied later via the
+  * normalized `session-update` event.
+  */
+  async doCreateClientSecret(options2) {
+    const secret = await this.config.createClientSecret({
+      modelId: this.modelId,
+      ...options2?.expiresAfterSeconds != null && { expiresAfterSeconds: options2.expiresAfterSeconds }
+    });
+    return {
+      token: secret.token,
+      url: toGatewayRealtimeUrl2(this.config.baseURL, this.modelId),
+      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
+    };
+  }
+  getWebSocketConfig(options2) {
+    return {
+      url: options2.url,
+      protocols: getGatewayRealtimeProtocols2(options2.token, { teamIdOrSlug: this.config.teamIdOrSlug })
+    };
+  }
+  async getServerWebSocketConfig(options2) {
+    this.assertConversationIntent(options2);
+    return {
+      url: toGatewayRealtimeUrl2(this.config.baseURL, this.modelId),
+      headers: removeUndefinedEntries3(await this.config.getHeaders())
+    };
+  }
+  assertConversationIntent(options2) {
+    if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway realtime does not support the '${options2.intent}' session intent on the normalized realtime route.`);
+  }
+  parseServerEvent(raw) {
+    return raw;
+  }
+  serializeClientEvent(event, options2) {
+    this.assertConversationIntent(options2);
+    return event;
+  }
+  buildSessionConfig(config2, options2) {
+    this.assertConversationIntent(options2);
+    return config2;
+  }
+};
+function toGatewayRealtimeUrl2(baseURL, modelId) {
+  const url3 = new URL(`${baseURL.replace(/^http/, "ws")}/realtime-model`);
+  url3.searchParams.set("ai-model-id", modelId);
+  return url3.toString();
+}
+var gatewayLiveModelIds2 = ["openai/gpt-live-1", "openai/gpt-live-1.1"];
+var jsonObjectSchema2 = () => z4.record(z4.string(), z4.unknown());
+var browserbaseFetchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  url: z4.describe(z4.url(), "URL of the page to fetch."),
+  allow_redirects: z4.describe(z4.optional(z4.boolean()), "Whether to follow HTTP redirects (default: false)."),
+  allow_insecure_ssl: z4.describe(z4.optional(z4.boolean()), "Whether to bypass TLS certificate verification (default: false). Only use for trusted hosts."),
+  proxies: z4.describe(z4.optional(z4.boolean()), "Whether to route the request through Browserbase proxies (default: false)."),
+  format: z4.describe(z4.optional(z4.enum([
+    "raw",
+    "json",
+    "markdown"
+  ])), "Output format. raw returns the response body unchanged, markdown returns page content as Markdown, and json returns structured content using schema."),
+  schema: z4.describe(z4.optional(jsonObjectSchema2()), "JSON Schema for structured extraction. Only use with format set to json.")
+})));
+var browserbaseFetchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.object({
+  id: z4.string(),
+  content: z4.union([z4.string(), jsonObjectSchema2()]),
+  contentType: z4.string(),
+  encoding: z4.string(),
+  headers: z4.record(z4.string(), z4.string()),
+  statusCode: z4.number()
+}), z4.object({
+  error: z4.enum([
+    "api_error",
+    "configuration_error",
+    "execution_error",
+    "invalid_input",
+    "rate_limit",
+    "timeout",
+    "unknown"
+  ]),
+  statusCode: z4.optional(z4.number()),
+  message: z4.string()
+})])));
+var browserbaseFetchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.browserbase_fetch",
+  inputSchema: browserbaseFetchInputSchema2,
+  outputSchema: browserbaseFetchOutputSchema2
+});
+var browserbaseFetch2 = (config2 = {}) => browserbaseFetchToolFactory2(config2);
+var browserbaseSearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  query: z4.describe(z4.string().check(z4.minLength(1)).check(z4.maxLength(200)), "Web search query. Must be between 1 and 200 characters."),
+  num_results: z4.describe(z4.optional(z4.number().check(z4.int()).check(z4.minimum(1)).check(z4.maximum(25))), "Maximum number of results to return (1-25, default: 10).")
+})));
+var browserbaseSearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.object({
+  query: z4.string(),
+  requestId: z4.string(),
+  results: z4.array(z4.object({
+    id: z4.string(),
+    title: z4.string(),
+    url: z4.string(),
+    author: z4.optional(z4.string()),
+    favicon: z4.optional(z4.string()),
+    image: z4.optional(z4.string()),
+    publishedDate: z4.optional(z4.string())
+  }))
+}), z4.object({
+  error: z4.enum([
+    "api_error",
+    "configuration_error",
+    "execution_error",
+    "invalid_input",
+    "rate_limit",
+    "timeout",
+    "unknown"
+  ]),
+  statusCode: z4.optional(z4.number()),
+  message: z4.string()
+})])));
+var browserbaseSearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.browserbase_search",
+  inputSchema: browserbaseSearchInputSchema2,
+  outputSchema: browserbaseSearchOutputSchema2
+});
+var browserbaseSearch2 = (config2 = {}) => browserbaseSearchToolFactory2(config2);
+var gatewayToolErrorSchema2 = () => z4.catchall(z4.object({
+  error: z4.enum([
+    "api_error",
+    "configuration_error",
+    "execution_error",
+    "gateway_rate_limit",
+    "invalid_input",
+    "rate_limit",
+    "timeout",
+    "unknown",
+    "unknown_tool"
+  ]),
+  message: z4.string(),
+  statusCode: z4.optional(z4.number()),
+  retryAfter: z4.optional(z4.string()),
+  statusText: z4.optional(z4.string())
+}), z4.unknown());
+var deepseekFetchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({ url: z4.describe(z4.string(), "URL to fetch, at most 8192 characters; HTTP(S) only, without a username or password.") })));
+var deepseekFetchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.catchall(z4.object({
+  title: z4.nullish(z4.string()),
+  content: z4.string()
+}), z4.unknown()), gatewayToolErrorSchema2()])));
+var deepseekFetchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.deepseek_fetch",
+  inputSchema: deepseekFetchInputSchema2,
+  outputSchema: deepseekFetchOutputSchema2
+});
+var deepseekFetch2 = (config2 = {}) => deepseekFetchToolFactory2(config2);
+var deepseekSearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  query: z4.describe(z4.string(), "Web search query, 1 to 128 Unicode characters. Supports site:, -site:, lang:, after:, before:, and quoted phrases."),
+  count: z4.describe(z4.optional(z4.number().check(z4.int())), "Number of results, 1 to 50 (default: 10)."),
+  need_content: z4.describe(z4.optional(z4.boolean()), "Include available page content (default: false)."),
+  ori_question: z4.describe(z4.optional(z4.nullable(z4.string())), "Original user question, 1 to 128 Unicode characters.")
+})));
+var deepseekSearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.catchall(z4.object({ results: z4.array(z4.catchall(z4.object({
+  authority: z4.nullish(z4.number()),
+  content: z4.nullish(z4.string()),
+  date: z4.nullish(z4.string()),
+  rerank_score: z4.nullish(z4.number()),
+  site_icon: z4.nullish(z4.string()),
+  site_name: z4.nullish(z4.string()),
+  snippet: z4.nullish(z4.string()),
+  summary: z4.nullish(z4.string()),
+  title: z4.nullish(z4.string()),
+  url: z4.nullish(z4.string())
+}), z4.unknown())) }), z4.unknown()), gatewayToolErrorSchema2()])));
+var deepseekSearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.deepseek_search",
+  inputSchema: deepseekSearchInputSchema2,
+  outputSchema: deepseekSearchOutputSchema2
+});
+var deepseekSearch2 = (config2 = {}) => deepseekSearchToolFactory2(config2);
+var exaSearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  query: z4.describe(z4.string(), "Natural-language web search query. This is required."),
+  type: z4.describe(z4.optional(z4.enum([
+    "auto",
+    "fast",
+    "instant"
+  ])), "Search method. Use auto for the default balance of speed and quality."),
+  num_results: z4.describe(z4.optional(z4.number()), "Maximum number of results to return (1-100, default: 10)."),
+  category: z4.describe(z4.optional(z4.enum([
+    "company",
+    "people",
+    "research paper",
+    "news",
+    "personal site",
+    "financial report"
+  ])), "Optional content category to focus results."),
+  user_location: z4.describe(z4.optional(z4.string()), "Two-letter ISO country code such as 'US'."),
+  include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Only return results from these domains."),
+  exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Exclude results from these domains."),
+  start_published_date: z4.describe(z4.optional(z4.string()), "Only return links published after this ISO 8601 date."),
+  end_published_date: z4.describe(z4.optional(z4.string()), "Only return links published before this ISO 8601 date."),
+  contents: z4.describe(z4.optional(z4.object({
+    text: z4.optional(z4.union([z4.boolean(), z4.object({
+      max_characters: z4.optional(z4.number()),
+      include_html_tags: z4.optional(z4.boolean()),
+      verbosity: z4.optional(z4.enum([
+        "compact",
+        "standard",
+        "full"
+      ])),
+      include_sections: z4.optional(z4.array(z4.enum([
+        "header",
+        "navigation",
+        "banner",
+        "body",
+        "sidebar",
+        "footer",
+        "metadata"
+      ]))),
+      exclude_sections: z4.optional(z4.array(z4.enum([
+        "header",
+        "navigation",
+        "banner",
+        "body",
+        "sidebar",
+        "footer",
+        "metadata"
+      ])))
+    })])),
+    highlights: z4.optional(z4.union([z4.boolean(), z4.object({
+      query: z4.optional(z4.string()),
+      max_characters: z4.optional(z4.number())
+    })])),
+    max_age_hours: z4.optional(z4.number()),
+    livecrawl_timeout: z4.optional(z4.number()),
+    subpages: z4.optional(z4.number()),
+    subpage_target: z4.optional(z4.union([z4.string(), z4.array(z4.string())])),
+    extras: z4.optional(z4.object({
+      links: z4.optional(z4.number()),
+      image_links: z4.optional(z4.number())
+    }))
+  })), "Controls extracted page content and freshness.")
+})));
+var exaSearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.object({
+  requestId: z4.string(),
+  searchType: z4.optional(z4.string()),
+  resolvedSearchType: z4.optional(z4.string()),
+  results: z4.array(z4.object({
+    title: z4.string(),
+    url: z4.string(),
+    id: z4.string(),
+    publishedDate: z4.optional(z4.nullable(z4.string())),
+    author: z4.optional(z4.nullable(z4.string())),
+    image: z4.optional(z4.nullable(z4.string())),
+    favicon: z4.optional(z4.nullable(z4.string())),
+    text: z4.optional(z4.string()),
+    highlights: z4.optional(z4.array(z4.string())),
+    highlightScores: z4.optional(z4.array(z4.number())),
+    summary: z4.optional(z4.string()),
+    subpages: z4.optional(z4.array(z4.any())),
+    extras: z4.optional(z4.object({
+      links: z4.optional(z4.array(z4.string())),
+      imageLinks: z4.optional(z4.array(z4.string()))
+    }))
+  })),
+  costDollars: z4.optional(z4.object({
+    total: z4.optional(z4.number()),
+    search: z4.optional(z4.record(z4.string(), z4.number()))
+  }))
+}), z4.object({
+  error: z4.enum([
+    "api_error",
+    "rate_limit",
+    "timeout",
+    "invalid_input",
+    "configuration_error",
+    "execution_error",
+    "unknown"
+  ]),
+  statusCode: z4.optional(z4.number()),
+  message: z4.string()
+})])));
+var exaSearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.exa_search",
+  inputSchema: exaSearchInputSchema2,
+  outputSchema: exaSearchOutputSchema2
+});
+var exaSearch2 = (config2 = {}) => exaSearchToolFactory2(config2);
+var parallelSearchModes2 = [
+  "turbo",
+  "fast",
+  "basic",
+  "advanced",
+  "one-shot",
+  "agentic"
+];
+var parallelSearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  objective: z4.describe(z4.string(), "Natural-language description of the web research goal, including source or freshness guidance and broader context from the task. Maximum 5000 characters."),
+  search_queries: z4.describe(z4.optional(z4.array(z4.string())), "Provide 2-3 concise keyword queries, 3-6 words each (max 5, 200 chars each). Strongly recommended; the search runs on these queries."),
+  mode: z4.describe(z4.optional(z4.enum(parallelSearchModes2)), 'Search mode: "turbo" and "fast" return quickly with shorter excerpts, "basic" is balanced (default), "advanced" is the most thorough. "turbo" supports English and Japanese only. "one-shot" and "agentic" are deprecated aliases of "basic" and "advanced".'),
+  max_results: z4.describe(z4.optional(z4.number()), "Maximum number of results to return (1-20). Defaults to 10 if not specified."),
+  source_policy: z4.describe(z4.optional(z4.object({
+    include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Domains or domain/path prefixes to restrict results to, without scheme or port. Example: ['wikipedia.org', 'docs.python.org/3']."),
+    exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Domains or domain/path prefixes to exclude, without scheme or port. Example: ['reddit.com']."),
+    after_date: z4.describe(z4.optional(z4.string()), "Only include results published on or after this date. Use an ISO 8601 calendar date formatted YYYY-MM-DD (e.g. 2025-01-01); do not include a time.")
+  })), "Source policy for controlling which domains to include/exclude and freshness."),
+  excerpts: z4.describe(z4.optional(z4.object({
+    max_chars_per_result: z4.describe(z4.optional(z4.number()), "Maximum characters per result."),
+    max_chars_total: z4.describe(z4.optional(z4.number()), "Deprecated: use the top-level max_chars_total.")
+  })), "Excerpt configuration for controlling result length."),
+  max_chars_total: z4.describe(z4.optional(z4.number()), "Maximum total characters across all result excerpts."),
+  fetch_policy: z4.describe(z4.optional(z4.object({
+    max_age_seconds: z4.describe(z4.optional(z4.number()), "Maximum age of cached content in seconds before a live fetch, minimum 600."),
+    timeout_seconds: z4.describe(z4.optional(z4.number()), "Timeout in seconds for a live fetch when content is not cached. Capped by the gateway tool timeout."),
+    disable_cache_fallback: z4.describe(z4.optional(z4.boolean()), "Return an error instead of older cached content when a live fetch fails.")
+  })), "Fetch policy for controlling content freshness."),
+  location: z4.describe(z4.optional(z4.string()), 'ISO 3166-1 alpha-2 country code to localize results, e.g. "us".')
+})));
+var parallelSearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.object({
+  search_id: z4.string(),
+  results: z4.array(z4.object({
+    url: z4.string(),
+    title: z4.optional(z4.nullable(z4.string())),
+    publish_date: z4.optional(z4.nullable(z4.string())),
+    excerpts: z4.array(z4.string())
+  })),
+  warnings: z4.optional(z4.nullable(z4.array(z4.object({
+    type: z4.string(),
+    message: z4.string(),
+    detail: z4.optional(z4.nullable(z4.record(z4.string(), z4.unknown())))
+  })))),
+  usage: z4.optional(z4.nullable(z4.array(z4.object({
+    name: z4.string(),
+    count: z4.optional(z4.number())
+  })))),
+  session_id: z4.optional(z4.string())
+}), gatewayToolErrorSchema2()])));
+var parallelSearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.parallel_search",
+  inputSchema: parallelSearchInputSchema2,
+  outputSchema: parallelSearchOutputSchema2
+});
+var parallelSearch2 = (config2 = {}) => parallelSearchToolFactory2(config2);
+var perplexitySearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  query: z4.describe(z4.union([z4.string(), z4.array(z4.string())]), "Search query (string) or multiple queries (array of up to 5 strings). Multi-query searches return combined results from all queries."),
+  max_results: z4.describe(z4.optional(z4.number()), "Maximum number of search results to return (1-20, default: 10)"),
+  max_tokens_per_page: z4.describe(z4.optional(z4.number()), "Maximum number of tokens to extract per search result page (256-2048, default: 2048)"),
+  max_tokens: z4.describe(z4.optional(z4.number()), "Maximum total tokens across all search results (default: 25000, max: 1000000)"),
+  country: z4.describe(z4.optional(z4.string()), "Two-letter ISO 3166-1 alpha-2 country code for regional search results (e.g., 'US', 'GB', 'FR')"),
+  search_domain_filter: z4.describe(z4.optional(z4.array(z4.string())), "List of domains to include or exclude from search results (max 20). To include: ['nature.com', 'science.org']. To exclude: ['-example.com', '-spam.net']"),
+  search_language_filter: z4.describe(z4.optional(z4.array(z4.string())), "List of ISO 639-1 language codes to filter results (max 10, lowercase). Examples: ['en', 'fr', 'de']"),
+  search_after_date: z4.describe(z4.optional(z4.string()), "Include only results published after this date. Format: 'MM/DD/YYYY' (e.g., '3/1/2025'). Cannot be used with search_recency_filter."),
+  search_before_date: z4.describe(z4.optional(z4.string()), "Include only results published before this date. Format: 'MM/DD/YYYY' (e.g., '3/15/2025'). Cannot be used with search_recency_filter."),
+  last_updated_after_filter: z4.describe(z4.optional(z4.string()), "Include only results last updated after this date. Format: 'MM/DD/YYYY' (e.g., '3/1/2025'). Cannot be used with search_recency_filter."),
+  last_updated_before_filter: z4.describe(z4.optional(z4.string()), "Include only results last updated before this date. Format: 'MM/DD/YYYY' (e.g., '3/15/2025'). Cannot be used with search_recency_filter."),
+  search_recency_filter: z4.describe(z4.optional(z4.enum([
+    "day",
+    "week",
+    "month",
+    "year"
+  ])), "Filter results by relative time period. Cannot be used with search_after_date or search_before_date.")
+})));
+var perplexitySearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.object({
+  results: z4.array(z4.object({
+    title: z4.string(),
+    url: z4.string(),
+    snippet: z4.string(),
+    date: z4.optional(z4.string()),
+    lastUpdated: z4.optional(z4.string())
+  })),
+  id: z4.string()
+}), z4.object({
+  error: z4.enum([
+    "api_error",
+    "rate_limit",
+    "timeout",
+    "invalid_input",
+    "unknown"
+  ]),
+  statusCode: z4.optional(z4.number()),
+  message: z4.string()
+})])));
+var perplexitySearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.perplexity_search",
+  inputSchema: perplexitySearchInputSchema2,
+  outputSchema: perplexitySearchOutputSchema2
+});
+var perplexitySearch2 = (config2 = {}) => perplexitySearchToolFactory2(config2);
+var takoDataSourceInputSchema2 = () => z4.object({
+  count: z4.describe(z4.optional(z4.number()), "Maximum number of data results to return (1-20). When include_contents is true, each additional result adds its own data surcharge."),
+  include_contents: z4.describe(z4.optional(z4.boolean()), "Inline rows for each data result. This adds a data surcharge based on row count and dataset source. To estimate cost, search with include_contents disabled and inspect cards.content.export_pricing. This applies to every returned card; limit sources.data.count and sources.data.max_rows to control cost."),
+  mode: z4.describe(z4.optional(z4.enum(["inline", "url"])), "Requested data delivery mode. Search card data is always inline."),
+  content_format: z4.describe(z4.optional(z4.enum([
+    "card_json",
+    "csv",
+    "json_compact",
+    "json_records"
+  ])), "Serialization for inlined card data."),
+  max_rows: z4.describe(z4.optional(z4.number()), "Maximum rows to inline per result. Omit to use the allowance in cards.content.export_pricing. A data surcharge applies per 1,000 exported rows; lower values reduce cost."),
+  node_ids: z4.describe(z4.optional(z4.array(z4.string())), "Data Graph node IDs to prioritize. Maximum 20."),
+  strict: z4.describe(z4.optional(z4.boolean()), "Only return cards matching node_ids. Requires a non-empty node_ids.")
+});
+var takoWebSourceInputSchema2 = () => z4.object({
+  count: z4.describe(z4.optional(z4.number()), "Maximum number of web results to return (1-20)."),
+  include_contents: z4.describe(z4.optional(z4.boolean()), "Inline extracted web page text. This can add a data charge."),
+  category: z4.describe(z4.optional(z4.enum([
+    "finance",
+    "news",
+    "sports"
+  ])), "Optional web-result category filter."),
+  include_domains: z4.describe(z4.optional(z4.array(z4.string())), "Only return results from these bare domains."),
+  exclude_domains: z4.describe(z4.optional(z4.array(z4.string())), "Exclude results from these bare domains."),
+  snippet_max_chars: z4.describe(z4.optional(z4.number()), "Maximum characters in each web-result snippet."),
+  highlights: z4.describe(z4.optional(z4.boolean()), "Include highlighted passages in web results. Defaults to true in AI Gateway."),
+  article_content_max_chars: z4.describe(z4.optional(z4.number()), "Maximum extracted characters per web page when including contents."),
+  published_after: z4.describe(z4.optional(z4.string()), "Keep results published on or after this ISO date (YYYY-MM-DD)."),
+  published_before: z4.describe(z4.optional(z4.string()), "Keep results published on or before this ISO date (YYYY-MM-DD).")
+});
+var takoSearchInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  query: z4.describe(z4.string(), 'Natural-language search query. Include the entity, metric, and time period. Quote a phrase to force it to one entity, for example "Tesla":PRODUCT price.'),
+  effort: z4.describe(z4.optional(z4.enum([
+    "deep",
+    "fast",
+    "instant"
+  ])), "Search effort. fast is the balanced default, instant favors cached results and low latency, and deep broadens retrieval with reranking at higher cost and latency."),
+  sources: z4.describe(z4.optional(z4.object({
+    data: z4.optional(takoDataSourceInputSchema2()),
+    web: z4.optional(takoWebSourceInputSchema2())
+  })), "Sources to search. Omit to search both curated data and the web. When provided, only keys present are searched."),
+  location: z4.describe(z4.optional(z4.object({
+    latitude: z4.describe(z4.number(), "Latitude between -90 and 90."),
+    longitude: z4.describe(z4.number(), "Longitude between -180 and 180.")
+  })), "End-user coordinates for localized results."),
+  country_code: z4.describe(z4.optional(z4.string()), "Two-letter ISO 3166-1 country code, such as 'US'."),
+  locale: z4.describe(z4.optional(z4.string()), "BCP-47 locale, such as 'en-US'."),
+  timezone: z4.describe(z4.optional(z4.string()), "IANA timezone, such as 'America/New_York'."),
+  output_settings: z4.describe(z4.optional(z4.object({
+    image_dark_mode: z4.describe(z4.optional(z4.boolean()), "Render card preview images in dark mode."),
+    force_refresh: z4.describe(z4.optional(z4.boolean()), "Instant-effort only. Request a refreshed instant result.")
+  })), "Controls card rendering in the search response."),
+  include_related: z4.describe(z4.optional(z4.number()), "Maximum related search suggestions to include (1-20).")
+})));
+var takoDatasetCellSchema2 = () => z4.nullable(z4.union([
+  z4.boolean(),
+  z4.number(),
+  z4.string()
+]));
+var takoResultContentSchema2 = () => z4.catchall(z4.object({
+  content_format: z4.nullish(z4.enum([
+    "card_json",
+    "csv",
+    "json_compact",
+    "json_records"
+  ])),
+  cost: z4.optional(z4.number()),
+  data: z4.nullish(z4.string()),
+  records: z4.nullish(z4.array(z4.record(z4.string(), takoDatasetCellSchema2()))),
+  dataset: z4.nullish(z4.object({
+    columns: z4.array(z4.object({
+      name: z4.string(),
+      type: z4.enum([
+        "boolean",
+        "date",
+        "datetime",
+        "number",
+        "string"
+      ]),
+      unit: z4.nullish(z4.string())
+    })),
+    rows: z4.array(z4.array(takoDatasetCellSchema2())),
+    total_rows: z4.number(),
+    truncated: z4.boolean(),
+    ref: z4.string(),
+    sources: z4.array(z4.object({
+      name: z4.string(),
+      index: z4.optional(z4.enum(["data", "web"]))
+    })),
+    provenance: z4.optional(z4.enum(["query", "web_extraction"]))
+  })),
+  card_data: z4.nullish(z4.catchall(z4.object({}), z4.unknown())),
+  card_data_schema: z4.nullish(z4.catchall(z4.object({}), z4.unknown())),
+  url: z4.nullish(z4.string()),
+  expires_at: z4.nullish(z4.string()),
+  total_rows: z4.nullish(z4.number()),
+  truncated: z4.optional(z4.boolean()),
+  premium_rows: z4.nullish(z4.record(z4.string(), z4.number())),
+  redacted_cells: z4.nullish(z4.record(z4.string(), z4.array(z4.number()))),
+  total_matching: z4.nullish(z4.number()),
+  export_pricing: z4.nullish(z4.catchall(z4.object({
+    baseline_usd: z4.number(),
+    free_rows: z4.optional(z4.number()),
+    max_rows_ceiling: z4.number(),
+    row_cpm_usd: z4.number(),
+    premium_row_cpm_usd: z4.nullish(z4.record(z4.string(), z4.number())),
+    variable_cost_max_usd: z4.nullish(z4.number())
+  }), z4.unknown())),
+  manifest: z4.nullish(z4.array(z4.object({
+    dtype: z4.nullish(z4.enum([
+      "boolean",
+      "date",
+      "datetime",
+      "number",
+      "string"
+    ])),
+    entity: z4.nullish(z4.string()),
+    metric: z4.nullish(z4.string()),
+    name: z4.nullish(z4.string()),
+    unit: z4.nullish(z4.string())
+  })))
+}), z4.unknown());
+var takoCardSchema2 = () => z4.catchall(z4.object({
+  card_id: z4.nullish(z4.string()),
+  title: z4.nullish(z4.string()),
+  description: z4.nullish(z4.string()),
+  semantic_description: z4.nullish(z4.string()),
+  webpage_url: z4.nullish(z4.string()),
+  image_url: z4.nullish(z4.string()),
+  embed_url: z4.nullish(z4.string()),
+  sources: z4.nullish(z4.array(z4.object({
+    source_name: z4.nullish(z4.string()),
+    source_description: z4.nullish(z4.string()),
+    source_index: z4.enum(["data", "web"]),
+    source_text: z4.nullish(z4.string()),
+    url: z4.nullish(z4.string())
+  }))),
+  methodologies: z4.nullish(z4.array(z4.object({
+    methodology_name: z4.nullable(z4.string()),
+    methodology_description: z4.nullable(z4.string())
+  }))),
+  source_indexes: z4.nullish(z4.array(z4.enum(["data", "web"]))),
+  card_type: z4.nullish(z4.string()),
+  relevance: z4.nullish(z4.enum([
+    "High",
+    "Low",
+    "Medium"
+  ])),
+  relevance_score: z4.nullish(z4.number()),
+  content: z4.nullish(takoResultContentSchema2()),
+  exportable: z4.optional(z4.boolean()),
+  nodes: z4.nullish(z4.array(z4.object({
+    id: z4.string(),
+    type: z4.enum(["entity", "metric"]),
+    name: z4.string(),
+    description: z4.nullish(z4.string())
+  }))),
+  metric_definitions: z4.nullish(z4.array(z4.object({
+    name: z4.string(),
+    definition: z4.string()
+  }))),
+  data_freshness: z4.nullish(z4.object({
+    coverage_end: z4.nullish(z4.string()),
+    data_as_of: z4.nullish(z4.string()),
+    last_updated: z4.nullish(z4.string())
+  })),
+  placeholder: z4.nullish(z4.catchall(z4.object({
+    withheld_source: z4.string(),
+    reason: z4.nullish(z4.enum(["not_served", "over_cap"]))
+  }), z4.unknown()))
+}), z4.unknown());
+var takoWebResultSchema2 = () => z4.catchall(z4.object({
+  title: z4.string(),
+  url: z4.string(),
+  snippet: z4.nullish(z4.string()),
+  source_name: z4.nullish(z4.string()),
+  publish_date: z4.nullish(z4.string()),
+  content: z4.nullish(takoResultContentSchema2())
+}), z4.unknown());
+var takoSearchOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.catchall(z4.object({
+  request_id: z4.string(),
+  cards: z4.optional(z4.array(takoCardSchema2())),
+  web_results: z4.optional(z4.array(takoWebResultSchema2())),
+  usage: z4.nullish(z4.catchall(z4.object({
+    total_cost_usd: z4.number(),
+    compute: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown())),
+    data: z4.nullish(z4.catchall(z4.object({
+      cost_usd: z4.number(),
+      datasets: z4.number(),
+      data_points: z4.nullish(z4.number())
+    }), z4.unknown())),
+    variable_cost: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown()))
+  }), z4.unknown())),
+  related: z4.nullish(z4.array(z4.catchall(z4.object({}), z4.unknown())))
+}), z4.unknown()), gatewayToolErrorSchema2()])));
+var takoSearchToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.tako_search",
+  inputSchema: takoSearchInputSchema2,
+  outputSchema: takoSearchOutputSchema2
+});
+var takoSearch2 = (config2 = {}) => takoSearchToolFactory2(config2);
+var takoContentsInputSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  url: z4.describe(z4.string(), "The result to fetch: a Tako card's webpage_url or a web result's url, usually from Tako Search. A card URL returns the card's data, and any other URL returns the page's extracted text."),
+  mode: z4.describe(z4.optional(z4.enum(["inline", "url"])), "Delivery mode. inline, the default, returns the content in the result. url returns a signed download link that expires after a few minutes; use it only when the application saves the content to a file. A url export without max_rows exports and bills the whole card, up to 100,000 rows."),
+  content_format: z4.describe(z4.optional(z4.enum([
+    "card_json",
+    "csv",
+    "json_compact",
+    "json_records"
+  ])), "Serialization for Tako card data. card_json returns the card's own structure, and not every card type supports it. Web pages always return text."),
+  max_rows: z4.describe(z4.optional(z4.number()), "Maximum card rows to return and bill. A data surcharge applies per 1,000 exported rows; lower values reduce cost. In inline mode it defaults to and is capped at 2,000. A card with a date column keeps its newest rows. Web pages ignore it."),
+  offset: z4.describe(z4.optional(z4.number()), "Card rows to skip before the export starts (0-100,000). Use it with max_rows to page through a long list, and stop when a call returns fewer rows than max_rows. Cards with a date column, sports cards, and card_json reject an offset above 0. Web pages ignore it."),
+  max_chars: z4.describe(z4.optional(z4.number()), "Maximum characters of a web page's full extracted text (1-1,000,000). Omit it to return the whole page. It doesn't apply to highlights, which use highlights.max_characters. Tako cards ignore it."),
+  highlights: z4.describe(z4.optional(z4.object({
+    query: z4.describe(z4.optional(z4.string()), "The question the passages should answer. Omit it to get the page's leading passages."),
+    max_characters: z4.describe(z4.optional(z4.number()), "Total characters across the returned passages (100-20,000). Defaults to 4,000.")
+  })), "Return only the passages of a web page that answer query, instead of its full text. Tako cards reject it."),
+  quote_only: z4.describe(z4.optional(z4.boolean()), "Return only the export's price (cost and export_pricing), without fetching content or charging for it. The quote is the most the export can cost, including any variable cost. Use it before a large export, or before exporting a card that can carry variable cost.")
+})));
+var columnTypeSchema2 = () => z4.string();
+var cellSchema2 = () => z4.nullable(z4.union([
+  z4.boolean(),
+  z4.number(),
+  z4.string(),
+  z4.array(z4.record(z4.string(), z4.unknown()))
+]));
+var takoContentItemSchema2 = () => z4.extend(takoResultContentSchema2(), {
+  records: z4.nullish(z4.array(z4.record(z4.string(), cellSchema2()))),
+  dataset: z4.nullish(z4.catchall(z4.object({
+    columns: z4.array(z4.object({
+      name: z4.string(),
+      type: columnTypeSchema2(),
+      unit: z4.nullish(z4.string())
+    })),
+    rows: z4.array(z4.array(cellSchema2())),
+    total_rows: z4.number(),
+    truncated: z4.boolean(),
+    ref: z4.string(),
+    sources: z4.array(z4.object({
+      name: z4.string(),
+      index: z4.optional(z4.string())
+    })),
+    provenance: z4.optional(z4.string())
+  }), z4.unknown())),
+  manifest: z4.nullish(z4.array(z4.catchall(z4.object({
+    dtype: z4.nullish(columnTypeSchema2()),
+    entity: z4.nullish(z4.string()),
+    metric: z4.nullish(z4.string()),
+    name: z4.nullish(z4.string()),
+    unit: z4.nullish(z4.string()),
+    premium_class: z4.nullish(z4.string())
+  }), z4.unknown()))),
+  source_url: z4.string(),
+  delivery: z4.optional(z4.string()),
+  description: z4.nullish(z4.string()),
+  offset: z4.nullish(z4.number()),
+  premium: z4.optional(z4.boolean())
+});
+var takoContentsOutputSchema2 = lazySchema3(() => zodSchema3(z4.union([z4.catchall(z4.object({
+  request_id: z4.string(),
+  contents: z4.optional(z4.array(takoContentItemSchema2())),
+  usage: z4.nullish(z4.catchall(z4.object({
+    total_cost_usd: z4.number(),
+    compute: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown())),
+    data: z4.nullish(z4.catchall(z4.object({
+      cost_usd: z4.number(),
+      datasets: z4.number(),
+      data_points: z4.nullish(z4.number())
+    }), z4.unknown())),
+    variable_cost: z4.nullish(z4.catchall(z4.object({ cost_usd: z4.number() }), z4.unknown()))
+  }), z4.unknown()))
+}), z4.unknown()), gatewayToolErrorSchema2()])));
+var takoContentsToolFactory2 = createProviderExecutedToolFactory3({
+  id: "gateway.tako_contents",
+  inputSchema: takoContentsInputSchema2,
+  outputSchema: takoContentsOutputSchema2
+});
+var takoContents2 = (config2 = {}) => takoContentsToolFactory2(config2);
+var gatewayTools2 = {
+  /**
+  * Fetch page content using Browserbase's lightweight Fetch API.
+  *
+  * Supports raw, Markdown, and schema-driven JSON output as well as redirects,
+  * proxy routing, and TLS controls.
+  */
+  browserbaseFetch: browserbaseFetch2,
+  /**
+  * Search the web using Browserbase's Search API for fast, structured results.
+  *
+  * Returns titles, URLs, and available publication metadata without requiring
+  * a browser session.
+  */
+  browserbaseSearch: browserbaseSearch2,
+  /**
+  * Fetch a page as Markdown through DeepSeek's standalone Fetch API.
+  * Executed by AI Gateway for any model, separate from native model web search.
+  */
+  deepseekFetch: deepseekFetch2,
+  /**
+  * Search the web through DeepSeek's standalone Search API.
+  * Executed by AI Gateway for any model, separate from native model web search.
+  */
+  deepseekSearch: deepseekSearch2,
+  /**
+  * Search the web using Exa for current information and token-efficient
+  * excerpts optimized for agent workflows.
+  *
+  * Supports search type, category, domain, date, location, and content
+  * extraction controls.
+  */
+  exaSearch: exaSearch2,
+  /**
+  * Search the web using Parallel AI's Search API for LLM-optimized excerpts.
+  *
+  * Takes a natural language objective and returns relevant excerpts,
+  * replacing multiple keyword searches with a single call for broad
+  * or complex queries. Supports different search types for depth vs
+  * breadth tradeoffs.
+  */
+  parallelSearch: parallelSearch2,
+  /**
+  * Search the web using Perplexity's Search API for real-time information,
+  * news, research papers, and articles.
+  *
+  * Provides ranked search results with advanced filtering options including
+  * domain, language, date range, and recency filters.
+  */
+  perplexitySearch: perplexitySearch2,
+  /**
+  * Fetch the data behind one Tako result: a Tako card's rows, or a web page's
+  * extracted text. Pairs with `takoSearch`.
+  *
+  * Supports inline delivery or a short-lived download link, card data
+  * formats, row paging, query-focused web passages, free price quotes, and a
+  * limit on each export's quoted price. A card export is billed per row at the card's
+  * `content.export_pricing`; see Tako's pricing page:
+  * https://docs.tako.com/documentation/integrating-tako/contents/pricing
+  */
+  takoContents: takoContents2,
+  /**
+  * Search the web and Tako's curated knowledge graph in one call for
+  * token-efficient web excerpts and structured data results grounded in
+  * premium sources, each with an embed-ready visualization.
+  *
+  * Supports effort, per-source web and data controls, localization, and inline
+  * contents for agents that need to reason over underlying data.
+  */
+  takoSearch: takoSearch2
+};
+async function getVercelRequestId2() {
+  return (0, import_oidc2.getContext)().headers?.["x-vercel-id"];
+}
+var VERSION6 = "4.0.167";
+var AI_GATEWAY_PROTOCOL_VERSION2 = "0.0.1";
+var gatewayClientSecretResponseSchema2 = lazySchema3(() => zodSchema3(z4.object({
+  token: z4.string(),
+  expiresAt: z4.nullish(z4.number())
+})));
+function createGateway2(options2 = {}) {
+  let pendingMetadata = null;
+  let metadataCache = null;
+  const cacheRefreshMillis = options2.metadataCacheRefreshMillis ?? 3e5;
+  let lastFetchTime = 0;
+  const baseURL = withoutTrailingSlash3(options2.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
+  const createAuthHeaders = (auth) => withUserAgentSuffix3({
+    Authorization: `Bearer ${auth.token}`,
+    "ai-gateway-protocol-version": AI_GATEWAY_PROTOCOL_VERSION2,
+    [GATEWAY_AUTH_METHOD_HEADER2]: auth.authMethod,
+    ...options2.teamIdOrSlug != null ? { [VERCEL_AI_GATEWAY_TEAM_HEADER2]: options2.teamIdOrSlug } : {},
+    ...options2.headers
+  }, `ai-sdk-gateway/${VERSION6}`);
+  const getHeaders = async (onResolved) => {
+    try {
+      const headers = createAuthHeaders(await getGatewayAuthToken2(options2));
+      onResolved?.(headers);
+      return headers;
+    } catch (error62) {
+      throw GatewayAuthenticationError3.createContextualError({
+        apiKeyProvided: false,
+        oidcTokenProvided: false,
+        statusCode: 401,
+        cause: error62
+      });
+    }
+  };
+  const getRealtimeAuthToken = async () => {
+    try {
+      return await getGatewayAuthToken2(options2);
+    } catch (error62) {
+      throw GatewayAuthenticationError3.createContextualError({
+        apiKeyProvided: false,
+        oidcTokenProvided: false,
+        statusCode: 401,
+        cause: error62
+      });
+    }
+  };
+  const mintClientSecret = async (params) => {
+    assertGatewayClientSecretServerEnvironment2();
+    const auth = await getRealtimeAuthToken();
+    const headers = createAuthHeaders(auth);
+    const url3 = new URL("/v1/realtime/client-secrets", baseURL).toString();
+    try {
+      const { value: value3 } = await postJsonToApi3({
+        url: url3,
+        headers,
+        body: {
+          model: params.modelId,
+          ...params.routeKind != null && { routeKind: params.routeKind },
+          ...params.expiresAfterSeconds != null && { expiresIn: params.expiresAfterSeconds }
+        },
+        successfulResponseHandler: createJsonResponseHandler3(gatewayClientSecretResponseSchema2),
+        failedResponseHandler: createJsonErrorResponseHandler3({
+          errorSchema: z4.any(),
+          errorToMessage: (data) => getErrorMessage(data) ?? "unknown error"
+        }),
+        fetch: options2.fetch
+      });
+      return {
+        token: value3.token,
+        ...value3.expiresAt != null && { expiresAt: value3.expiresAt }
+      };
+    } catch (error62) {
+      throw await asGatewayError2(error62, await parseAuthMethod2(headers));
+    }
+  };
+  const createO11yHeaders = () => {
+    const deploymentId = loadOptionalSetting3({
+      settingValue: void 0,
+      environmentVariableName: "VERCEL_DEPLOYMENT_ID"
+    });
+    const environment = loadOptionalSetting3({
+      settingValue: void 0,
+      environmentVariableName: "VERCEL_ENV"
+    });
+    const region = loadOptionalSetting3({
+      settingValue: void 0,
+      environmentVariableName: "VERCEL_REGION"
+    });
+    const projectId = loadOptionalSetting3({
+      settingValue: void 0,
+      environmentVariableName: "VERCEL_PROJECT_ID"
+    });
+    return async () => {
+      const requestId = await getVercelRequestId2();
+      return {
+        ...deploymentId && { "ai-o11y-deployment-id": deploymentId },
+        ...environment && { "ai-o11y-environment": environment },
+        ...region && { "ai-o11y-region": region },
+        ...requestId && { "ai-o11y-request-id": requestId },
+        ...projectId && { "ai-o11y-project-id": projectId }
+      };
+    };
+  };
+  const createLanguageModel = (modelId) => {
+    return new GatewayLanguageModel3(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  const createBatch = () => new GatewayBatch2({
+    provider: "gateway",
+    maxLineBytes: options2.batchResultDownloads?.maxLineBytes,
+    baseURL,
+    headers: getHeaders,
+    fetch: options2.fetch,
+    o11yHeaders: createO11yHeaders()
+  });
+  const getAvailableModels = async () => {
+    const now2 = options2._internal?.currentDate?.().getTime() ?? Date.now();
+    if (!pendingMetadata || now2 - lastFetchTime > cacheRefreshMillis) {
+      lastFetchTime = now2;
+      let resolvedHeaders;
+      pendingMetadata = new GatewayFetchMetadata2({
+        baseURL,
+        headers: () => getHeaders((headers) => {
+          resolvedHeaders = headers;
+        }),
+        fetch: options2.fetch
+      }).getAvailableModels().then((metadata3) => {
+        metadataCache = metadata3;
+        return metadata3;
+      }).catch(async (error62) => {
+        throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+      });
+    }
+    return metadataCache ? Promise.resolve(metadataCache) : pendingMetadata;
+  };
+  const getCredits = async () => {
+    let resolvedHeaders;
+    return new GatewayFetchMetadata2({
+      baseURL,
+      headers: () => getHeaders((headers) => {
+        resolvedHeaders = headers;
+      }),
+      fetch: options2.fetch
+    }).getCredits().catch(async (error62) => {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    });
+  };
+  const getSpendReport = async (params) => {
+    let resolvedHeaders;
+    return new GatewaySpendReport2({
+      baseURL,
+      headers: () => getHeaders((headers) => {
+        resolvedHeaders = headers;
+      }),
+      fetch: options2.fetch
+    }).getSpendReport(params).catch(async (error62) => {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    });
+  };
+  const getGenerationInfo = async (params) => {
+    let resolvedHeaders;
+    return new GatewayGenerationInfoFetcher2({
+      baseURL,
+      headers: () => getHeaders((headers) => {
+        resolvedHeaders = headers;
+      }),
+      fetch: options2.fetch
+    }).getGenerationInfo(params).catch(async (error62) => {
+      throw await asGatewayError2(error62, await parseAuthMethod2(resolvedHeaders ?? {}));
+    });
+  };
+  const provider = function(modelId) {
+    if (new.target) throw new Error("The Gateway Provider model function cannot be called with the new keyword.");
+    return createLanguageModel(modelId);
+  };
+  provider.specificationVersion = "v4";
+  provider.getAvailableModels = getAvailableModels;
+  provider.getCredits = getCredits;
+  provider.getSpendReport = getSpendReport;
+  provider.getGenerationInfo = getGenerationInfo;
+  provider.imageModel = (modelId) => {
+    return new GatewayImageModel3(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  provider.languageModel = createLanguageModel;
+  provider.experimental_batch = createBatch;
+  const createEmbeddingModel = (modelId) => {
+    return new GatewayEmbeddingModel3(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  provider.embeddingModel = createEmbeddingModel;
+  provider.textEmbeddingModel = createEmbeddingModel;
+  provider.videoModel = (modelId) => {
+    return new GatewayVideoModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  const createRerankingModel = (modelId) => {
+    return new GatewayRerankingModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  provider.rerankingModel = createRerankingModel;
+  provider.reranking = createRerankingModel;
+  const createDecisionModel = (modelId) => {
+    return new GatewayDecisionModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  provider.decisionModel = createDecisionModel;
+  provider.decision = createDecisionModel;
+  provider.evaluationModel = createDecisionModel;
+  provider.evaluation = createDecisionModel;
+  const createExtractionModel = (modelId) => {
+    return new GatewayExtractionModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders()
+    });
+  };
+  provider.extractionModel = createExtractionModel;
+  provider.extraction = createExtractionModel;
+  const createSpeechModel = (modelId) => {
+    return new GatewaySpeechModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders(),
+      webSocket: options2.webSocket
+    });
+  };
+  provider.speechModel = createSpeechModel;
+  provider.speech = createSpeechModel;
+  provider.experimental_speech = Object.assign((modelId) => createSpeechModel(modelId), { getToken: async (tokenOptions) => {
+    const secret = await mintClientSecret({
+      modelId: tokenOptions.model,
+      routeKind: "speech",
+      ...tokenOptions.expiresAfterSeconds != null && { expiresAfterSeconds: tokenOptions.expiresAfterSeconds }
+    });
+    return {
+      token: secret.token,
+      url: toGatewaySpeechUrl2(baseURL, tokenOptions.model),
+      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
+    };
+  } });
+  const createTranscriptionModel = (modelId) => {
+    return new GatewayTranscriptionModel2(modelId, {
+      provider: "gateway",
+      baseURL,
+      headers: getHeaders,
+      fetch: options2.fetch,
+      o11yHeaders: createO11yHeaders(),
+      webSocket: options2.webSocket
+    });
+  };
+  provider.transcriptionModel = createTranscriptionModel;
+  provider.transcription = createTranscriptionModel;
+  provider.experimental_transcription = Object.assign((modelId) => createTranscriptionModel(modelId), { getToken: async (tokenOptions) => {
+    const secret = await mintClientSecret({
+      modelId: tokenOptions.model,
+      routeKind: "transcription",
+      ...tokenOptions.expiresAfterSeconds != null && { expiresAfterSeconds: tokenOptions.expiresAfterSeconds }
+    });
+    return {
+      token: secret.token,
+      url: toGatewayTranscriptionUrl2(baseURL, tokenOptions.model),
+      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
+    };
+  } });
+  const createRealtimeModel = (modelId, realtimeOptions) => resolveGatewayRealtimeApi2(modelId, realtimeOptions) === "live" ? new GatewayRealtimeModelLive2(modelId, {
+    provider: "gateway.live",
+    baseURL,
+    teamIdOrSlug: options2.teamIdOrSlug,
+    createClientSecret: mintClientSecret,
+    getHeaders
+  }) : new GatewayRealtimeModel2(modelId, {
+    provider: "gateway.realtime",
+    baseURL,
+    teamIdOrSlug: options2.teamIdOrSlug,
+    createClientSecret: mintClientSecret,
+    getHeaders
+  });
+  provider.experimental_realtime = Object.assign((modelId, realtimeOptions) => createRealtimeModel(modelId, realtimeOptions), { getToken: async (tokenOptions) => {
+    const { model: modelId, api, ...secretOptions } = tokenOptions;
+    const secret = await createRealtimeModel(modelId, { api }).doCreateClientSecret(secretOptions);
+    return {
+      token: secret.token,
+      url: secret.url,
+      ...secret.expiresAt != null && { expiresAt: secret.expiresAt }
+    };
+  } });
+  provider.chat = provider.languageModel;
+  provider.embedding = provider.embeddingModel;
+  provider.image = provider.imageModel;
+  provider.video = provider.videoModel;
+  provider.tools = gatewayTools2;
+  return provider;
+}
+var gateway2 = createGateway2();
+async function getGatewayAuthToken2(options2) {
+  const resolvedApiKey = typeof options2.apiKey === "string" || options2.apiKey == null ? options2.apiKey : await resolve6(options2.apiKey);
+  if (options2.apiKey != null && typeof options2.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError({ message: "AI Gateway API key must be a non-empty string." });
+  const apiKey = loadOptionalSetting3({
+    settingValue: resolvedApiKey,
+    environmentVariableName: "AI_GATEWAY_API_KEY"
+  });
+  if (apiKey) return {
+    token: apiKey,
+    authMethod: "api-key"
+  };
+  return {
+    token: await (0, import_oidc2.getVercelOidcToken)(),
+    authMethod: "oidc"
+  };
+}
+function resolveGatewayRealtimeApi2(modelId, options2) {
+  const api = options2?.api;
+  if (api !== void 0) {
+    if (api !== "live" && api !== "realtime") throw new InvalidArgumentError({
+      argument: "api",
+      message: 'AI Gateway realtime api must be "live" or "realtime".'
+    });
+    return api;
+  }
+  return gatewayLiveModelIds2.includes(modelId) ? "live" : "realtime";
+}
+function assertGatewayClientSecretServerEnvironment2() {
+  if (typeof globalThis.window !== "undefined") throw new Error("AI Gateway client secrets must be minted server-side: minting needs your Gateway credential, which must never reach the browser. Call gateway.experimental_realtime.getToken(), gateway.experimental_transcription.getToken(), or gateway.experimental_speech.getToken() from your server and pass the returned token to the client.");
+}
+
+// ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/default-stop-condition-YABckTKR.js
+var name$119 = "AI_InvalidArgumentError";
+var marker$1110 = `vercel.ai.error.${name$119}`;
+var symbol$1111 = Symbol.for(marker$1110);
+var InvalidArgumentError4 = class extends AISDKError {
+  constructor({ parameter, value: value3, message }) {
+    super({
+      name: name$119,
+      message: `Invalid argument for parameter ${parameter}: ${message}`
+    });
+    this[symbol$1111] = true;
+    this.parameter = parameter;
+    this.value = value3;
+  }
+  static isInstance(error62) {
+    return AISDKError.hasMarker(error62, marker$1110);
+  }
+};
+var name$107 = "AI_InvalidToolApprovalError";
+var marker$107 = `vercel.ai.error.${name$107}`;
+var symbol$107 = Symbol.for(marker$107);
+var name$97 = "AI_InvalidToolApprovalSignatureError";
+var marker$97 = `vercel.ai.error.${name$97}`;
+var symbol$97 = Symbol.for(marker$97);
+var name$87 = "AI_InvalidToolInputError";
+var marker$87 = `vercel.ai.error.${name$87}`;
+var symbol$87 = Symbol.for(marker$87);
+var name$77 = "AI_ToolCallNotFoundForApprovalError";
+var marker$77 = `vercel.ai.error.${name$77}`;
+var symbol$77 = Symbol.for(marker$77);
+var name$67 = "AI_MissingToolResultsError";
+var marker$67 = `vercel.ai.error.${name$67}`;
+var symbol$67 = Symbol.for(marker$67);
+var name$57 = "AI_NoOutputGeneratedError";
+var marker$57 = `vercel.ai.error.${name$57}`;
+var symbol$57 = Symbol.for(marker$57);
+var name$47 = "AI_NoSuchToolError";
+var marker$47 = `vercel.ai.error.${name$47}`;
+var symbol$47 = Symbol.for(marker$47);
+var name$37 = "AI_ToolCallRepairError";
+var marker$37 = `vercel.ai.error.${name$37}`;
+var symbol$37 = Symbol.for(marker$37);
+var UnsupportedModelVersionError2 = class extends AISDKError {
+  constructor(options2) {
+    super({
+      name: "AI_UnsupportedModelVersionError",
+      message: `Unsupported model version ${options2.version} for provider "${options2.provider}" and model "${options2.modelId}". AI SDK 5 only supports models that implement specification version "v2".`
+    });
+    this.version = options2.version;
+    this.provider = options2.provider;
+    this.modelId = options2.modelId;
+  }
+};
+var name$27 = "AI_InvalidDataContentError";
+var marker$27 = `vercel.ai.error.${name$27}`;
+var symbol$27 = Symbol.for(marker$27);
+var name$120 = "AI_InvalidMessageRoleError";
+var marker$120 = `vercel.ai.error.${name$120}`;
+var symbol$121 = Symbol.for(marker$120);
+var name10 = "AI_RetryError";
+var marker10 = `vercel.ai.error.${name10}`;
+var symbol11 = Symbol.for(marker10);
+var RetryError2 = class extends AISDKError {
+  constructor({ message, reason, errors: errors4 }) {
+    super({
+      name: name10,
+      message
+    });
+    this[symbol11] = true;
+    this.reason = reason;
+    this.errors = errors4;
+    this.lastError = errors4[errors4.length - 1];
+  }
+  static isInstance(error62) {
+    return AISDKError.hasMarker(error62, marker10);
+  }
+};
+async function notify2(options2) {
+  await Promise.all(asArray3(options2.callbacks).map(async (callback) => {
+    try {
+      await callback?.(options2.event);
+    } catch {
+    }
+  }));
+}
+var deprecationCodes2 = /* @__PURE__ */ new Map([
+  ["generateObject", "AISDK_DEP_GENERATE_OBJECT"],
+  ["streamObject", "AISDK_DEP_STREAM_OBJECT"],
+  ["experimental_generateSpeech", "AISDK_DEP_EXPERIMENTAL_GENERATE_SPEECH"],
+  ["experimental_transcribe", "AISDK_DEP_EXPERIMENTAL_TRANSCRIBE"],
+  ["experimental_streamTranscribe", "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE"],
+  ["experimental_streamTranslate", "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE"],
+  ['"image" content part', "AISDK_DEP_IMAGE_CONTENT_PART"],
+  ['"tool-result" content of type "file-data"', "AISDK_DEP_TOOL_RESULT_FILE_DATA"],
+  ['"tool-result" content of type "file-url"', "AISDK_DEP_TOOL_RESULT_FILE_URL"],
+  ['"tool-result" content of type "file-id"', "AISDK_DEP_TOOL_RESULT_FILE_ID"],
+  ['"tool-result" content of type "file-reference"', "AISDK_DEP_TOOL_RESULT_FILE_REFERENCE"],
+  ['"tool-result" content of type "image-data"', "AISDK_DEP_TOOL_RESULT_IMAGE_DATA"],
+  ['"tool-result" content of type "image-url"', "AISDK_DEP_TOOL_RESULT_IMAGE_URL"],
+  ['"tool-result" content of type "image-file-id"', "AISDK_DEP_TOOL_RESULT_IMAGE_FILE_ID"],
+  ['"tool-result" content of type "image-file-reference"', "AISDK_DEP_TOOL_RESULT_IMAGE_FILE_REFERENCE"],
+  ["rawInput in output-error UI message parts", "AISDK_DEP_UI_MESSAGE_RAW_INPUT"]
+]);
+function encodeCodePart2(value3) {
+  return value3.replace(/[^a-zA-Z0-9]/g, (character) => `_${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+}
+function getDeprecationCode2({ setting, provider }) {
+  if (provider == null) return deprecationCodes2.get(setting) ?? `AISDK_DEP_SETTING_${encodeCodePart2(setting)}`;
+  return `AISDK_DEP_PROVIDER_${encodeCodePart2(provider)}__${encodeCodePart2(setting)}`;
+}
+function formatWarning2({ warning, provider, model }) {
+  const prefix = `AI SDK Warning${provider != null && model != null ? ` (${provider} / ${model})` : ""}:`;
+  switch (warning.type) {
+    case "unsupported": {
+      let message = `${prefix} The feature "${warning.feature}" is not supported.`;
+      if (warning.details) message += ` ${warning.details}`;
+      return message;
+    }
+    case "compatibility": {
+      let message = `${prefix} The feature "${warning.feature}" is used in a compatibility mode.`;
+      if (warning.details) message += ` ${warning.details}`;
+      return message;
+    }
+    case "deprecated":
+      return `${prefix} Deprecated: "${warning.setting}". ${warning.message}`;
+    case "other":
+      return `${prefix} ${warning.message}`;
+    default:
+      return `${prefix} ${JSON.stringify(warning, null, 2)}`;
+  }
+}
+var FIRST_WARNING_INFO_MESSAGE2 = "AI SDK Warning System: To turn off warning logging, set the AI_SDK_LOG_WARNINGS global to false.";
+var hasLoggedBefore2 = false;
+var emittedDeprecationCodes2 = /* @__PURE__ */ new Set();
+function emitWarning2({ message, type, code }) {
+  if (typeof process !== "undefined" && typeof process.emitWarning === "function") process.emitWarning(message, code == null ? { type } : {
+    type,
+    code
+  });
+  else console.warn(code == null ? message : `[${code}] ${message}`);
+}
+var logWarnings2 = (options2) => {
+  if (options2.warnings.length === 0) return;
+  const logger = globalThis.AI_SDK_LOG_WARNINGS;
+  if (logger === false) return;
+  if (typeof logger === "function") {
+    logger(options2);
+    return;
+  }
+  if (!hasLoggedBefore2) {
+    hasLoggedBefore2 = true;
+    emitWarning2({
+      message: FIRST_WARNING_INFO_MESSAGE2,
+      type: "Warning"
+    });
+  }
+  for (const warning of options2.warnings) {
+    const code = warning.type === "deprecated" ? getDeprecationCode2({
+      setting: warning.setting,
+      provider: options2.provider
+    }) : void 0;
+    if (code != null) {
+      if (emittedDeprecationCodes2.has(code)) continue;
+      emittedDeprecationCodes2.add(code);
+    }
+    emitWarning2({
+      message: formatWarning2({
+        warning,
+        provider: options2.provider,
+        model: options2.model
+      }),
+      type: warning.type === "deprecated" ? "DeprecationWarning" : "Warning",
+      code
+    });
+  }
+};
+function createLogWarnings2(onWarning) {
+  if (onWarning == null) return logWarnings2;
+  return (options2) => {
+    if (options2.warnings.length > 0) notify2({
+      event: options2,
+      callbacks: onWarning
+    });
+  };
+}
+function logV2CompatibilityWarning2({ provider, modelId, onWarning }) {
+  createLogWarnings2(onWarning)({
+    warnings: [{
+      type: "compatibility",
+      feature: "specificationVersion",
+      details: `Using v2 specification compatibility mode. Some features may not be available.`
+    }],
+    provider,
+    model: modelId
+  });
+}
+function asEmbeddingModelV32(model) {
+  if (model.specificationVersion === "v3") return model;
+  logV2CompatibilityWarning2({
+    provider: model.provider,
+    modelId: model.modelId
+  });
+  return new Proxy(model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v3";
+    return target[prop];
+  } });
+}
+function asEmbeddingModelV42(model) {
+  if (model.specificationVersion === "v4") return model;
+  const v3Model = model.specificationVersion === "v2" ? asEmbeddingModelV32(model) : model;
+  return new Proxy(v3Model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v4";
+    return target[prop];
+  } });
+}
+function asImageModelV32(model) {
+  if (model.specificationVersion === "v3") return model;
+  logV2CompatibilityWarning2({
+    provider: model.provider,
+    modelId: model.modelId
+  });
+  return new Proxy(model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v3";
+    return target[prop];
+  } });
+}
+function asImageModelV42(model) {
+  if (model.specificationVersion === "v4") return model;
+  const v3Model = model.specificationVersion === "v2" ? asImageModelV32(model) : model;
+  return new Proxy(v3Model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v4";
+    return target[prop];
+  } });
+}
+function asLanguageModelV32(model, onWarning) {
+  if (model.specificationVersion === "v3") return model;
+  logV2CompatibilityWarning2({
+    provider: model.provider,
+    modelId: model.modelId,
+    onWarning
+  });
+  return new Proxy(model, { get(target, prop) {
+    switch (prop) {
+      case "specificationVersion":
+        return "v3";
+      case "doGenerate":
+        return async (...args) => {
+          const result = await target.doGenerate(...args);
+          return {
+            ...result,
+            finishReason: convertV2FinishReasonToV32(result.finishReason),
+            usage: convertV2UsageToV32(result.usage)
+          };
+        };
+      case "doStream":
+        return async (...args) => {
+          const result = await target.doStream(...args);
+          return {
+            ...result,
+            stream: convertV2StreamToV32(result.stream)
+          };
+        };
+      default:
+        return target[prop];
+    }
+  } });
+}
+function convertV2StreamToV32(stream) {
+  return stream.pipeThrough(new TransformStream({ transform(chunk, controller) {
+    switch (chunk.type) {
+      case "finish":
+        controller.enqueue({
+          ...chunk,
+          finishReason: convertV2FinishReasonToV32(chunk.finishReason),
+          usage: convertV2UsageToV32(chunk.usage)
+        });
+        break;
+      default:
+        controller.enqueue(chunk);
+    }
+  } }));
+}
+function convertV2FinishReasonToV32(finishReason) {
+  return {
+    unified: finishReason === "unknown" ? "other" : finishReason,
+    raw: void 0
+  };
+}
+function convertV2UsageToV32(usage) {
+  return {
+    inputTokens: {
+      total: usage.inputTokens,
+      noCache: void 0,
+      cacheRead: usage.cachedInputTokens,
+      cacheWrite: void 0
+    },
+    outputTokens: {
+      total: usage.outputTokens,
+      text: void 0,
+      reasoning: usage.reasoningTokens
+    },
+    raw: usage.totalTokens == null ? void 0 : { totalTokens: usage.totalTokens }
+  };
+}
+function asLanguageModelV42(model, onWarning) {
+  if (model.specificationVersion === "v4") return model;
+  const v3Model = model.specificationVersion === "v2" ? asLanguageModelV32(model, onWarning) : model;
+  return new Proxy(v3Model, { get(target, prop) {
+    switch (prop) {
+      case "specificationVersion":
+        return "v4";
+      case "doGenerate":
+        return async (options2) => {
+          const result = await target.doGenerate({
+            ...options2,
+            prompt: convertV4PromptToV32(options2.prompt)
+          });
+          return {
+            ...result,
+            content: result.content.map(convertV3ContentToV42)
+          };
+        };
+      case "doStream":
+        return async (options2) => {
+          const result = await target.doStream({
+            ...options2,
+            prompt: convertV4PromptToV32(options2.prompt)
+          });
+          return {
+            ...result,
+            stream: convertV3StreamToV42(result.stream)
+          };
+        };
+      default:
+        return target[prop];
+    }
+  } });
+}
+function convertV4PromptToV32(prompt) {
+  return prompt.map((message) => {
+    if (message.role === "system") return message;
+    return {
+      ...message,
+      content: message.content.map((part) => {
+        switch (part.type) {
+          case "file":
+            return {
+              ...part,
+              data: convertV4FileDataToV32(part.data)
+            };
+          case "tool-result":
+            return {
+              ...part,
+              output: convertV4ToolResultOutputToV32(part.output)
+            };
+          default:
+            return part;
+        }
+      })
+    };
+  });
+}
+function convertV4FileDataToV32(data) {
+  switch (data.type) {
+    case "data":
+      return data.data;
+    case "url":
+      return data.url;
+    case "reference":
+    case "text":
+      return data;
+  }
+}
+function convertV4ToolResultOutputToV32(output2) {
+  if (output2.type !== "content") return output2;
+  return {
+    ...output2,
+    value: output2.value.map((part) => {
+      if (part.type !== "file") return part;
+      switch (part.data.type) {
+        case "data":
+          return {
+            type: "file-data",
+            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase643(part.data.data),
+            mediaType: part.mediaType,
+            filename: part.filename,
+            providerOptions: part.providerOptions
+          };
+        case "url":
+          return {
+            type: "file-url",
+            url: part.data.url.toString(),
+            providerOptions: part.providerOptions
+          };
+        case "reference":
+          return {
+            type: "file-id",
+            fileId: part.data.reference,
+            providerOptions: part.providerOptions
+          };
+        case "text":
+          return part;
+      }
+    })
+  };
+}
+function convertV3ContentToV42(content2) {
+  return content2.type === "file" ? {
+    ...content2,
+    data: {
+      type: "data",
+      data: content2.data
+    }
+  } : content2;
+}
+function convertV3StreamToV42(stream) {
+  return stream.pipeThrough(new TransformStream({ transform(chunk, controller) {
+    controller.enqueue(chunk.type === "file" ? {
+      ...chunk,
+      data: {
+        type: "data",
+        data: chunk.data
+      }
+    } : chunk);
+  } }));
+}
+function asRerankingModelV42(model) {
+  if (model.specificationVersion === "v4") return model;
+  return new Proxy(model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v4";
+    return target[prop];
+  } });
+}
+function asSpeechModelV32(model) {
+  if (model.specificationVersion === "v3") return model;
+  logV2CompatibilityWarning2({
+    provider: model.provider,
+    modelId: model.modelId
+  });
+  return new Proxy(model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v3";
+    return target[prop];
+  } });
+}
+function asSpeechModelV42(model) {
+  if (model.specificationVersion === "v4") return model;
+  const v3Model = model.specificationVersion === "v2" ? asSpeechModelV32(model) : model;
+  return new Proxy(v3Model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v4";
+    return target[prop];
+  } });
+}
+function asTranscriptionModelV32(model) {
+  if (model.specificationVersion === "v3") return model;
+  logV2CompatibilityWarning2({
+    provider: model.provider,
+    modelId: model.modelId
+  });
+  return new Proxy(model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v3";
+    return target[prop];
+  } });
+}
+function asTranscriptionModelV42(model) {
+  if (model.specificationVersion === "v4") return model;
+  const v3Model = model.specificationVersion === "v2" ? asTranscriptionModelV32(model) : model;
+  return new Proxy(v3Model, { get(target, prop) {
+    if (prop === "specificationVersion") return "v4";
+    if (prop === "doGenerate") return async ({ timestampGranularities, ...options2 }) => {
+      const result = await target.doGenerate.call(model, options2);
+      if (!timestampGranularities?.length) return result;
+      return {
+        ...result,
+        warnings: [...result.warnings, {
+          type: "unsupported",
+          feature: "timestampGranularities",
+          details: `Shared timestamp granularities are not supported by ${model.specificationVersion} transcription models.`
+        }]
+      };
+    };
+    return target[prop];
+  } });
+}
+function asProviderV32(provider) {
+  if ("specificationVersion" in provider && provider.specificationVersion === "v3") return provider;
+  const v2Provider = provider;
+  return {
+    specificationVersion: "v3",
+    languageModel: (modelId) => asLanguageModelV32(v2Provider.languageModel(modelId)),
+    embeddingModel: (modelId) => asEmbeddingModelV32(v2Provider.textEmbeddingModel(modelId)),
+    imageModel: (modelId) => asImageModelV32(v2Provider.imageModel(modelId)),
+    transcriptionModel: v2Provider.transcriptionModel ? (modelId) => asTranscriptionModelV32(v2Provider.transcriptionModel(modelId)) : void 0,
+    speechModel: v2Provider.speechModel ? (modelId) => asSpeechModelV32(v2Provider.speechModel(modelId)) : void 0,
+    rerankingModel: void 0
+  };
+}
+function asProviderV42(provider) {
+  if ("specificationVersion" in provider && provider.specificationVersion === "v4") return provider;
+  const v3Provider = !("specificationVersion" in provider) || provider.specificationVersion !== "v3" ? asProviderV32(provider) : provider;
+  return {
+    specificationVersion: "v4",
+    languageModel: (modelId) => asLanguageModelV42(v3Provider.languageModel(modelId)),
+    embeddingModel: (modelId) => asEmbeddingModelV42(v3Provider.embeddingModel(modelId)),
+    imageModel: (modelId) => asImageModelV42(v3Provider.imageModel(modelId)),
+    transcriptionModel: v3Provider.transcriptionModel ? (modelId) => asTranscriptionModelV42(v3Provider.transcriptionModel(modelId)) : void 0,
+    speechModel: v3Provider.speechModel ? (modelId) => asSpeechModelV42(v3Provider.speechModel(modelId)) : void 0,
+    rerankingModel: v3Provider.rerankingModel ? (modelId) => asRerankingModelV42(v3Provider.rerankingModel(modelId)) : void 0
+  };
+}
+function resolveEmbeddingModel2(model) {
+  if (typeof model === "string") return getGlobalProvider2().embeddingModel(model);
+  if (![
+    "v4",
+    "v3",
+    "v2"
+  ].includes(model.specificationVersion)) {
+    const unsupportedModel = model;
+    throw new UnsupportedModelVersionError2({
+      version: unsupportedModel.specificationVersion,
+      provider: unsupportedModel.provider,
+      modelId: unsupportedModel.modelId
+    });
+  }
+  return asEmbeddingModelV42(model);
+}
+function resolveRerankingModel2(model) {
+  if (typeof model === "string") {
+    const provider = getGlobalProvider2();
+    const rerankingModel = provider.rerankingModel;
+    if (!rerankingModel) throw new Error('The default provider does not support reranking models. Please use a RerankingModel object from a provider (e.g., gateway.rerankingModel("model-id")).');
+    return rerankingModel.call(provider, model);
+  }
+  if (model.specificationVersion !== "v4" && model.specificationVersion !== "v3") {
+    const unsupportedModel = model;
+    throw new UnsupportedModelVersionError2({
+      version: unsupportedModel.specificationVersion,
+      provider: unsupportedModel.provider,
+      modelId: unsupportedModel.modelId
+    });
+  }
+  return asRerankingModelV42(model);
+}
+function getGlobalProvider2() {
+  return asProviderV42(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway2);
+}
+var VERSION7 = "7.1.5";
+var download2 = async ({ url: url3, maxBytes, abortSignal, fetch: fetch2 }) => {
+  const urlText = url3.toString();
+  try {
+    const headers = withUserAgentSuffix3({}, `ai-sdk/${VERSION7}`, getRuntimeEnvironmentUserAgent3());
+    const response = await fetchUntrustedUrl3({
+      url: urlText,
+      headers,
+      abortSignal,
+      fetch: fetch2
+    });
+    if (!response.ok) {
+      await cancelResponseBody3(response);
+      throw new DownloadError3({
+        url: urlText,
+        statusCode: response.status,
+        statusText: response.statusText
+      });
+    }
+    return {
+      data: await readResponseWithSizeLimit3({
+        response,
+        url: urlText,
+        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE3
+      }),
+      mediaType: response.headers.get("content-type") ?? void 0
+    };
+  } catch (error62) {
+    if (DownloadError3.isInstance(error62)) throw error62;
+    throw new DownloadError3({
+      url: urlText,
+      cause: error62
+    });
+  }
+};
+function getOwn2(obj, key) {
+  return obj != null && Object.hasOwn(obj, key) ? obj[key] : void 0;
+}
+var DEFAULT_INITIAL_RETRY_DELAY_IN_MS = 2e3;
+function getRetryDelayInMs2({ error: error62, responseHeaders, exponentialBackoffDelay }) {
+  const headers = APICallError.isInstance(error62) ? error62.responseHeaders ?? responseHeaders : GatewayError3.isInstance(error62) && APICallError.isInstance(error62.cause) ? error62.cause.responseHeaders ?? responseHeaders : responseHeaders;
+  if (!headers) return exponentialBackoffDelay;
+  const normalizedHeaders = Object.fromEntries(Object.entries(headers).map(([key, value3]) => [key.toLowerCase(), value3]));
+  let ms;
+  const retryAfterMs = normalizedHeaders["retry-after-ms"];
+  if (retryAfterMs) {
+    const timeoutMs = parseFloat(retryAfterMs);
+    if (!Number.isNaN(timeoutMs)) ms = timeoutMs;
+  }
+  const retryAfter = normalizedHeaders["retry-after"];
+  if (retryAfter && ms === void 0) {
+    const timeoutSeconds = parseFloat(retryAfter);
+    if (!Number.isNaN(timeoutSeconds)) ms = timeoutSeconds * 1e3;
+    else ms = Date.parse(retryAfter) - Date.now();
+  }
+  if (ms != null && !Number.isNaN(ms) && 0 <= ms && (ms < 6e4 || ms < exponentialBackoffDelay)) return ms;
+  return exponentialBackoffDelay;
+}
+function isRetryableError(error62) {
+  return error62 instanceof Error && (APICallError.isInstance(error62) && error62.isRetryable === true || GatewayError3.isInstance(error62) && error62.isRetryable === true);
+}
+var retryWithExponentialBackoffRespectingRetryHeaders2 = ({ maxRetries = 2, initialDelayInMs = DEFAULT_INITIAL_RETRY_DELAY_IN_MS, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff3({
+  maxRetries,
+  initialDelayInMs,
+  backoffFactor,
+  abortSignal,
+  shouldRetry: async (error62) => isRetryableError(error62) || additionalRetryableError != null && await additionalRetryableError(error62),
+  getDelayInMs: ({ error: error62, exponentialBackoffDelay }) => getRetryDelayInMs2({
+    error: error62,
+    exponentialBackoffDelay
+  }),
+  createRetryError: ({ message, reason, errors: errors4 }) => new RetryError2({
+    message,
+    reason,
+    errors: errors4
+  })
+});
+function prepareRetries2({ maxRetries, initialDelayInMs, abortSignal, additionalRetryableError, parameter = "maxRetries", defaultMaxRetries = 2 }) {
+  if (maxRetries != null) {
+    if (!Number.isInteger(maxRetries)) throw new InvalidArgumentError4({
+      parameter,
+      value: maxRetries,
+      message: `${parameter} must be an integer`
+    });
+    if (maxRetries < 0) throw new InvalidArgumentError4({
+      parameter,
+      value: maxRetries,
+      message: `${parameter} must be >= 0`
+    });
+  }
+  const maxRetriesResult = maxRetries ?? defaultMaxRetries;
+  return {
+    maxRetries: maxRetriesResult,
+    retry: retryWithExponentialBackoffRespectingRetryHeaders2({
+      maxRetries: maxRetriesResult,
+      initialDelayInMs,
+      abortSignal,
+      additionalRetryableError
+    })
+  };
+}
+function filterIncludedContext2({ context, includeContext }) {
+  if (context == null) return {};
+  return Object.fromEntries(Object.entries(context).filter(([key]) => includeContext?.[key] === true));
+}
+function filterToolsContext2({ toolsContext, includeToolsContext }) {
+  if (includeToolsContext == null) return {};
+  return Object.fromEntries(Object.entries(toolsContext).map(([toolName, toolContext]) => [toolName, filterToolContext2({
+    toolName,
+    toolContext,
+    includeToolsContext
+  })]));
+}
+function filterToolContext2({ toolName, toolContext, includeToolsContext }) {
+  const includeToolContext = includeToolsContext?.[toolName];
+  return filterIncludedContext2({
+    context: toolContext,
+    includeContext: includeToolContext
+  });
+}
+function mergeCallbacks2(...callbacks) {
+  return async (event) => {
+    await Promise.allSettled(callbacks.map(async (callback) => {
+      await callback?.(event);
+    }));
+  };
+}
+var AI_SDK_TELEMETRY_TRACING_CHANNEL2 = "ai:telemetry";
+function isNodeRuntime2() {
+  return globalThis.process?.release?.name === "node";
+}
+function redactTelemetryCredentials2(value3) {
+  if (DownloadError3.isInstance(value3)) return redactDownloadError2(value3);
+  return replaceProperties2(value3, {
+    args: redactTelemetryValue3,
+    tools: redactTools2,
+    stepTools: redactTools2,
+    request: redactMetadata2,
+    response: redactMetadata2,
+    steps: (steps) => mapArray2(steps, redactTelemetryCredentials2),
+    finalStep: redactTelemetryCredentials2,
+    error: redactTelemetryCredentials2,
+    cause: redactTelemetryCredentials2,
+    errors: (errors4) => mapArray2(errors4, redactTelemetryCredentials2),
+    lastError: redactTelemetryCredentials2,
+    requestBodyValues: redactBody2
+  });
+}
+function redactDownloadError2(error62) {
+  return new DownloadError3({
+    url: "[redacted]",
+    statusCode: error62.statusCode,
+    statusText: error62.statusText,
+    message: "Failed to download a file."
+  });
+}
+function redactMetadata2(value3) {
+  return Array.isArray(value3) ? mapArray2(value3, redactMetadata2) : replaceProperties2(value3, { body: redactBody2 });
+}
+function redactBody2(value3) {
+  return replaceProperties2(redactTelemetryValue3(value3), { tools: redactTools2 });
+}
+function redactTools2(value3) {
+  if (Array.isArray(value3)) return mapArray2(value3, redactTelemetryCredentials2);
+  if (!isRecord12(value3)) return value3;
+  return replaceProperties2(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials2])));
+}
+function mapArray2(value3, redact) {
+  if (!Array.isArray(value3)) return value3;
+  const copy = value3.map(redact);
+  return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
+}
+function replaceProperties2(value3, redactors) {
+  if (!isRecord12(value3)) return value3;
+  let descriptors;
+  for (const [key, redact] of Object.entries(redactors)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value3, key);
+    if (descriptor == null || !("value" in descriptor)) continue;
+    const redacted = redact(descriptor.value);
+    if (redacted !== descriptor.value) {
+      descriptors ??= Object.getOwnPropertyDescriptors(value3);
+      descriptors[key] = {
+        ...descriptor,
+        value: redacted
+      };
+    }
+  }
+  if (descriptors == null) return value3;
+  const streamDescriptor = descriptors.stream;
+  if (streamDescriptor?.writable && streamDescriptor.value instanceof ReadableStream) {
+    const original = value3;
+    descriptors.stream = {
+      configurable: streamDescriptor.configurable,
+      enumerable: streamDescriptor.enumerable,
+      get: () => original.stream,
+      set: (stream) => {
+        original.stream = stream;
+      }
+    };
+  }
+  return Object.create(Object.getPrototypeOf(value3), descriptors);
+}
+var diagnosticsChannelPromise2;
+async function loadDiagnosticsChannel2() {
+  if (!isNodeRuntime2()) return;
+  if (diagnosticsChannelPromise2 == null) diagnosticsChannelPromise2 = Promise.resolve(loadBuiltinModule2("node:diagnostics_channel"));
+  return diagnosticsChannelPromise2;
+}
+function loadBuiltinModule2(id) {
+  const processWithBuiltins = globalThis.process;
+  try {
+    return processWithBuiltins?.getBuiltinModule?.(id);
+  } catch {
+    return;
+  }
+}
+async function runWithTracingChannelSpan2(message, execute, recordResult = true) {
+  const tracingChannel = (await loadDiagnosticsChannel2())?.tracingChannel?.(AI_SDK_TELEMETRY_TRACING_CHANNEL2);
+  if (tracingChannel == null || tracingChannel.hasSubscribers === false) return await execute();
+  let executePromise;
+  let executionResult;
+  let executionError;
+  let hasExecutionResult = false;
+  let hasExecutionError = false;
+  const tracedExecute = () => {
+    try {
+      executePromise = Promise.resolve(execute());
+    } catch (error62) {
+      executePromise = Promise.reject(error62);
+    }
+    executePromise = executePromise.then((result) => {
+      executionResult = result;
+      hasExecutionResult = true;
+      return result;
+    }, (error62) => {
+      executionError = error62;
+      hasExecutionError = true;
+      throw error62;
+    });
+    return recordResult ? executePromise.then(redactTelemetryCredentials2, (error62) => {
+      throw redactTelemetryCredentials2(error62);
+    }) : executePromise.then(() => void 0, () => {
+      throw new Error("AI SDK operation failed");
+    });
+  };
+  try {
+    await tracingChannel.tracePromise(tracedExecute, message);
+    return executionResult;
+  } catch {
+    if (hasExecutionError) throw executionError;
+    if (hasExecutionResult) return executionResult;
+    if (executePromise != null) return await executePromise;
+    return await execute();
+  }
+}
+function openTelemetryChannelSpanContext2({ message, completion, recordResult = true }) {
+  if (!isNodeRuntime2()) {
+    Promise.resolve(completion).catch(() => {
+    });
+    return;
+  }
+  const diagnosticsChannel = loadBuiltinModule2("node:diagnostics_channel");
+  const asyncHooks = loadBuiltinModule2("node:async_hooks");
+  const tracingChannel = diagnosticsChannel?.tracingChannel?.(AI_SDK_TELEMETRY_TRACING_CHANNEL2);
+  if (tracingChannel == null || tracingChannel.hasSubscribers === false || asyncHooks == null) {
+    Promise.resolve(completion).catch(() => {
+    });
+    return;
+  }
+  const context = message;
+  let asyncResource;
+  let asyncEndPublished = false;
+  const safePublish = (publish) => {
+    try {
+      publish();
+    } catch {
+    }
+  };
+  const publishAsyncEnd = ({ result, error: error62 }) => {
+    if (asyncEndPublished) return;
+    asyncEndPublished = true;
+    if (error62 !== void 0) {
+      context.error = recordResult ? redactTelemetryCredentials2(error62) : /* @__PURE__ */ new Error("AI SDK operation failed");
+      safePublish(() => tracingChannel.error.publish(context));
+    }
+    if (recordResult && result !== void 0) context.result = redactTelemetryCredentials2(result);
+    safePublish(() => tracingChannel.asyncEnd.publish(context));
+  };
+  safePublish(() => {
+    tracingChannel.start.runStores(context, () => {
+      asyncResource = new asyncHooks.AsyncResource("ai.telemetry");
+    });
+  });
+  safePublish(() => tracingChannel.end.publish(context));
+  Promise.resolve(completion).then((result) => publishAsyncEnd({ result }), (error62) => publishAsyncEnd({ error: error62 }));
+  return { run: (execute) => asyncResource == null ? execute() : asyncResource.runInAsyncScope(execute) };
+}
+function getGlobalTelemetryIntegrations2() {
+  return globalThis.AI_SDK_TELEMETRY_INTEGRATIONS ?? [];
+}
+function filterTelemetryEvent2(event, telemetry) {
+  const hideInputs = telemetry.recordInputs === false;
+  const hideOutputs = telemetry.recordOutputs === false;
+  if (!hideInputs && !hideOutputs || event == null || typeof event !== "object") return event;
+  const filtered = Object.assign(Object.create(Object.getPrototypeOf(event)), event);
+  const replace = (fields) => {
+    for (const [key, value3] of Object.entries(fields)) if (Object.hasOwn(event, key)) filtered[key] = value3;
+  };
+  const isSpeech = filtered.operationId === "ai.generateSpeech";
+  if (hideInputs) {
+    replace({
+      instructions: void 0,
+      system: void 0,
+      prompt: void 0,
+      messages: [],
+      promptMessages: [],
+      experimental_steeringMessages: [],
+      tools: void 0,
+      stepTools: void 0,
+      schema: void 0,
+      schemaName: void 0,
+      schemaDescription: void 0,
+      ...typeof filtered.output === "object" ? { output: void 0 } : {},
+      providerOptions: {},
+      value: "",
+      values: [],
+      query: "",
+      documents: [],
+      state: Array.isArray(filtered.state) ? [] : typeof filtered.state === "string" ? "" : {},
+      questions: {},
+      fields: {},
+      referenceDate: void 0,
+      ...isSpeech ? { text: "" } : {}
+    });
+    if (filtered.toolCall != null) filtered.toolCall = {
+      ...filtered.toolCall,
+      input: void 0
+    };
+    if (filtered.toolOutput != null) filtered.toolOutput = {
+      ...filtered.toolOutput,
+      input: void 0
+    };
+    if (Array.isArray(filtered.ranking)) filtered.ranking = filtered.ranking.map((entry) => "document" in entry ? {
+      ...entry,
+      document: typeof entry.document === "string" ? "" : {}
+    } : entry);
+  }
+  if (hideOutputs) {
+    replace({
+      content: [],
+      ...!isSpeech ? { text: "" } : {},
+      reasoning: Array.isArray(filtered.reasoning) ? [] : void 0,
+      reasoningText: void 0,
+      files: [],
+      sources: [],
+      toolCalls: [],
+      staticToolCalls: [],
+      dynamicToolCalls: [],
+      toolResults: [],
+      staticToolResults: [],
+      dynamicToolResults: [],
+      responseMessages: [],
+      object: void 0,
+      objectText: "",
+      embedding: [],
+      embeddings: [],
+      ranking: [],
+      answers: {},
+      segments: [],
+      words: []
+    });
+    if (filtered.toolOutput != null) filtered.toolOutput = {
+      ...filtered.toolOutput,
+      output: void 0,
+      error: void 0
+    };
+  }
+  replace({
+    providerMetadata: void 0,
+    error: filtered.error == null ? filtered.error : /* @__PURE__ */ new Error("AI SDK operation failed")
+  });
+  for (const key of ["toolCall", "toolOutput"]) {
+    const toolEvent = filtered[key];
+    if (toolEvent != null && typeof toolEvent === "object") filtered[key] = {
+      ...toolEvent,
+      providerMetadata: void 0,
+      ..."error" in toolEvent ? { error: toolEvent.error == null ? toolEvent.error : /* @__PURE__ */ new Error("AI SDK operation failed") } : {}
+    };
+  }
+  for (const key of ["request", "response"]) {
+    const filterMetadata = (metadata4) => {
+      if (metadata4 == null || typeof metadata4 !== "object") return metadata4;
+      const filteredMetadata = { ...metadata4 };
+      delete filteredMetadata.body;
+      if (key === "request" ? hideInputs : hideOutputs) {
+        if ("messages" in metadata4) filteredMetadata.messages = [];
+        if ("instructions" in metadata4) filteredMetadata.instructions = void 0;
+      }
+      return filteredMetadata;
+    };
+    const metadata3 = filtered[key];
+    if (metadata3 != null) filtered[key] = Array.isArray(metadata3) ? metadata3.map(filterMetadata) : filterMetadata(metadata3);
+  }
+  if (Array.isArray(filtered.steps)) filtered.steps = filtered.steps.map((step) => filterTelemetryEvent2(step, telemetry));
+  if (Object.hasOwn(event, "finalStep")) filtered.finalStep = filterTelemetryEvent2(filtered.finalStep, telemetry);
+  return filtered;
+}
+function augmentEvent2(event, telemetry, filterContext = false) {
+  const augmentedEvent = Object.assign(Object.create(Object.getPrototypeOf(event)), event, {
+    recordInputs: telemetry.recordInputs,
+    recordOutputs: telemetry.recordOutputs,
+    functionId: telemetry.functionId,
+    aiVersion: VERSION7
+  });
+  if (filterContext && event != null && typeof event === "object" && "runtimeContext" in event) augmentedEvent.runtimeContext = filterIncludedContext2({
+    context: event.runtimeContext,
+    includeContext: telemetry.includeRuntimeContext
+  });
+  if (filterContext && event != null && typeof event === "object") {
+    if ("toolsContext" in event) augmentedEvent.toolsContext = filterToolsContext2({
+      toolsContext: event.toolsContext,
+      includeToolsContext: telemetry.includeToolsContext
+    });
+    else if ("toolContext" in event && event.toolContext != null && "toolCall" in event && event.toolCall != null && typeof event.toolCall === "object" && "toolName" in event.toolCall) augmentedEvent.toolContext = filterToolContext2({
+      toolName: event.toolCall.toolName,
+      toolContext: event.toolContext,
+      includeToolsContext: telemetry.includeToolsContext
+    });
+  }
+  return redactTelemetryCredentials2(filterTelemetryEvent2(augmentedEvent, telemetry));
+}
+function createTelemetryDispatcher2({ telemetry }) {
+  if (telemetry?.isEnabled === false) return {};
+  const localIntegrations = telemetry?.integrations;
+  const integrations = localIntegrations != null ? asArray3(localIntegrations) : getGlobalTelemetryIntegrations2();
+  const telemetryMetadata = {
+    recordInputs: telemetry?.recordInputs,
+    recordOutputs: telemetry?.recordOutputs,
+    functionId: telemetry?.functionId,
+    includeRuntimeContext: telemetry?.includeRuntimeContext,
+    includeToolsContext: telemetry?.includeToolsContext
+  };
+  const recordResult = telemetry?.recordInputs !== false && telemetry?.recordOutputs !== false;
+  const mergeTelemetryCallback = (key, deprecatedKey) => {
+    const integrationCallbacks = integrations.map((integration) => {
+      const callback = integration[key] ?? (deprecatedKey == null ? void 0 : integration[deprecatedKey]);
+      return typeof callback === "function" ? callback.bind(integration) : void 0;
+    }).filter(Boolean).map((callback) => (event) => callback(augmentEvent2(event, telemetryMetadata)));
+    if (integrationCallbacks.length === 0) return;
+    const mergedIntegrationCallback = mergeCallbacks2(...integrationCallbacks);
+    return async (event) => {
+      await mergedIntegrationCallback(event);
+    };
+  };
+  const onStepEnd = mergeTelemetryCallback("onStepEnd");
+  const onStepFinish = mergeTelemetryCallback("onStepFinish");
+  const executeLanguageModelCallWrappers = integrations.map((integration) => integration.executeLanguageModelCall?.bind(integration)).filter(Boolean);
+  const executeToolWrappers = integrations.map((integration) => integration.executeTool?.bind(integration)).filter(Boolean);
+  return {
+    runInTracingChannelSpan: async ({ type, event, execute }) => await runWithTracingChannelSpan2({
+      type,
+      event: augmentEvent2(event, telemetryMetadata, true)
+    }, execute, recordResult),
+    startTracingChannelContext: ({ type, event, completion }) => openTelemetryChannelSpanContext2({
+      message: {
+        type,
+        event: augmentEvent2(event, telemetryMetadata, true)
+      },
+      completion,
+      recordResult
+    }),
+    onStart: mergeTelemetryCallback("onStart"),
+    onStepStart: mergeTelemetryCallback("onStepStart"),
+    onLanguageModelCallStart: mergeTelemetryCallback("onLanguageModelCallStart"),
+    onLanguageModelCallEnd: mergeTelemetryCallback("onLanguageModelCallEnd"),
+    onToolExecutionStart: mergeTelemetryCallback("onToolExecutionStart"),
+    onToolExecutionEnd: mergeTelemetryCallback("onToolExecutionEnd"),
+    onStepEnd: onStepEnd == null && onStepFinish == null ? void 0 : mergeCallbacks2(onStepEnd, onStepFinish),
+    onStepError: mergeTelemetryCallback("onStepError"),
+    onObjectStepStart: mergeTelemetryCallback("onObjectStepStart"),
+    onObjectStepEnd: mergeTelemetryCallback("onObjectStepEnd"),
+    onEmbedStart: mergeTelemetryCallback("onEmbedStart"),
+    onEmbedEnd: mergeTelemetryCallback("onEmbedEnd"),
+    onRerankStart: mergeTelemetryCallback("onRerankStart"),
+    onRerankEnd: mergeTelemetryCallback("onRerankEnd"),
+    experimental_onDecideStart: mergeTelemetryCallback("experimental_onDecideStart", "experimental_onEvaluateStart"),
+    experimental_onDecisionModelCallStart: mergeTelemetryCallback("experimental_onDecisionModelCallStart", "experimental_onEvaluationModelCallStart"),
+    experimental_onDecisionModelCallEnd: mergeTelemetryCallback("experimental_onDecisionModelCallEnd", "experimental_onEvaluationModelCallEnd"),
+    experimental_onDecideEnd: mergeTelemetryCallback("experimental_onDecideEnd", "experimental_onEvaluateEnd"),
+    experimental_onExtractStart: mergeTelemetryCallback("experimental_onExtractStart"),
+    experimental_onExtractionModelCallStart: mergeTelemetryCallback("experimental_onExtractionModelCallStart"),
+    experimental_onExtractionModelCallEnd: mergeTelemetryCallback("experimental_onExtractionModelCallEnd"),
+    experimental_onExtractEnd: mergeTelemetryCallback("experimental_onExtractEnd"),
+    experimental_onStreamTranscriptionStart: mergeTelemetryCallback("experimental_onStreamTranscriptionStart"),
+    experimental_onStreamTranscriptionEnd: mergeTelemetryCallback("experimental_onStreamTranscriptionEnd"),
+    onEnd: mergeTelemetryCallback("onEnd"),
+    onAbort: mergeTelemetryCallback("onAbort"),
+    onError: mergeTelemetryCallback("onError"),
+    /**
+    * Runs provider calls inside integration-specific context so
+    * auto-instrumented provider requests can be associated with model work.
+    */
+    executeLanguageModelCall: async ({ execute, ...event }) => {
+      const augmentedEvent = augmentEvent2(event, telemetryMetadata);
+      let wrappedExecute = execute;
+      for (const executeWrapper of executeLanguageModelCallWrappers) {
+        const innerExecute = wrappedExecute;
+        wrappedExecute = async () => {
+          const originals = /* @__PURE__ */ new Map();
+          const redact = (original) => {
+            const redacted = redactTelemetryCredentials2(original);
+            if (redacted !== original) originals.set(redacted, original);
+            return redacted;
+          };
+          const restore = (value3) => originals.has(value3) ? originals.get(value3) : value3;
+          try {
+            return restore(await executeWrapper({
+              ...augmentedEvent,
+              execute: async () => {
+                try {
+                  return redact(await innerExecute());
+                } catch (error62) {
+                  throw redact(error62);
+                }
+              }
+            }));
+          } catch (error62) {
+            throw restore(error62);
+          }
+        };
+      }
+      return await runWithTracingChannelSpan2({
+        type: "languageModelCall",
+        event: augmentedEvent
+      }, wrappedExecute, recordResult);
+    },
+    /**
+    * Composes all `executeTool` wrappers around the original tool execution.
+    * Each wrapper receives an `execute` function that calls the next wrapper in
+    * the chain, so integrations can establish nested telemetry context before
+    * delegating to the underlying tool.
+    */
+    executeTool: async ({ execute, ...event }) => {
+      const augmentedEvent = augmentEvent2(event, telemetryMetadata);
+      let wrappedExecute = execute;
+      for (const executeWrapper of executeToolWrappers) {
+        const innerExecute = wrappedExecute;
+        wrappedExecute = () => executeWrapper({
+          ...augmentedEvent,
+          execute: innerExecute
+        });
+      }
+      return await wrappedExecute();
+    }
+  };
+}
+var encoder$12 = new TextEncoder();
+var encoder2 = new TextEncoder();
+
+// ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/index.js
+var name$1110 = "AI_InvalidStreamPartError";
+var marker$1111 = `vercel.ai.error.${name$1110}`;
+var symbol$1112 = Symbol.for(marker$1111);
+var name$108 = "AI_NoImageGeneratedError";
+var marker$108 = `vercel.ai.error.${name$108}`;
+var symbol$108 = Symbol.for(marker$108);
+var name$98 = "AI_NoObjectGeneratedError";
+var marker$98 = `vercel.ai.error.${name$98}`;
+var symbol$98 = Symbol.for(marker$98);
+var name$88 = "AI_NoSpeechGeneratedError";
+var marker$88 = `vercel.ai.error.${name$88}`;
+var symbol$88 = Symbol.for(marker$88);
+var name$78 = "AI_NoTranscriptGeneratedError";
+var marker$78 = `vercel.ai.error.${name$78}`;
+var symbol$78 = Symbol.for(marker$78);
+var name$68 = "AI_NoTranslationGeneratedError";
+var marker$68 = `vercel.ai.error.${name$68}`;
+var symbol$68 = Symbol.for(marker$68);
+var name$58 = "AI_NoVideoGeneratedError";
+var marker$58 = `vercel.ai.error.${name$58}`;
+var symbol$58 = Symbol.for(marker$58);
+var name$48 = "AI_StreamProviderError";
+var marker$48 = `vercel.ai.error.${name$48}`;
+var symbol$48 = Symbol.for(marker$48);
+var name$38 = "AI_ToolChoiceViolationError";
+var marker$38 = `vercel.ai.error.${name$38}`;
+var symbol$38 = Symbol.for(marker$38);
+var name$28 = "AI_UIMessageStreamError";
+var marker$28 = `vercel.ai.error.${name$28}`;
+var symbol$28 = Symbol.for(marker$28);
+var name$121 = "AI_MessageConversionError";
+var marker$121 = `vercel.ai.error.${name$121}`;
+var symbol$123 = Symbol.for(marker$121);
+var generateSteeringId2 = createIdGenerator3({
+  prefix: "steer",
+  size: 24
+});
+var steeringRunStarter2 = /* @__PURE__ */ Symbol.for("vercel.ai.steering.start");
+var DefaultSteering2 = class {
+  constructor() {
+    this.state = "idle";
+    this.endReason = "finished";
+    this.pending = [];
+    this.queued = [];
+    this.taken = [];
+    this.outcomes = /* @__PURE__ */ new Map();
+    this.interruptRequested = false;
+  }
+  steer(message, options2) {
+    const isNew = options2?.id == null || !this.outcomes.has(options2.id);
+    const outcome = this.add({
+      message,
+      id: options2?.id,
+      target: this.pending
+    });
+    if (options2?.interrupt === true && isNew) this.requestInterrupt();
+    return outcome;
+  }
+  requestInterrupt() {
+    const onInterrupt = this.onInterrupt;
+    if (onInterrupt == null) {
+      this.interruptRequested = true;
+      return;
+    }
+    this.onInterrupt = void 0;
+    onInterrupt();
+  }
+  queue(message, options2) {
+    return this.add({
+      message,
+      id: options2?.id,
+      target: this.queued
+    });
+  }
+  add({ message, id = generateSteeringId2(), target }) {
+    const existingOutcome = this.outcomes.get(id);
+    if (existingOutcome != null) return existingOutcome;
+    const userMessage = typeof message === "string" ? {
+      role: "user",
+      content: message
+    } : message;
+    const outcome = this.state === "ended" ? Promise.resolve({
+      type: "not-delivered",
+      id,
+      message: userMessage,
+      reason: this.endReason
+    }) : new Promise((resolve7) => {
+      target.push({
+        id,
+        message: userMessage,
+        resolve: resolve7
+      });
+    });
+    this.outcomes.set(id, outcome);
+    return outcome;
+  }
+  [steeringRunStarter2]() {
+    if (this.state !== "idle") throw new InvalidArgumentError4({
+      parameter: "experimental_steering",
+      value: this,
+      message: "The steering object was already used by a generation. Create a new one with experimental_createSteering() for each call."
+    });
+    this.state = "running";
+    return {
+      hasPendingMessages: () => this.state === "running" && this.pending.length > 0,
+      promoteQueuedMessage: () => {
+        const next = this.state === "running" ? this.queued.shift() : void 0;
+        if (next == null) return false;
+        this.pending.push(next);
+        return true;
+      },
+      takeMessages: () => {
+        if (this.state !== "running") return [];
+        this.taken = [...this.taken, ...this.pending];
+        this.pending = [];
+        this.interruptRequested = false;
+        return this.taken.map(({ message }) => message);
+      },
+      watchInterrupt: (onInterrupt) => {
+        if (this.state !== "running") return () => {
+        };
+        if (this.interruptRequested) {
+          this.interruptRequested = false;
+          onInterrupt();
+          return () => {
+          };
+        }
+        this.onInterrupt = onInterrupt;
+        return () => {
+          if (this.onInterrupt === onInterrupt) this.onInterrupt = void 0;
+        };
+      },
+      resolveTakenMessages: ({ stepNumber, sentMessages }) => {
+        const taken = this.taken;
+        this.taken = [];
+        const delivered = [];
+        for (const { id, message, resolve: resolve7 } of taken) if (isSent2({
+          message,
+          sentMessages
+        })) {
+          delivered.push({
+            id,
+            message
+          });
+          resolve7({
+            type: "delivered",
+            id,
+            message,
+            stepNumber
+          });
+        } else resolve7({
+          type: "not-delivered",
+          id,
+          message,
+          reason: "removed-by-prepare-step"
+        });
+        return delivered;
+      },
+      end: (reason) => {
+        if (this.state !== "running") return;
+        const notDelivered = [
+          ...this.taken,
+          ...this.pending,
+          ...this.queued
+        ];
+        this.taken = [];
+        this.pending = [];
+        this.queued = [];
+        this.state = "ended";
+        this.endReason = reason;
+        this.interruptRequested = false;
+        this.onInterrupt = void 0;
+        for (const { id, message, resolve: resolve7 } of notDelivered) resolve7({
+          type: "not-delivered",
+          id,
+          message,
+          reason
+        });
+      }
+    };
+  }
+};
+function isSent2({ message, sentMessages }) {
+  const content2 = normalizeContent2(message.content);
+  return sentMessages.some((sentMessage) => sentMessage === message || sentMessage.role === "user" && normalizeContent2(sentMessage.content) === content2);
+}
+function normalizeContent2(content2) {
+  return JSON.stringify((typeof content2 === "string" ? [{
+    type: "text",
+    text: content2
+  }] : content2).map(({ providerOptions: _providerOptions, ...part }) => part));
+}
+var originalGenerateId$42 = createIdGenerator3({
+  prefix: "aitxt",
+  size: 24
+});
+var originalGenerateCallId$102 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var JsonToSseTransformStream2 = class extends TransformStream {
+  constructor() {
+    super({
+      transform(part, controller) {
+        controller.enqueue(`data: ${JSON.stringify(part)}
+
+`);
+      },
+      flush(controller) {
+        controller.enqueue("data: [DONE]\n\n");
+      }
+    });
+  }
+};
+var z$12 = {
+  NEVER,
+  array: array2,
+  boolean: boolean4,
+  custom: custom2,
+  discriminatedUnion: discriminatedUnion2,
+  enum: _enum3,
+  extend: extend2,
+  int: int2,
+  literal: literal3,
+  looseObject: looseObject2,
+  maximum: _lte,
+  minLength: _minLength,
+  never: never2,
+  nonnegative: _nonnegative,
+  number: number4,
+  object: object2,
+  optional: optional2,
+  pipe: pipe2,
+  positive: _positive,
+  record: record5,
+  refine: refine2,
+  safeParse,
+  startsWith: _startsWith,
+  string: string4,
+  transform: transform2,
+  union: union2,
+  unknown: unknown3
+};
+var z5 = {
+  array,
+  boolean: boolean2,
+  custom,
+  discriminatedUnion,
+  instanceof: _instanceof,
+  lazy,
+  literal: literal2,
+  null: _null3,
+  number: number2,
+  object,
+  record: record4,
+  string: string2,
+  union,
+  unknown: unknown2
+};
+var jsonValueSchema$12 = z5.lazy(() => z5.union([
+  z5.null(),
+  z5.string(),
+  z5.number(),
+  z5.boolean(),
+  z5.record(z5.string(), jsonValueSchema$12.optional()),
+  z5.array(jsonValueSchema$12)
+]));
+var providerMetadataSchema$12 = z5.record(z5.string(), z5.record(z5.string(), jsonValueSchema$12.optional()));
+function createCitationSchema2(providerMetadataSchema3) {
+  return z$12.object({
+    source: z$12.discriminatedUnion("sourceType", [z$12.object({
+      type: z$12.literal("source"),
+      sourceType: z$12.literal("url"),
+      id: z$12.string(),
+      url: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      providerMetadata: z$12.optional(providerMetadataSchema3)
+    }), z$12.object({
+      type: z$12.literal("source"),
+      sourceType: z$12.literal("document"),
+      id: z$12.string(),
+      mediaType: z$12.string(),
+      title: z$12.string(),
+      filename: z$12.optional(z$12.string()),
+      providerMetadata: z$12.optional(providerMetadataSchema3)
+    })]),
+    startIndex: z$12.optional(z$12.number().check(z$12.int()).check(z$12.nonnegative())),
+    endIndex: z$12.optional(z$12.number().check(z$12.int()).check(z$12.nonnegative())),
+    citedText: z$12.optional(z$12.string())
+  });
+}
+var citationSchema2 = createCitationSchema2(providerMetadataSchema$12);
+var toolMetadataSchema$12 = z$12.record(z$12.string(), z$12.optional(jsonValueSchema$12));
+var uiMessageChunkSchema2 = lazySchema3(() => zodSchema3(z$12.union([
+  z$12.looseObject({
+    type: z$12.literal("text-start"),
+    id: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("text-delta"),
+    id: z$12.string(),
+    delta: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("text-end"),
+    id: z$12.string(),
+    citations: z$12.optional(z$12.array(citationSchema2)),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("error"),
+    errorText: z$12.string()
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-input-start"),
+    toolCallId: z$12.string(),
+    toolName: z$12.string(),
+    inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12),
+    toolMetadata: z$12.optional(toolMetadataSchema$12),
+    dynamic: z$12.optional(z$12.boolean()),
+    title: z$12.optional(z$12.string())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-input-delta"),
+    toolCallId: z$12.string(),
+    inputTextDelta: z$12.string()
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-input-available"),
+    toolCallId: z$12.string(),
+    toolName: z$12.string(),
+    input: z$12.unknown(),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12),
+    toolMetadata: z$12.optional(toolMetadataSchema$12),
+    dynamic: z$12.optional(z$12.boolean()),
+    title: z$12.optional(z$12.string())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-input-error"),
+    toolCallId: z$12.string(),
+    toolName: z$12.string(),
+    input: z$12.unknown(),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12),
+    toolMetadata: z$12.optional(toolMetadataSchema$12),
+    dynamic: z$12.optional(z$12.boolean()),
+    errorText: z$12.string(),
+    title: z$12.optional(z$12.string())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-approval-request"),
+    approvalId: z$12.string(),
+    toolCallId: z$12.string(),
+    approvalDescriptor: z$12.optional(z$12.unknown()),
+    inputSchemaInput: z$12.optional(z$12.unknown()),
+    reason: z$12.optional(z$12.string()),
+    isAutomatic: z$12.optional(z$12.boolean()),
+    signature: z$12.optional(z$12.string())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-approval-response"),
+    approvalId: z$12.string(),
+    approved: z$12.boolean(),
+    reason: z$12.optional(z$12.string()),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-output-available"),
+    toolCallId: z$12.string(),
+    output: z$12.unknown(),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12),
+    toolMetadata: z$12.optional(toolMetadataSchema$12),
+    dynamic: z$12.optional(z$12.boolean()),
+    preliminary: z$12.optional(z$12.boolean())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-output-error"),
+    toolCallId: z$12.string(),
+    errorText: z$12.string(),
+    providerExecuted: z$12.optional(z$12.boolean()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12),
+    toolMetadata: z$12.optional(toolMetadataSchema$12),
+    dynamic: z$12.optional(z$12.boolean())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("tool-output-denied"),
+    toolCallId: z$12.string()
+  }),
+  z$12.looseObject({
+    type: z$12.literal("reasoning-start"),
+    id: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("reasoning-delta"),
+    id: z$12.string(),
+    delta: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("reasoning-end"),
+    id: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("custom"),
+    kind: z$12.pipe(z$12.string(), z$12.transform((value3) => value3)),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("source-url"),
+    sourceId: z$12.string(),
+    url: z$12.string(),
+    title: z$12.optional(z$12.string()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("source-document"),
+    sourceId: z$12.string(),
+    mediaType: z$12.string(),
+    title: z$12.string(),
+    filename: z$12.optional(z$12.string()),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("file"),
+    url: z$12.string(),
+    mediaType: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("reasoning-file"),
+    url: z$12.string(),
+    mediaType: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema$12)
+  }),
+  z$12.looseObject({
+    type: z$12.literal("steering-message"),
+    id: z$12.string(),
+    parts: z$12.array(z$12.union([z$12.looseObject({
+      type: z$12.literal("text"),
+      text: z$12.string(),
+      providerMetadata: z$12.optional(providerMetadataSchema$12)
+    }), z$12.looseObject({
+      type: z$12.literal("file"),
+      mediaType: z$12.string(),
+      url: z$12.string(),
+      filename: z$12.optional(z$12.string()),
+      providerReference: z$12.optional(z$12.record(z$12.string(), z$12.string())),
+      providerMetadata: z$12.optional(providerMetadataSchema$12)
+    })]))
+  }),
+  z$12.looseObject({
+    type: z$12.custom((value3) => typeof value3 === "string" && value3.startsWith("data-"), { message: 'Type must start with "data-"' }),
+    id: z$12.optional(z$12.string()),
+    data: z$12.unknown(),
+    transient: z$12.optional(z$12.boolean())
+  }),
+  z$12.looseObject({ type: z$12.literal("start-step") }),
+  z$12.looseObject({ type: z$12.literal("finish-step") }),
+  z$12.looseObject({ type: z$12.literal("reset-step") }),
+  z$12.looseObject({
+    type: z$12.literal("start"),
+    messageId: z$12.optional(z$12.string()),
+    messageMetadata: z$12.optional(z$12.unknown())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("finish"),
+    finishReason: z$12.optional(z$12.enum([
+      "stop",
+      "length",
+      "content-filter",
+      "tool-calls",
+      "error",
+      "interrupted",
+      "other"
+    ])),
+    messageMetadata: z$12.optional(z$12.unknown())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("abort"),
+    reason: z$12.optional(z$12.string())
+  }),
+  z$12.looseObject({
+    type: z$12.literal("message-metadata"),
+    messageMetadata: z$12.unknown()
+  })
+])));
+var originalGenerateId$32 = createIdGenerator3({
+  prefix: "aitxt",
+  size: 24
+});
+var originalGenerateCallId$92 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var originalGenerateId$22 = createIdGenerator3({
+  prefix: "aitxt",
+  size: 24
+});
+var originalGenerateCallId$82 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var invalid3 = /* @__PURE__ */ Symbol("invalid");
+function normalizeJsonValue2(value3) {
+  const path = [];
+  const normalized = normalize2(value3, path, /* @__PURE__ */ new Set());
+  return normalized === invalid3 ? {
+    success: false,
+    path
+  } : {
+    success: true,
+    value: normalized
+  };
+}
+function normalize2(value3, path, ancestors) {
+  switch (typeof value3) {
+    case "string":
+    case "boolean":
+      return value3;
+    case "number":
+      return Number.isFinite(value3) ? value3 : invalid3;
+    case "object": {
+      if (value3 === null) return value3;
+      if (ancestors.has(value3)) return invalid3;
+      ancestors.add(value3);
+      const normalized = Array.isArray(value3) ? normalizeArray2(value3, path, ancestors) : normalizeObject2(value3, path, ancestors);
+      ancestors.delete(value3);
+      return normalized;
+    }
+    default:
+      return invalid3;
+  }
+}
+function normalizeArray2(array3, path, ancestors) {
+  let copy;
+  for (let index = 0; index < array3.length; index++) {
+    const element = array3[index];
+    path.push(index);
+    const normalized = normalize2(element, path, ancestors);
+    if (normalized === invalid3) return invalid3;
+    path.pop();
+    if (copy != null) copy.push(normalized);
+    else if (normalized !== element) {
+      copy = array3.slice(0, index);
+      copy.push(normalized);
+    }
+  }
+  return copy ?? array3;
+}
+function normalizeObject2(object3, path, ancestors) {
+  if (!isPlainObject4(object3) || hasEnumerableSymbolKey2(object3)) return invalid3;
+  const keys = Object.keys(object3);
+  let copy;
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    if (key === "__proto__") {
+      copy ??= copyProperties2(object3, keys, index);
+      continue;
+    }
+    const property = object3[key];
+    let normalized = property;
+    if (property !== void 0) {
+      path.push(key);
+      normalized = normalize2(property, path, ancestors);
+      if (normalized === invalid3) return invalid3;
+      path.pop();
+    }
+    if (copy != null) copy[key] = normalized;
+    else if (normalized !== property) {
+      copy = copyProperties2(object3, keys, index);
+      copy[key] = normalized;
+    }
+  }
+  return copy ?? object3;
+}
+function copyProperties2(object3, keys, count) {
+  const copy = {};
+  for (let index = 0; index < count; index++) copy[keys[index]] = object3[keys[index]];
+  return copy;
+}
+function isPlainObject4(object3) {
+  const constructor = object3.constructor;
+  if (typeof constructor !== "function") return true;
+  const prototype = constructor.prototype;
+  return prototype !== null && typeof prototype === "object" && Object.prototype.hasOwnProperty.call(prototype, "isPrototypeOf");
+}
+function hasEnumerableSymbolKey2(object3) {
+  const symbols = Object.getOwnPropertySymbols(object3);
+  for (let index = 0; index < symbols.length; index++) if (Object.prototype.propertyIsEnumerable.call(object3, symbols[index])) return true;
+  return false;
+}
+var jsonValueSchema2 = z$12.pipe(z$12.unknown(), z$12.transform((value3, context) => {
+  const result = normalizeJsonValue2(value3);
+  if (!result.success) {
+    context.issues.push({
+      code: "custom",
+      message: "Invalid JSON value. Expected null, a string, a finite number, a boolean, an array, or an object.",
+      input: value3,
+      path: result.path
+    });
+    return z$12.NEVER;
+  }
+  return result.value;
+}));
+var validatedJsonValueSchema2 = z$12.custom();
+var toolMetadataSchema2 = z$12.pipe(jsonValueSchema2, z$12.record(z$12.string(), validatedJsonValueSchema2));
+var providerMetadataSchema2 = z$12.pipe(jsonValueSchema2, z$12.record(z$12.string(), z$12.record(z$12.string(), validatedJsonValueSchema2)));
+var providerReferenceSchema$12 = z$12.record(z$12.string(), z$12.string());
+var uiCitationSchema2 = createCitationSchema2(providerMetadataSchema2);
+function arrayUntilFirstInvalidElement2(selectElementSchema) {
+  return z$12.pipe(z$12.array(z$12.unknown()), z$12.transform((elements, context) => {
+    const validatedElements = [];
+    for (const [index, element] of elements.entries()) {
+      const result = z$12.safeParse(selectElementSchema(element), element);
+      if (!result.success) {
+        for (const issue2 of result.error.issues) context.issues.push({
+          ...issue2,
+          path: [index, ...issue2.path]
+        });
+        return z$12.NEVER;
+      }
+      validatedElements.push(result.data);
+    }
+    return validatedElements;
+  }));
+}
+var uiMessagesSchema2 = lazySchema3(() => {
+  const approvalRequestedSchema = z$12.object({
+    id: z$12.string(),
+    approved: z$12.optional(z$12.never()),
+    descriptor: z$12.optional(z$12.unknown()),
+    requestReason: z$12.optional(z$12.string()),
+    reason: z$12.optional(z$12.never()),
+    isAutomatic: z$12.optional(z$12.boolean()),
+    signature: z$12.optional(z$12.string()),
+    inputSchemaInput: z$12.optional(z$12.unknown())
+  });
+  const approvalRespondedSchema = z$12.extend(approvalRequestedSchema, {
+    approved: z$12.boolean(),
+    reason: z$12.optional(z$12.string())
+  });
+  const approvalGrantedSchema = z$12.extend(approvalRespondedSchema, { approved: z$12.literal(true) });
+  const approvalDeniedSchema = z$12.extend(approvalRespondedSchema, { approved: z$12.literal(false) });
+  const steeringMessagePartSchema = z$12.discriminatedUnion("type", [z$12.object({
+    type: z$12.literal("text"),
+    text: z$12.string(),
+    providerMetadata: z$12.optional(providerMetadataSchema2)
+  }), z$12.object({
+    type: z$12.literal("file"),
+    mediaType: z$12.string(),
+    filename: z$12.optional(z$12.string()),
+    url: z$12.string(),
+    providerReference: z$12.optional(providerReferenceSchema$12),
+    providerMetadata: z$12.optional(providerMetadataSchema2)
+  })]);
+  const invalidPartTypeMessage = 'Invalid UI message part type. Expected a known part type (for example "text" or "dynamic-tool") or a type starting with "data-" or "tool-".';
+  const staticPartSchema = z$12.discriminatedUnion("type", [
+    z$12.object({
+      type: z$12.literal("text"),
+      text: z$12.string(),
+      citations: z$12.optional(arrayUntilFirstInvalidElement2(() => uiCitationSchema2)),
+      state: z$12.optional(z$12.enum(["streaming", "done"])),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("reasoning"),
+      id: z$12.optional(z$12.string()),
+      text: z$12.string(),
+      state: z$12.optional(z$12.enum(["streaming", "done"])),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("custom"),
+      kind: z$12.string(),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("source-url"),
+      sourceId: z$12.string(),
+      url: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("source-document"),
+      sourceId: z$12.string(),
+      mediaType: z$12.string(),
+      title: z$12.string(),
+      filename: z$12.optional(z$12.string()),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("file"),
+      mediaType: z$12.string(),
+      filename: z$12.optional(z$12.string()),
+      url: z$12.string(),
+      providerReference: z$12.optional(providerReferenceSchema$12),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("reasoning-file"),
+      mediaType: z$12.string(),
+      url: z$12.string(),
+      providerMetadata: z$12.optional(providerMetadataSchema2)
+    }),
+    z$12.object({
+      type: z$12.literal("steering-message"),
+      id: z$12.string(),
+      parts: arrayUntilFirstInvalidElement2(() => steeringMessagePartSchema)
+    }),
+    z$12.object({ type: z$12.literal("step-start") })
+  ], { error: (issue2) => issue2.code === "invalid_union" ? invalidPartTypeMessage : void 0 });
+  const dataPartSchema = z$12.object({
+    type: z$12.string().check(z$12.startsWith("data-")),
+    id: z$12.optional(z$12.string()),
+    data: z$12.unknown()
+  });
+  const dynamicToolPartSchema = z$12.discriminatedUnion("state", [
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("input-streaming"),
+      input: z$12.optional(z$12.unknown()),
+      rawInput: z$12.optional(z$12.string()),
+      inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      approval: z$12.optional(z$12.never())
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("input-available"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: z$12.optional(z$12.never())
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("approval-requested"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalRequestedSchema
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("approval-responded"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalRespondedSchema
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-available"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.unknown(),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
+      preliminary: z$12.optional(z$12.boolean()),
+      approval: z$12.optional(approvalGrantedSchema)
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-error"),
+      input: z$12.optional(z$12.unknown()),
+      rawInput: z$12.optional(z$12.unknown()),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.string(),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: z$12.optional(approvalGrantedSchema)
+    }),
+    z$12.object({
+      type: z$12.literal("dynamic-tool"),
+      dynamic: z$12.optional(z$12.literal(false)),
+      toolName: z$12.string(),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-denied"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalDeniedSchema
+    })
+  ]);
+  const toolPartSchema = z$12.discriminatedUnion("state", [
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("input-streaming"),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      input: z$12.optional(z$12.unknown()),
+      rawInput: z$12.optional(z$12.string()),
+      inputEncoding: z$12.optional(z$12.enum(["json", "text"])),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      approval: z$12.optional(z$12.never())
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("input-available"),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      input: z$12.unknown(),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: z$12.optional(z$12.never())
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("approval-requested"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalRequestedSchema
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("approval-responded"),
+      input: z$12.unknown(),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalRespondedSchema
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-available"),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      input: z$12.unknown(),
+      output: z$12.unknown(),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
+      preliminary: z$12.optional(z$12.boolean()),
+      approval: z$12.optional(approvalGrantedSchema)
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-error"),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      input: z$12.optional(z$12.unknown()),
+      rawInput: z$12.optional(z$12.unknown()),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.string(),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      resultProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: z$12.optional(approvalGrantedSchema)
+    }),
+    z$12.object({
+      type: z$12.string().check(z$12.startsWith("tool-")),
+      toolCallId: z$12.string(),
+      title: z$12.optional(z$12.string()),
+      toolMetadata: z$12.optional(toolMetadataSchema2),
+      state: z$12.literal("output-denied"),
+      providerExecuted: z$12.optional(z$12.boolean()),
+      input: z$12.unknown(),
+      output: z$12.optional(z$12.never()),
+      errorText: z$12.optional(z$12.never()),
+      callProviderMetadata: z$12.optional(providerMetadataSchema2),
+      approval: approvalDeniedSchema
+    })
+  ]);
+  const messageSchema = z$12.object({
+    id: z$12.string(),
+    role: z$12.enum([
+      "system",
+      "user",
+      "assistant"
+    ]),
+    metadata: z$12.optional(z$12.unknown()),
+    parts: arrayUntilFirstInvalidElement2((part) => {
+      const type = part?.type;
+      if (typeof type === "string") {
+        if (type.startsWith("data-")) return dataPartSchema;
+        if (type.startsWith("tool-")) return toolPartSchema;
+        if (type === "dynamic-tool") return dynamicToolPartSchema;
+      }
+      return staticPartSchema;
+    })
+  }).check((context) => {
+    const message = context.value;
+    if (message.role !== "assistant" && message.parts.length === 0) context.issues.push({
+      continue: true,
+      origin: "array",
+      code: "too_small",
+      minimum: 1,
+      inclusive: true,
+      input: message.parts,
+      path: ["parts"],
+      message: "Message must contain at least one part"
+    });
+  });
+  return zodSchema3(arrayUntilFirstInvalidElement2(() => messageSchema).check(z$12.minLength(1, "Messages array must not be empty")));
+});
+function setOwn2(object3, key, value3) {
+  Object.defineProperty(object3, key, {
+    value: value3,
+    enumerable: true,
+    configurable: true,
+    writable: true
+  });
+}
+function createRestrictedTelemetryDispatcher$32({ telemetry }) {
+  const dispatcher = createTelemetryDispatcher2({ telemetry });
+  return {
+    ...dispatcher,
+    onStart: (event) => dispatcher.onStart?.({
+      ...event,
+      runtimeContext: filterIncludedContext2({
+        context: event.runtimeContext,
+        includeContext: telemetry?.includeRuntimeContext
+      })
+    }),
+    onEnd: (event) => dispatcher.onEnd?.({
+      ...event,
+      runtimeContext: filterIncludedContext2({
+        context: event.runtimeContext,
+        includeContext: telemetry?.includeRuntimeContext
+      })
+    })
+  };
+}
+function validateEmbeddingDimensions2(dimensions) {
+  if (dimensions !== void 0 && (!Number.isInteger(dimensions) || dimensions <= 0)) throw new InvalidArgumentError4({
+    parameter: "dimensions",
+    value: dimensions,
+    message: "dimensions must be a positive integer"
+  });
+}
+var originalGenerateCallId$72 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+async function embed({ model: modelArg, value: value3, dimensions, providerOptions, maxRetries: maxRetriesArg, abortSignal, headers, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$72 } = {} }) {
+  validateEmbeddingDimensions2(dimensions);
+  const model = resolveEmbeddingModel2(modelArg);
+  const { maxRetries, retry } = prepareRetries2({
+    maxRetries: maxRetriesArg,
+    abortSignal
+  });
+  const resolvedOnStart = onStart ?? experimental_onStart;
+  const resolvedOnEnd = onEnd ?? experimental_onEnd;
+  const headersWithUserAgent = withUserAgentSuffix3(headers ?? {}, `ai/${VERSION7}`);
+  const callId = generateCallId();
+  const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
+  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
+  const startEvent = {
+    callId,
+    operationId: "ai.embed",
+    runtimeContext,
+    provider: model.provider,
+    modelId: model.modelId,
+    value: value3,
+    dimensions,
+    maxRetries,
+    headers: headersWithUserAgent,
+    providerOptions
+  };
+  return await runInTracingChannelSpan({
+    type: "embed",
+    event: startEvent,
+    execute: async () => {
+      await notify2({
+        event: startEvent,
+        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
+      });
+      try {
+        const { embedding, usage, warnings, response, providerMetadata } = await retry(async () => {
+          const embedCallId = generateCallId();
+          await notify2({
+            event: {
+              callId,
+              embedCallId,
+              operationId: "ai.embed.doEmbed",
+              provider: model.provider,
+              modelId: model.modelId,
+              values: [value3],
+              dimensions
+            },
+            callbacks: [telemetryDispatcher.onEmbedStart]
+          });
+          const modelResponse = await model.doEmbed({
+            values: [value3],
+            dimensions,
+            abortSignal,
+            headers: headersWithUserAgent,
+            providerOptions
+          });
+          const embedding2 = modelResponse.embeddings[0];
+          const usage2 = modelResponse.usage ?? { tokens: NaN };
+          await notify2({
+            event: {
+              callId,
+              embedCallId,
+              operationId: "ai.embed.doEmbed",
+              provider: model.provider,
+              modelId: model.modelId,
+              values: [value3],
+              embeddings: modelResponse.embeddings,
+              usage: usage2
+            },
+            callbacks: [telemetryDispatcher.onEmbedEnd]
+          });
+          if (embedding2 == null) throw new InvalidResponseDataError({
+            data: modelResponse.embeddings,
+            message: "No embedding generated."
+          });
+          return {
+            embedding: embedding2,
+            usage: usage2,
+            warnings: modelResponse.warnings ?? [],
+            providerMetadata: modelResponse.providerMetadata,
+            response: modelResponse.response
+          };
+        });
+        logWarnings2({
+          warnings,
+          provider: model.provider,
+          model: model.modelId
+        });
+        await notify2({
+          event: {
+            callId,
+            operationId: "ai.embed",
+            runtimeContext,
+            provider: model.provider,
+            modelId: model.modelId,
+            value: value3,
+            embedding,
+            usage,
+            warnings,
+            providerMetadata,
+            response
+          },
+          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
+        });
+        return new DefaultEmbedResult({
+          value: value3,
+          embedding,
+          usage,
+          warnings,
+          providerMetadata,
+          response
+        });
+      } catch (error62) {
+        await telemetryDispatcher.onError?.({
+          callId,
+          error: error62
+        });
+        throw error62;
+      }
+    }
+  });
+}
+var DefaultEmbedResult = class {
+  constructor(options2) {
+    this.value = options2.value;
+    this.embedding = options2.embedding;
+    this.usage = options2.usage;
+    this.warnings = options2.warnings;
+    this.providerMetadata = options2.providerMetadata;
+    this.response = options2.response;
+  }
+};
+function getEmbeddingModelMaxInputBytesPerCall2(model) {
+  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL3];
+}
+function getEmbeddingModelProviderOptionsTransformer2(model) {
+  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER3];
+}
+function splitArray2(array3, chunkSize) {
+  if (chunkSize <= 0) throw new InvalidArgumentError4({
+    parameter: "chunkSize",
+    value: chunkSize,
+    message: "chunkSize must be greater than 0"
+  });
+  const result = [];
+  for (let i = 0; i < array3.length; i += chunkSize) result.push(array3.slice(i, i + chunkSize));
+  return result;
+}
+var originalGenerateCallId$62 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+async function embedMany2({ model: modelArg, values, dimensions, maxParallelCalls = Infinity, maxRetries: maxRetriesArg, abortSignal, headers, providerOptions, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$62 } = {} }) {
+  validateEmbeddingDimensions2(dimensions);
+  const model = resolveEmbeddingModel2(modelArg);
+  const { maxRetries, retry } = prepareRetries2({
+    maxRetries: maxRetriesArg,
+    abortSignal
+  });
+  const resolvedOnStart = onStart ?? experimental_onStart;
+  const resolvedOnEnd = onEnd ?? experimental_onEnd;
+  const headersWithUserAgent = withUserAgentSuffix3(headers ?? {}, `ai/${VERSION7}`);
+  const callId = generateCallId();
+  const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
+  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
+  const startEvent = {
+    callId,
+    operationId: "ai.embedMany",
+    runtimeContext,
+    provider: model.provider,
+    modelId: model.modelId,
+    value: values,
+    dimensions,
+    maxRetries,
+    headers: headersWithUserAgent,
+    providerOptions
+  };
+  return await runInTracingChannelSpan({
+    type: "embedMany",
+    event: startEvent,
+    execute: async () => {
+      await notify2({
+        event: startEvent,
+        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
+      });
+      try {
+        const [maxEmbeddingsPerCall, maxInputBytesPerCall, supportsParallelCalls] = await Promise.all([
+          model.maxEmbeddingsPerCall,
+          getEmbeddingModelMaxInputBytesPerCall2(model),
+          model.supportsParallelCalls
+        ]);
+        const hasEmbeddingLimit = maxEmbeddingsPerCall != null && maxEmbeddingsPerCall !== Infinity;
+        const hasInputByteLimit = maxInputBytesPerCall != null && maxInputBytesPerCall !== Infinity;
+        if (!hasEmbeddingLimit && !hasInputByteLimit) {
+          const { embeddings: embeddings2, usage, warnings: warnings2, response, providerMetadata: providerMetadata2 } = await retry(async () => {
+            const embedCallId = generateCallId();
+            await notify2({
+              event: {
+                callId,
+                embedCallId,
+                operationId: "ai.embedMany.doEmbed",
+                provider: model.provider,
+                modelId: model.modelId,
+                values,
+                dimensions
+              },
+              callbacks: [telemetryDispatcher.onEmbedStart]
+            });
+            const modelResponse = await model.doEmbed({
+              values,
+              dimensions,
+              abortSignal,
+              headers: headersWithUserAgent,
+              providerOptions
+            });
+            const embeddings3 = modelResponse.embeddings;
+            const usage2 = modelResponse.usage ?? { tokens: NaN };
+            await notify2({
+              event: {
+                callId,
+                embedCallId,
+                operationId: "ai.embedMany.doEmbed",
+                provider: model.provider,
+                modelId: model.modelId,
+                values,
+                embeddings: embeddings3,
+                usage: usage2
+              },
+              callbacks: [telemetryDispatcher.onEmbedEnd]
+            });
+            return {
+              embeddings: embeddings3,
+              usage: usage2,
+              warnings: modelResponse.warnings ?? [],
+              providerMetadata: modelResponse.providerMetadata,
+              response: modelResponse.response
+            };
+          });
+          validateEmbeddingCount2({
+            embeddings: embeddings2,
+            values
+          });
+          logWarnings2({
+            warnings: warnings2,
+            provider: model.provider,
+            model: model.modelId
+          });
+          await notify2({
+            event: {
+              callId,
+              operationId: "ai.embedMany",
+              runtimeContext,
+              provider: model.provider,
+              modelId: model.modelId,
+              value: values,
+              embedding: embeddings2,
+              usage,
+              warnings: warnings2,
+              providerMetadata: providerMetadata2,
+              response: [response]
+            },
+            callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
+          });
+          return new DefaultEmbedManyResult2({
+            values,
+            embeddings: embeddings2,
+            usage,
+            warnings: warnings2,
+            providerMetadata: providerMetadata2,
+            responses: [response]
+          });
+        }
+        const valueChunks = splitByEmbeddingLimits2({
+          values,
+          maxEmbeddingsPerCall: hasEmbeddingLimit ? maxEmbeddingsPerCall : Infinity,
+          maxInputBytesPerCall: hasInputByteLimit ? maxInputBytesPerCall : Infinity
+        });
+        const providerOptionsTransformer = getEmbeddingModelProviderOptionsTransformer2(model);
+        const embeddings = [];
+        const warnings = [];
+        const responses = [];
+        let tokens2 = 0;
+        let providerMetadata;
+        const parallelChunks = splitArray2(valueChunks, supportsParallelCalls ? maxParallelCalls : 1);
+        let nextChunkStartIndex = 0;
+        for (const parallelChunk of parallelChunks) {
+          const results = await Promise.all(parallelChunk.map(async (chunk) => {
+            const startIndex = nextChunkStartIndex;
+            nextChunkStartIndex += chunk.length;
+            const chunkProviderOptions = providerOptionsTransformer ? await providerOptionsTransformer({
+              providerOptions,
+              values,
+              startIndex,
+              endIndex: startIndex + chunk.length
+            }) : providerOptions;
+            const result = await retry(async () => {
+              const embedCallId = generateCallId();
+              await notify2({
+                event: {
+                  callId,
+                  embedCallId,
+                  operationId: "ai.embedMany.doEmbed",
+                  provider: model.provider,
+                  modelId: model.modelId,
+                  values: chunk,
+                  dimensions
+                },
+                callbacks: [telemetryDispatcher.onEmbedStart]
+              });
+              const modelResponse = await model.doEmbed({
+                values: chunk,
+                dimensions,
+                abortSignal,
+                headers: headersWithUserAgent,
+                providerOptions: chunkProviderOptions
+              });
+              const chunkEmbeddings = modelResponse.embeddings;
+              const usage = modelResponse.usage ?? { tokens: NaN };
+              await notify2({
+                event: {
+                  callId,
+                  embedCallId,
+                  operationId: "ai.embedMany.doEmbed",
+                  provider: model.provider,
+                  modelId: model.modelId,
+                  values: chunk,
+                  embeddings: chunkEmbeddings,
+                  usage
+                },
+                callbacks: [telemetryDispatcher.onEmbedEnd]
+              });
+              return {
+                embeddings: chunkEmbeddings,
+                usage,
+                warnings: modelResponse.warnings ?? [],
+                providerMetadata: modelResponse.providerMetadata,
+                response: modelResponse.response
+              };
+            });
+            validateEmbeddingCount2({
+              embeddings: result.embeddings,
+              values: chunk
+            });
+            return result;
+          }));
+          for (const result of results) {
+            embeddings.push(...result.embeddings);
+            warnings.push(...result.warnings);
+            responses.push(result.response);
+            tokens2 += result.usage.tokens;
+            if (result.providerMetadata) {
+              if (!providerMetadata) providerMetadata = { ...result.providerMetadata };
+              else for (const [providerName, metadata3] of Object.entries(result.providerMetadata)) setOwn2(providerMetadata, providerName, {
+                ...getOwn2(providerMetadata, providerName),
+                ...metadata3
+              });
+            }
+          }
+        }
+        logWarnings2({
+          warnings,
+          provider: model.provider,
+          model: model.modelId
+        });
+        await notify2({
+          event: {
+            callId,
+            operationId: "ai.embedMany",
+            runtimeContext,
+            provider: model.provider,
+            modelId: model.modelId,
+            value: values,
+            embedding: embeddings,
+            usage: { tokens: tokens2 },
+            warnings,
+            providerMetadata,
+            response: responses
+          },
+          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
+        });
+        return new DefaultEmbedManyResult2({
+          values,
+          embeddings,
+          usage: { tokens: tokens2 },
+          warnings,
+          providerMetadata,
+          responses
+        });
+      } catch (error62) {
+        await telemetryDispatcher.onError?.({
+          callId,
+          error: error62
+        });
+        throw error62;
+      }
+    }
+  });
+}
+function validateEmbeddingCount2({ embeddings, values }) {
+  if (embeddings.length !== values.length) throw new InvalidResponseDataError({
+    data: embeddings,
+    message: `Expected ${values.length} embeddings, but received ${embeddings.length}.`
+  });
+}
+var textEncoder2 = new TextEncoder();
+function splitByEmbeddingLimits2({ values, maxEmbeddingsPerCall, maxInputBytesPerCall }) {
+  if (maxEmbeddingsPerCall <= 0) throw new Error("maxEmbeddingsPerCall must be greater than 0");
+  if (maxInputBytesPerCall <= 0) throw new Error("maxInputBytesPerCall must be greater than 0");
+  if (values.length === 0) return [];
+  const chunks = [];
+  let currentChunk = [];
+  let currentInputBytes = 0;
+  for (const value3 of values) {
+    const inputBytes = textEncoder2.encode(value3).length;
+    if (currentChunk.length > 0 && (currentChunk.length >= maxEmbeddingsPerCall || currentInputBytes + inputBytes > maxInputBytesPerCall)) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentInputBytes = 0;
+    }
+    currentChunk.push(value3);
+    currentInputBytes += inputBytes;
+  }
+  chunks.push(currentChunk);
+  return chunks;
+}
+var DefaultEmbedManyResult2 = class {
+  constructor(options2) {
+    this.values = options2.values;
+    this.embeddings = options2.embeddings;
+    this.usage = options2.usage;
+    this.warnings = options2.warnings;
+    this.providerMetadata = options2.providerMetadata;
+    this.responses = options2.responses;
+  }
+};
+var originalGenerateCallId$52 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var originalGenerateCallId$42 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var originalGenerateId$12 = createIdGenerator3({
+  prefix: "aiobj",
+  size: 24
+});
+function createDownload2(options2) {
+  const download$1 = ({ url: url3, abortSignal }) => download2({
+    url: url3,
+    maxBytes: options2?.maxBytes,
+    abortSignal,
+    fetch: options2?.fetch
+  });
+  return ((requests) => Array.isArray(requests) ? Promise.all(requests.map((request) => request.isUrlSupportedByModel ? null : download$1(request))) : download$1(requests));
+}
+var { atob: atob$12 } = globalThis;
+var originalGenerateId2 = createIdGenerator3({
+  prefix: "aiobj",
+  size: 24
+});
+var originalGenerateCallId$32 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var defaultDownload$12 = createDownload2();
+var fileInlineDataSchema2 = z5.union([
+  z5.string(),
+  z5.custom(isUint8Array3, { message: "Must be a Uint8Array" }),
+  z5.custom(isArrayBuffer3, { message: "Must be an ArrayBuffer" }),
+  z5.custom(isBuffer3, { message: "Must be a Buffer" })
+]);
+var providerReferenceSchema2 = z5.record(z5.string(), z5.string());
+var textPartSchema2 = z5.object({
+  type: z5.literal("text"),
+  text: z5.string(),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var imagePartSchema2 = z5.object({
+  type: z5.literal("image"),
+  image: z5.union([
+    fileInlineDataSchema2,
+    z5.instanceof(URL),
+    providerReferenceSchema2
+  ]),
+  mediaType: z5.string().optional(),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var taggedFileDataSchema2 = z5.discriminatedUnion("type", [
+  z5.object({
+    type: z5.literal("data"),
+    data: fileInlineDataSchema2
+  }),
+  z5.object({
+    type: z5.literal("url"),
+    url: z5.instanceof(URL)
+  }),
+  z5.object({
+    type: z5.literal("reference"),
+    reference: providerReferenceSchema2
+  }),
+  z5.object({
+    type: z5.literal("text"),
+    text: z5.string()
+  })
+]);
+var taggedReasoningFileDataSchema2 = z5.discriminatedUnion("type", [z5.object({
+  type: z5.literal("data"),
+  data: fileInlineDataSchema2
+}), z5.object({
+  type: z5.literal("url"),
+  url: z5.instanceof(URL)
+})]);
+var filePartSchema2 = z5.object({
+  type: z5.literal("file"),
+  data: z5.union([
+    taggedFileDataSchema2,
+    fileInlineDataSchema2,
+    z5.instanceof(URL),
+    providerReferenceSchema2
+  ]),
+  filename: z5.string().optional(),
+  mediaType: z5.string(),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var reasoningPartSchema2 = z5.object({
+  type: z5.literal("reasoning"),
+  text: z5.string(),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var customPartSchema2 = z5.object({
+  type: z5.literal("custom"),
+  kind: z5.string().transform((value3) => value3),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var reasoningFilePartSchema2 = z5.object({
+  type: z5.literal("reasoning-file"),
+  data: z5.union([
+    taggedReasoningFileDataSchema2,
+    fileInlineDataSchema2,
+    z5.instanceof(URL)
+  ]),
+  mediaType: z5.string(),
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var toolCallPartSchema2 = z5.object({
+  type: z5.literal("tool-call"),
+  toolCallId: z5.string(),
+  toolName: z5.string(),
+  input: z5.unknown(),
+  providerOptions: providerMetadataSchema$12.optional(),
+  providerExecuted: z5.boolean().optional()
+});
+var outputSchema2 = z5.discriminatedUnion("type", [
+  z5.object({
+    type: z5.literal("text"),
+    value: z5.string(),
+    providerOptions: providerMetadataSchema$12.optional()
+  }),
+  z5.object({
+    type: z5.literal("json"),
+    value: jsonValueSchema$12,
+    providerOptions: providerMetadataSchema$12.optional()
+  }),
+  z5.object({
+    type: z5.literal("execution-denied"),
+    reason: z5.string().optional(),
+    providerOptions: providerMetadataSchema$12.optional()
+  }),
+  z5.object({
+    type: z5.literal("error-text"),
+    value: z5.string(),
+    providerOptions: providerMetadataSchema$12.optional()
+  }),
+  z5.object({
+    type: z5.literal("error-json"),
+    value: jsonValueSchema$12,
+    providerOptions: providerMetadataSchema$12.optional()
+  }),
+  z5.object({
+    type: z5.literal("content"),
+    value: z5.array(z5.union([
+      z5.object({
+        type: z5.literal("text"),
+        text: z5.string(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("file"),
+        data: taggedFileDataSchema2,
+        mediaType: z5.string(),
+        filename: z5.string().optional(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("file-data"),
+        data: z5.string(),
+        mediaType: z5.string(),
+        filename: z5.string().optional(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("file-url"),
+        url: z5.string(),
+        mediaType: z5.string().optional(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("file-id"),
+        fileId: z5.union([z5.string(), z5.record(z5.string(), z5.string())]),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("file-reference"),
+        providerReference: z5.record(z5.string(), z5.string()),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("image-data"),
+        data: z5.string(),
+        mediaType: z5.string(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("image-url"),
+        url: z5.string(),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("image-file-id"),
+        fileId: z5.union([z5.string(), z5.record(z5.string(), z5.string())]),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("image-file-reference"),
+        providerReference: z5.record(z5.string(), z5.string()),
+        providerOptions: providerMetadataSchema$12.optional()
+      }),
+      z5.object({
+        type: z5.literal("custom"),
+        providerOptions: providerMetadataSchema$12.optional()
+      })
+    ]))
+  })
+]);
+var toolResultPartSchema2 = z5.object({
+  type: z5.literal("tool-result"),
+  toolCallId: z5.string(),
+  toolName: z5.string(),
+  output: outputSchema2,
+  providerOptions: providerMetadataSchema$12.optional()
+});
+var toolApprovalRequestSchema2 = z5.object({
+  type: z5.literal("tool-approval-request"),
+  approvalId: z5.string(),
+  toolCallId: z5.string(),
+  reason: z5.string().optional(),
+  isAutomatic: z5.boolean().optional(),
+  signature: z5.string().optional(),
+  inputSchemaInput: z5.unknown().optional()
+});
+var toolApprovalResponseSchema2 = z5.object({
+  type: z5.literal("tool-approval-response"),
+  approvalId: z5.string(),
+  approved: z5.boolean(),
+  reason: z5.string().optional()
+});
+var systemModelMessageSchema2 = z5.object({
+  role: z5.literal("system"),
+  content: z5.string(),
+  providerOptions: providerMetadataSchema$12.optional(),
+  summary: z5.boolean().optional()
+});
+var userModelMessageSchema2 = z5.object({
+  role: z5.literal("user"),
+  content: z5.union([z5.string(), z5.array(z5.union([
+    textPartSchema2,
+    imagePartSchema2,
+    filePartSchema2
+  ]))]),
+  providerOptions: providerMetadataSchema$12.optional(),
+  summary: z5.boolean().optional()
+});
+var assistantModelMessageSchema2 = z5.object({
+  role: z5.literal("assistant"),
+  content: z5.union([z5.string(), z5.array(z5.union([
+    textPartSchema2,
+    customPartSchema2,
+    filePartSchema2,
+    reasoningPartSchema2,
+    reasoningFilePartSchema2,
+    toolCallPartSchema2,
+    toolResultPartSchema2,
+    toolApprovalRequestSchema2
+  ]))]),
+  providerOptions: providerMetadataSchema$12.optional(),
+  summary: z5.boolean().optional()
+});
+var toolModelMessageSchema2 = z5.object({
+  role: z5.literal("tool"),
+  content: z5.array(z5.union([toolResultPartSchema2, toolApprovalResponseSchema2])),
+  providerOptions: providerMetadataSchema$12.optional(),
+  summary: z5.boolean().optional()
+});
+var modelMessageSchema2 = z5.union([
+  systemModelMessageSchema2,
+  userModelMessageSchema2,
+  assistantModelMessageSchema2,
+  toolModelMessageSchema2
+]);
+var setupSchema2 = z$12.object({
+  token: z$12.string().check(z$12.refine((value3) => value3.trim().length > 0)),
+  url: z$12.string().check(z$12.refine((value3) => {
+    try {
+      const url3 = new URL(value3);
+      return (url3.protocol === "ws:" || url3.protocol === "wss:") && url3.hostname !== "";
+    } catch {
+      return false;
+    }
+  })),
+  expiresAt: z$12.optional(z$12.number().check(z$12.positive()).check(z$12.maximum(Number.MAX_SAFE_INTEGER))),
+  tools: z$12.optional(z$12.array(z$12.object({
+    type: z$12.literal("function"),
+    name: z$12.string().check(z$12.minLength(1)),
+    description: z$12.optional(z$12.string()),
+    parameters: z$12.record(z$12.string(), z$12.unknown())
+  })))
+});
+var name11 = "AI_NoSuchProviderError";
+var marker11 = `vercel.ai.error.${name11}`;
+var symbol12 = Symbol.for(marker11);
+function createRestrictedTelemetryDispatcher3({ telemetry }) {
+  const dispatcher = createTelemetryDispatcher2({ telemetry });
+  return {
+    ...dispatcher,
+    onStart: (event) => dispatcher.onStart?.({
+      ...event,
+      runtimeContext: filterIncludedContext2({
+        context: event.runtimeContext,
+        includeContext: telemetry?.includeRuntimeContext
+      })
+    }),
+    onEnd: (event) => dispatcher.onEnd?.({
+      ...event,
+      runtimeContext: filterIncludedContext2({
+        context: event.runtimeContext,
+        includeContext: telemetry?.includeRuntimeContext
+      })
+    })
+  };
+}
+var originalGenerateCallId$22 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+async function rerank({ model: modelArg, documents, query, topN, maxRetries: maxRetriesArg, abortSignal, headers, providerOptions, experimental_telemetry, telemetry = experimental_telemetry, runtimeContext = {}, onStart, experimental_onStart, onEnd, experimental_onEnd, _internal: { generateCallId = originalGenerateCallId$22 } = {} }) {
+  const model = resolveRerankingModel2(modelArg);
+  const callId = generateCallId();
+  const resolvedOnStart = onStart ?? experimental_onStart;
+  const resolvedOnEnd = onEnd ?? experimental_onEnd;
+  const telemetryDispatcher = createRestrictedTelemetryDispatcher3({ telemetry });
+  const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
+  if (documents.length === 0) {
+    await notify2({
+      event: {
+        callId,
+        operationId: "ai.rerank",
+        runtimeContext,
+        provider: model.provider,
+        modelId: model.modelId,
+        documents,
+        query,
+        topN,
+        maxRetries: maxRetriesArg ?? 2,
+        headers,
+        providerOptions
+      },
+      callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
+    });
+    await notify2({
+      event: {
+        callId,
+        operationId: "ai.rerank",
+        runtimeContext,
+        provider: model.provider,
+        modelId: model.modelId,
+        documents,
+        query,
+        ranking: [],
+        warnings: [],
+        providerMetadata: void 0,
+        response: {
+          timestamp: /* @__PURE__ */ new Date(),
+          modelId: model.modelId
+        }
+      },
+      callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
+    });
+    return new DefaultRerankResult({
+      originalDocuments: [],
+      ranking: [],
+      providerMetadata: void 0,
+      response: {
+        timestamp: /* @__PURE__ */ new Date(),
+        modelId: model.modelId
+      }
+    });
+  }
+  const { maxRetries, retry } = prepareRetries2({
+    maxRetries: maxRetriesArg,
+    abortSignal
+  });
+  const documentsToSend = typeof documents[0] === "string" ? {
+    type: "text",
+    values: documents
+  } : {
+    type: "object",
+    values: documents
+  };
+  const startEvent = {
+    callId,
+    operationId: "ai.rerank",
+    runtimeContext,
+    provider: model.provider,
+    modelId: model.modelId,
+    documents,
+    query,
+    topN,
+    maxRetries,
+    headers,
+    providerOptions
+  };
+  return await runInTracingChannelSpan({
+    type: "rerank",
+    event: startEvent,
+    execute: async () => {
+      await notify2({
+        event: startEvent,
+        callbacks: [resolvedOnStart, telemetryDispatcher.onStart]
+      });
+      try {
+        const { ranking, response, providerMetadata, warnings } = await retry(async () => {
+          await notify2({
+            event: {
+              callId,
+              operationId: "ai.rerank.doRerank",
+              provider: model.provider,
+              modelId: model.modelId,
+              documents,
+              documentsType: documentsToSend.type,
+              query,
+              topN
+            },
+            callbacks: [telemetryDispatcher.onRerankStart]
+          });
+          const modelResponse = await model.doRerank({
+            documents: documentsToSend,
+            query,
+            topN,
+            providerOptions,
+            abortSignal,
+            headers
+          });
+          const ranking2 = modelResponse.ranking;
+          await notify2({
+            event: {
+              callId,
+              operationId: "ai.rerank.doRerank",
+              provider: model.provider,
+              modelId: model.modelId,
+              documentsType: documentsToSend.type,
+              ranking: ranking2
+            },
+            callbacks: [telemetryDispatcher.onRerankEnd]
+          });
+          return {
+            ranking: ranking2,
+            providerMetadata: modelResponse.providerMetadata,
+            response: modelResponse.response,
+            warnings: modelResponse.warnings
+          };
+        });
+        validateRankingIndices({
+          ranking,
+          documents
+        });
+        logWarnings2({
+          warnings: warnings ?? [],
+          provider: model.provider,
+          model: model.modelId
+        });
+        await notify2({
+          event: {
+            callId,
+            operationId: "ai.rerank",
+            runtimeContext,
+            provider: model.provider,
+            modelId: model.modelId,
+            documents,
+            query,
+            ranking: ranking.map((ranking2) => ({
+              originalIndex: ranking2.index,
+              score: ranking2.relevanceScore,
+              document: documents[ranking2.index]
+            })),
+            warnings: warnings ?? [],
+            providerMetadata,
+            response: {
+              id: response?.id,
+              timestamp: response?.timestamp ?? /* @__PURE__ */ new Date(),
+              modelId: response?.modelId ?? model.modelId,
+              headers: response?.headers,
+              body: response?.body
+            }
+          },
+          callbacks: [resolvedOnEnd, telemetryDispatcher.onEnd]
+        });
+        return new DefaultRerankResult({
+          originalDocuments: documents,
+          ranking: ranking.map((ranking2) => ({
+            originalIndex: ranking2.index,
+            score: ranking2.relevanceScore,
+            document: documents[ranking2.index]
+          })),
+          providerMetadata,
+          response: {
+            id: response?.id,
+            timestamp: response?.timestamp ?? /* @__PURE__ */ new Date(),
+            modelId: response?.modelId ?? model.modelId,
+            headers: response?.headers,
+            body: response?.body
+          }
+        });
+      } catch (error62) {
+        await telemetryDispatcher.onError?.({
+          callId,
+          error: error62
+        });
+        throw error62;
+      }
+    }
+  });
+}
+function validateRankingIndices({ ranking, documents }) {
+  for (const { index } of ranking) if (!Number.isInteger(index) || index < 0 || index >= documents.length) throw new InvalidResponseDataError({
+    data: ranking,
+    message: `Invalid ranking index ${index}. Expected an integer between 0 and ${documents.length - 1}.`
+  });
+}
+var DefaultRerankResult = class {
+  constructor(options2) {
+    this.originalDocuments = options2.originalDocuments;
+    this.ranking = options2.ranking;
+    this.response = options2.response;
+    this.providerMetadata = options2.providerMetadata;
+  }
+  get rerankedDocuments() {
+    return this.ranking.map((ranking) => ranking.document);
+  }
+};
+var originalGenerateCallId$12 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var defaultDownload2 = createDownload2();
+var originalGenerateCallId2 = createIdGenerator3({
+  prefix: "call",
+  size: 24
+});
+var sequenceSchema = z$12.number().check(z$12.int()).check(z$12.nonnegative());
+var stringRecordSchema = z$12.record(z$12.string(), z$12.string());
+var bodyRecordSchema = z$12.record(z$12.string(), z$12.unknown());
+var abortRequestSchema = z$12.object({
+  type: z$12.literal("abort"),
+  requestId: z$12.string()
+});
+var resumeRequestSchema = z$12.object({
+  type: z$12.literal("resume"),
+  requestId: z$12.string(),
+  id: z$12.string(),
+  lastSequence: z$12.optional(sequenceSchema),
+  headers: stringRecordSchema,
+  body: bodyRecordSchema,
+  metadata: z$12.optional(z$12.unknown())
+});
+var sendRequestEnvelopeSchema = z$12.object({
+  type: z$12.literal("send"),
+  requestId: z$12.string(),
+  id: z$12.string(),
+  trigger: z$12.enum(["submit-message", "regenerate-message"]),
+  messageId: z$12.optional(z$12.string()),
+  messages: z$12.unknown(),
+  headers: stringRecordSchema,
+  body: bodyRecordSchema,
+  metadata: z$12.optional(z$12.unknown())
+});
+var requestFrameSchema = z$12.discriminatedUnion("type", [
+  abortRequestSchema,
+  resumeRequestSchema,
+  sendRequestEnvelopeSchema
+]);
+var responseEnvelopeSchema = z$12.looseObject({
+  type: z$12.string(),
+  requestId: z$12.string()
+});
+var startResponseSchema = z$12.object({
+  type: z$12.literal("start"),
+  requestId: z$12.string()
+});
+var chunkResponseSchema = z$12.object({
+  type: z$12.literal("chunk"),
+  requestId: z$12.string(),
+  sequence: sequenceSchema,
+  chunk: z$12.unknown()
+});
+var endResponseSchema = z$12.object({
+  type: z$12.literal("end"),
+  requestId: z$12.string()
+});
+var errorResponseSchema = z$12.object({
+  type: z$12.literal("error"),
+  requestId: z$12.string(),
+  errorText: z$12.optional(z$12.string())
+});
+var noActiveResponseSchema = z$12.object({
+  type: z$12.literal("no-active"),
+  requestId: z$12.string()
+});
+var responseFrameSchema = z$12.discriminatedUnion("type", [
+  startResponseSchema,
+  chunkResponseSchema,
+  endResponseSchema,
+  errorResponseSchema,
+  noActiveResponseSchema
+]);
+
+// ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/gateway/dist/gateway-realtime-auth.js
+var GATEWAY_REALTIME_SUBPROTOCOL3 = "ai-gateway-realtime.v1";
+var GATEWAY_TRANSCRIPTION_SUBPROTOCOL3 = "ai-gateway-transcription.v1";
+var GATEWAY_SPEECH_SUBPROTOCOL3 = "ai-gateway-speech.v1";
+var GATEWAY_AUTH_SUBPROTOCOL_PREFIX3 = "ai-gateway-auth.";
+var GATEWAY_TEAM_SUBPROTOCOL_PREFIX3 = "ai-gateway-team.";
+function getGatewayRealtimeProtocols3(token, options2) {
+  return buildGatewayProtocols3(GATEWAY_REALTIME_SUBPROTOCOL3, token, options2);
+}
+function getGatewayTranscriptionProtocols3(token, options2) {
+  return buildGatewayProtocols3(GATEWAY_TRANSCRIPTION_SUBPROTOCOL3, token, options2);
+}
+function getGatewaySpeechProtocols3(token, options2) {
+  return buildGatewayProtocols3(GATEWAY_SPEECH_SUBPROTOCOL3, token, options2);
+}
+function buildGatewayProtocols3(marker13, token, options2) {
+  const protocols = [marker13, `${GATEWAY_AUTH_SUBPROTOCOL_PREFIX3}${token}`];
+  if (options2?.teamIdOrSlug) protocols.push(`${GATEWAY_TEAM_SUBPROTOCOL_PREFIX3}${encodeSubprotocolValue3(options2.teamIdOrSlug)}`);
+  return protocols;
+}
+function encodeSubprotocolValue3(value3) {
+  const bytes = new TextEncoder().encode(value3);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
 }
 
 // ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/gateway/dist/gateway-error-f6798891.js
@@ -89580,7 +90421,7 @@ var GatewayRateLimitError3 = class extends GatewayError5 {
 };
 var name$79 = "GatewayModelNotFoundError";
 var symbol$79 = /* @__PURE__ */ Symbol.for(`vercel.ai.gateway.error.${name$79}`);
-var modelNotFoundParamSchema3 = lazySchema3(() => zodSchema3(z6.object({ modelId: z6.string() })));
+var modelNotFoundParamSchema3 = lazySchema2(() => zodSchema2(z6.object({ modelId: z6.string() })));
 var GatewayModelNotFoundError3 = class extends GatewayError5 {
   constructor({ message = "Model not found", statusCode = 404, modelId, cause, generationId } = {}) {
     super({
@@ -89654,7 +90495,7 @@ var GatewayFailedDependencyError3 = class extends GatewayError5 {
 };
 var name$39 = "GatewayForbiddenError";
 var symbol$39 = /* @__PURE__ */ Symbol.for(`vercel.ai.gateway.error.${name$39}`);
-var forbiddenParamSchema3 = lazySchema3(() => zodSchema3(z6.object({ ruleId: z6.string() })));
+var forbiddenParamSchema3 = lazySchema2(() => zodSchema2(z6.object({ ruleId: z6.string() })));
 var GatewayForbiddenError3 = class extends GatewayError5 {
   constructor({ message = "Forbidden", statusCode = 403, cause, generationId, ruleId } = {}) {
     super({
@@ -89674,7 +90515,7 @@ var GatewayForbiddenError3 = class extends GatewayError5 {
 };
 var name$29 = "GatewayAccessPolicyDeniedError";
 var symbol$29 = /* @__PURE__ */ Symbol.for(`vercel.ai.gateway.error.${name$29}`);
-var accessPolicyDeniedParamSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var accessPolicyDeniedParamSchema3 = lazySchema2(() => zodSchema2(z6.object({
   policyIds: z6.optional(z6.array(z6.string())),
   removedModels: z6.optional(z6.array(z6.string())),
   removedProviders: z6.optional(z6.array(z6.string()))
@@ -89699,7 +90540,7 @@ var GatewayAccessPolicyDeniedError3 = class extends GatewayError5 {
   }
 };
 var name$123 = "GatewayResponseError";
-var symbol$125 = /* @__PURE__ */ Symbol.for(`vercel.ai.gateway.error.${name$123}`);
+var symbol$124 = /* @__PURE__ */ Symbol.for(`vercel.ai.gateway.error.${name$123}`);
 var GatewayResponseError3 = class extends GatewayError5 {
   constructor({ message = "Invalid response from Gateway", statusCode = 502, response, validationError, cause, generationId, isRetryable } = {}) {
     super({
@@ -89709,18 +90550,18 @@ var GatewayResponseError3 = class extends GatewayError5 {
       generationId,
       isRetryable
     });
-    this[symbol$125] = true;
+    this[symbol$124] = true;
     this.name = name$123;
     this.type = "response_error";
     this.response = response;
     this.validationError = validationError;
   }
   static isInstance(error62) {
-    return GatewayError5.hasMarker(error62) && symbol$125 in error62;
+    return GatewayError5.hasMarker(error62) && symbol$124 in error62;
   }
 };
 async function createGatewayErrorFromResponse3({ response, statusCode, defaultMessage = "Gateway request failed", cause, authMethod, isRetryable }) {
-  const parseResult = await safeValidateTypes3({
+  const parseResult = await safeValidateTypes2({
     value: response,
     schema: gatewayErrorResponseSchema3
   });
@@ -89764,7 +90605,7 @@ async function createGatewayErrorFromResponse3({ response, statusCode, defaultMe
         generationId
       });
     case "model_not_found": {
-      const modelResult = await safeValidateTypes3({
+      const modelResult = await safeValidateTypes2({
         value: validatedResponse.error.param,
         schema: modelNotFoundParamSchema3
       });
@@ -89798,7 +90639,7 @@ async function createGatewayErrorFromResponse3({ response, statusCode, defaultMe
         generationId
       });
     case "forbidden": {
-      const ruleResult = await safeValidateTypes3({
+      const ruleResult = await safeValidateTypes2({
         value: validatedResponse.error.param,
         schema: forbiddenParamSchema3
       });
@@ -89811,7 +90652,7 @@ async function createGatewayErrorFromResponse3({ response, statusCode, defaultMe
       });
     }
     case "access_policy_denied": {
-      const paramResult = await safeValidateTypes3({
+      const paramResult = await safeValidateTypes2({
         value: validatedResponse.error.param,
         schema: accessPolicyDeniedParamSchema3
       });
@@ -89835,7 +90676,7 @@ async function createGatewayErrorFromResponse3({ response, statusCode, defaultMe
       });
   }
 }
-var gatewayErrorResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayErrorResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   error: z6.object({
     message: z6.string(),
     type: z6.nullish(z6.string()),
@@ -89847,7 +90688,7 @@ var gatewayErrorResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
 function extractApiCallResponse3(error62) {
   if (error62.data !== void 0) return error62.data;
   if (error62.responseBody != null) try {
-    return secureJsonParse3(error62.responseBody);
+    return secureJsonParse2(error62.responseBody);
   } catch {
     return error62.responseBody;
   }
@@ -89928,13 +90769,13 @@ var GATEWAY_AUTH_METHOD_HEADER3 = "ai-gateway-auth-method";
 var VERCEL_AI_GATEWAY_TEAM_HEADER3 = "x-vercel-ai-gateway-team";
 var VERCEL_OIDC_TOKEN_HEADER = "x-vercel-oidc-token";
 async function parseAuthMethod3(headers) {
-  const result = await safeValidateTypes3({
+  const result = await safeValidateTypes2({
     value: headers[GATEWAY_AUTH_METHOD_HEADER3],
     schema: gatewayAuthMethodSchema3
   });
   return result.success ? result.value : void 0;
 }
-var gatewayAuthMethodSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.literal("api-key"), z6.literal("oidc")])));
+var gatewayAuthMethodSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.literal("api-key"), z6.literal("oidc")])));
 var KNOWN_MODEL_TYPES3 = [
   "embedding",
   "decision",
@@ -89954,12 +90795,12 @@ var GatewayFetchMetadata3 = class {
   }
   async getAvailableModels() {
     try {
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi2({
         url: `${this.config.baseURL}/config`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler3(gatewayAvailableModelsResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler2(gatewayAvailableModelsResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -89973,16 +90814,16 @@ var GatewayFetchMetadata3 = class {
   async getCredits() {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const headers = this.config.headers ? await resolve6(this.config.headers) : void 0;
+      const headers = this.config.headers ? await resolve5(this.config.headers) : void 0;
       const url3 = new URL("/v1/credits", baseUrl.origin);
       const teamIdOrSlug = getTeamIdOrSlug3(headers);
       if (teamIdOrSlug) url3.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi2({
         url: url3.toString(),
         validateUrl: false,
         headers,
-        successfulResponseHandler: createJsonResponseHandler3(gatewayCreditsResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayCreditsResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -89998,7 +90839,7 @@ function getTeamIdOrSlug3(headers) {
   if (!headers) return void 0;
   for (const [name14, value3] of Object.entries(headers)) if (name14.toLowerCase() === "x-vercel-ai-gateway-team") return value3?.trim() || void 0;
 }
-var gatewayAvailableModelsResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({ models: z6.pipe(z6.array(z6.object({
+var gatewayAvailableModelsResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({ models: z6.pipe(z6.array(z6.object({
   id: z6.string(),
   name: z6.string(),
   description: z6.nullish(z6.string()),
@@ -90020,7 +90861,7 @@ var gatewayAvailableModelsResponseSchema3 = lazySchema3(() => zodSchema3(z6.obje
   }),
   modelType: z6.nullish(z6.string())
 })), z6.transform((models) => models.filter((m) => m.modelType == null || KNOWN_MODEL_TYPES3.includes(m.modelType)))) })));
-var gatewayCreditsResponseSchema3 = lazySchema3(() => zodSchema3(z6.pipe(z6.object({
+var gatewayCreditsResponseSchema3 = lazySchema2(() => zodSchema2(z6.pipe(z6.object({
   balance: z6.string(),
   total_used: z6.string()
 }), z6.transform(({ balance, total_used }) => ({
@@ -90044,12 +90885,12 @@ var GatewaySpendReport3 = class {
       if (params.provider) searchParams.set("provider", params.provider);
       if (params.credentialType) searchParams.set("credential_type", params.credentialType);
       if (params.tags && params.tags.length > 0) searchParams.set("tags", params.tags.join(","));
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi2({
         url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler3(gatewaySpendReportResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler2(gatewaySpendReportResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90061,7 +90902,7 @@ var GatewaySpendReport3 = class {
     }
   }
 };
-var gatewaySpendReportResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({ results: z6.array(z6.pipe(z6.object({
+var gatewaySpendReportResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({ results: z6.array(z6.pipe(z6.object({
   day: z6.optional(z6.string()),
   hour: z6.optional(z6.string()),
   user: z6.optional(z6.string()),
@@ -90096,12 +90937,12 @@ var GatewayGenerationInfoFetcher3 = class {
   async getGenerationInfo(params) {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi2({
         url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
-        successfulResponseHandler: createJsonResponseHandler3(gatewayGenerationInfoResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        successfulResponseHandler: createJsonResponseHandler2(gatewayGenerationInfoResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90113,7 +90954,7 @@ var GatewayGenerationInfoFetcher3 = class {
     }
   }
 };
-var gatewayGenerationInfoResponseSchema3 = lazySchema3(() => zodSchema3(z6.pipe(z6.object({ data: z6.pipe(z6.object({
+var gatewayGenerationInfoResponseSchema3 = lazySchema2(() => zodSchema2(z6.pipe(z6.object({ data: z6.pipe(z6.object({
   id: z6.string(),
   total_cost: z6.number(),
   market_cost: z6.nullish(z6.number()),
@@ -90156,17 +90997,17 @@ var gatewayGenerationInfoResponseSchema3 = lazySchema3(() => zodSchema3(z6.pipe(
 }))) }), z6.transform(({ data }) => data))));
 var REDACTED3 = "[redacted]";
 function withGatewayRequestTelemetryRedaction3(value3) {
-  if (!isRecord11(value3)) return value3;
+  if (!isRecord10(value3)) return value3;
   const body = value3;
   if (!hasSensitiveProviderOptions(body.providerOptions) && !hasRequestSensitiveProviderOptions(body.requests)) return value3;
-  return withTelemetryRedaction3(body, (redacted) => ({
+  return withTelemetryRedaction2(body, (redacted) => ({
     ...redacted,
     ...hasSensitiveProviderOptions(redacted.providerOptions) && { providerOptions: redactProviderOptions3(redacted.providerOptions) },
     ...Array.isArray(redacted.requests) && { requests: redacted.requests.map(redactRequestProviderOptions3) }
   }));
 }
 function redactRequestProviderOptions3(request) {
-  if (!isRecord11(request) || !isRecord11(request.options)) return request;
+  if (!isRecord10(request) || !isRecord10(request.options)) return request;
   const options2 = request.options;
   if (!hasSensitiveProviderOptions(options2.providerOptions)) return request;
   return {
@@ -90178,16 +91019,16 @@ function redactRequestProviderOptions3(request) {
   };
 }
 function redactProviderOptions3(value3) {
-  if (!isRecord11(value3)) return value3;
+  if (!isRecord10(value3)) return value3;
   const gateway4 = value3.gateway;
   const anthropic = value3.anthropic;
   return {
     ...value3,
-    ...isRecord11(gateway4) && gateway4.byok !== void 0 && { gateway: {
+    ...isRecord10(gateway4) && gateway4.byok !== void 0 && { gateway: {
       ...gateway4,
       byok: redactByok3(gateway4.byok)
     } },
-    ...isRecord11(anthropic) && hasAnthropicMcpTokenInServers(anthropic.mcpServers) && { anthropic: {
+    ...isRecord10(anthropic) && hasAnthropicMcpTokenInServers(anthropic.mcpServers) && { anthropic: {
       ...anthropic,
       mcpServers: redactAnthropicMcpServers(anthropic.mcpServers)
     } }
@@ -90195,31 +91036,31 @@ function redactProviderOptions3(value3) {
 }
 function redactAnthropicMcpServers(mcpServers) {
   if (!Array.isArray(mcpServers)) return mcpServers;
-  return mcpServers.map((server) => isRecord11(server) && server.authorizationToken != null ? {
+  return mcpServers.map((server) => isRecord10(server) && server.authorizationToken != null ? {
     ...server,
     authorizationToken: REDACTED3
   } : server);
 }
 function redactByok3(value3) {
   if (Array.isArray(value3)) return value3.map(redactByok3);
-  if (isRecord11(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok3(entry)]));
+  if (isRecord10(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok3(entry)]));
   return REDACTED3;
 }
 function hasByok3(providerOptions) {
-  return isRecord11(providerOptions) && isRecord11(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
+  return isRecord10(providerOptions) && isRecord10(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
 }
 function hasAnthropicMcpTokenInServers(mcpServers) {
-  return Array.isArray(mcpServers) && mcpServers.some((server) => isRecord11(server) && server.authorizationToken != null);
+  return Array.isArray(mcpServers) && mcpServers.some((server) => isRecord10(server) && server.authorizationToken != null);
 }
 function hasAnthropicMcpToken(providerOptions) {
-  return isRecord11(providerOptions) && isRecord11(providerOptions.anthropic) && hasAnthropicMcpTokenInServers(providerOptions.anthropic.mcpServers);
+  return isRecord10(providerOptions) && isRecord10(providerOptions.anthropic) && hasAnthropicMcpTokenInServers(providerOptions.anthropic.mcpServers);
 }
 function hasSensitiveProviderOptions(providerOptions) {
   return hasByok3(providerOptions) || hasAnthropicMcpToken(providerOptions);
 }
 function hasRequestSensitiveProviderOptions(requests) {
   return Array.isArray(requests) && requests.some((request) => {
-    if (!isRecord11(request) || !isRecord11(request.options)) return false;
+    if (!isRecord10(request) || !isRecord10(request.options)) return false;
     return hasSensitiveProviderOptions(request.options.providerOptions);
   });
 }
@@ -90240,13 +91081,13 @@ var GatewayBatch3 = class {
   async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
     assertTextBatchRequests3(requests);
     const modelId = validateSingleModel3(requests);
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     const idempotencyKey = getGatewayBatchIdempotencyKey3(providerOptions);
     const forwardedProviderOptions = omitGatewayIdempotencyKey3(providerOptions);
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi2({
         url: this.getBatchUrl("start"),
-        headers: combineHeaders3(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve6(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
+        headers: combineHeaders2(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve5(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
         body: withGatewayRequestTelemetryRedaction3({
           ...webhookUrl != null && { callbackUrl: webhookUrl },
           requests: requests.map((request) => ({
@@ -90257,8 +91098,8 @@ var GatewayBatch3 = class {
           })),
           ...forwardedProviderOptions != null && { providerOptions: forwardedProviderOptions }
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStartResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStartResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90280,14 +91121,14 @@ var GatewayBatch3 = class {
   * (`POST {baseURL}/batch/status`).
   */
   async doGetBatchStatus({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi2({
         url: this.getBatchUrl("status"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
         body: { batchId },
-        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90308,21 +91149,21 @@ var GatewayBatch3 = class {
   * server-side. The route responds 400 while the batch is non-terminal.
   */
   async doGetBatchResults({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { value: lines } = await postJsonToApi3({
+      const { value: lines } = await postJsonToApi2({
         url: this.getBatchUrl("results"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
         body: { batchId },
-        successfulResponseHandler: createJsonLinesResponseHandler3(gatewayBatchItemResultLineSchema3, { maxLineBytes: this.config.maxLineBytes }),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonLinesResponseHandler2(gatewayBatchItemResultLineSchema3, { maxLineBytes: this.config.maxLineBytes }),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
       });
-      return convertAsyncIteratorToReadableStream3(convertGatewayBatchResultLines3(lines));
+      return convertAsyncIteratorToReadableStream2(convertGatewayBatchResultLines3(lines));
     } catch (error62) {
       if (isAbortOrTimeoutError3(error62)) throw error62;
       throw await asGatewayError3(error62, await parseAuthMethod3(resolvedHeaders ?? {}));
@@ -90330,14 +91171,14 @@ var GatewayBatch3 = class {
   }
   /** Requests cancellation; status and partial results remain separate reads. */
   async doCancelBatch({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi2({
         url: this.getBatchUrl("cancel"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
         body: { batchId },
-        successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90376,11 +91217,11 @@ function maybeBase64EncodeFileData$13(data) {
 }
 function validateSingleModel3(requests) {
   const modelId = requests[0]?.modelId;
-  if (modelId == null) throw new InvalidArgumentError4({
+  if (modelId == null) throw new InvalidArgumentError3({
     argument: "requests",
     message: "The AI Gateway Batch API requires at least one request."
   });
-  for (const request of requests) if (request.modelId !== modelId) throw new InvalidArgumentError4({
+  for (const request of requests) if (request.modelId !== modelId) throw new InvalidArgumentError3({
     argument: "requests",
     message: `The AI Gateway Batch API requires all requests in a batch to use the same model. Found "${modelId}" and "${request.modelId}".`
   });
@@ -90416,7 +91257,7 @@ function isAbortOrTimeoutError3(error62) {
   return error62.name === "AbortError" || error62.name === "TimeoutError";
 }
 function convertGatewayBatchStatus3(body) {
-  const requestCounts = normalizeBatchRequestCounts3({
+  const requestCounts = normalizeBatchRequestCounts2({
     total: body.requestCounts?.total,
     pending: body.requestCounts?.pending,
     completed: body.requestCounts?.completed,
@@ -90447,7 +91288,7 @@ async function* convertGatewayBatchResultLines3(lines) {
     yield item;
   }
 }
-var gatewayBatchItemResultLineSchema3 = lazySchema3(() => zodSchema3(z6.catchall(z6.object({
+var gatewayBatchItemResultLineSchema3 = lazySchema2(() => zodSchema2(z6.catchall(z6.object({
   type: z6.literal("text"),
   id: z6.string(),
   status: z6.enum([
@@ -90483,17 +91324,17 @@ var gatewayBatchStatusFieldsSchema3 = () => z6.object({
   expiresAt: z6.nullish(z6.string()),
   providerMetadata: z6.nullish(gatewayBatchProviderMetadataSchema3())
 });
-var gatewayBatchStartResponseSchema3 = lazySchema3(() => zodSchema3(z6.extend(gatewayBatchStatusFieldsSchema3(), {
+var gatewayBatchStartResponseSchema3 = lazySchema2(() => zodSchema2(z6.extend(gatewayBatchStatusFieldsSchema3(), {
   batchId: z6.string(),
   warnings: z6.nullish(z6.array(z6.catchall(z6.object({
     requestId: z6.nullish(z6.string()),
     warning: z6.unknown()
   }), z6.unknown())))
 })));
-var gatewayBatchStatusResponseSchema3 = lazySchema3(() => zodSchema3(gatewayBatchStatusFieldsSchema3()));
+var gatewayBatchStatusResponseSchema3 = lazySchema2(() => zodSchema2(gatewayBatchStatusFieldsSchema3()));
 var GatewayLanguageModel5 = class GatewayLanguageModel6 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions3({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -90520,14 +91361,14 @@ var GatewayLanguageModel5 = class GatewayLanguageModel6 {
   async doGenerate(options2) {
     const { args, warnings } = await this.getArgs(options2);
     const { abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, false), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, false), await resolve5(this.config.o11yHeaders)),
         body: args,
-        successfulResponseHandler: createJsonResponseHandler3(z6.any()),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(z6.any()),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90550,14 +91391,14 @@ var GatewayLanguageModel5 = class GatewayLanguageModel6 {
   async doStream(options2) {
     const { args, warnings } = await this.getArgs(options2);
     const { abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { value: response, responseHeaders } = await postJsonToApi3({
+      const { value: response, responseHeaders } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, true), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, options2.headers, this.getModelConfigHeaders(this.modelId, true), await resolve5(this.config.o11yHeaders)),
         body: args,
-        successfulResponseHandler: createEventSourceResponseHandler3(z6.any()),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createEventSourceResponseHandler2(z6.any()),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90626,7 +91467,7 @@ function maybeBase64EncodeFileData3(data) {
 }
 var GatewayEmbeddingModel5 = class GatewayEmbeddingModel6 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions3({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -90645,18 +91486,18 @@ var GatewayEmbeddingModel5 = class GatewayEmbeddingModel6 {
     return this.config.provider;
   }
   async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           values,
           dimensions,
           ...providerOptions ? { providerOptions } : {}
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayEmbeddingResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayEmbeddingResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90708,7 +91549,7 @@ var gatewayEmbeddingWarningSchema3 = () => z6.discriminatedUnion("type", [
     message: z6.string()
   })
 ]);
-var gatewayEmbeddingResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayEmbeddingResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   embeddings: z6.array(z6.array(z6.number())),
   usage: z6.nullish(z6.object({ tokens: z6.number() })),
   warnings: z6.optional(z6.array(gatewayEmbeddingWarningSchema3())),
@@ -90716,7 +91557,7 @@ var gatewayEmbeddingResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
 })));
 var GatewayImageModel5 = class GatewayImageModel6 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions3({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -90744,11 +91585,11 @@ var GatewayImageModel5 = class GatewayImageModel6 {
       else delete requestProviderOptions.gateway;
       if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
     }
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           prompt,
           n,
@@ -90759,8 +91600,8 @@ var GatewayImageModel5 = class GatewayImageModel6 {
           ...files && { files: files.map((file2) => maybeEncodeImageFile3(file2)) },
           ...mask && { mask: maybeEncodeImageFile3(mask) }
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayImageResponseSchema3, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayImageResponseSchema3, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90801,13 +91642,13 @@ var GatewayImageModel5 = class GatewayImageModel6 {
 function maybeEncodeImageFile3(file2) {
   if (file2.type === "file" && file2.data instanceof Uint8Array) return {
     ...file2,
-    data: convertUint8ArrayToBase643(file2.data)
+    data: convertUint8ArrayToBase642(file2.data)
   };
   return file2;
 }
 function toImageModelImages3(images) {
   if (images.every((image) => typeof image === "string")) return images;
-  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array3(image) : image);
+  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array2(image) : image);
 }
 var providerMetadataEntrySchema$33 = () => z6.catchall(z6.object({ images: z6.optional(z6.array(z6.unknown())) }), z6.unknown());
 var gatewayImageWarningSchema3 = () => z6.discriminatedUnion("type", [
@@ -90836,7 +91677,7 @@ var gatewayImageUsageSchema3 = () => z6.object({
   outputTokens: z6.nullish(z6.number()),
   totalTokens: z6.nullish(z6.number())
 });
-var gatewayImageResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayImageResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   images: z6.array(z6.union([z6.string(), z6.instanceof(Uint8Array)])),
   mediaTypes: z6.optional(z6.array(z6.nullish(z6.string()))),
   isRetryable: z6.optional(z6.boolean()),
@@ -90857,11 +91698,11 @@ var GatewayVideoModel3 = class {
   }
   async doGenerate(options2) {
     const { headers, abortSignal } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders), { accept: "text/event-stream" }),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders), { accept: "text/event-stream" }),
         body: withGatewayRequestTelemetryRedaction3(this.buildRequestBody(options2)),
         successfulResponseHandler: async ({ response, url: url3, requestBodyValues }) => {
           if (response.body == null) throw new APICallError2({
@@ -90870,7 +91711,7 @@ var GatewayVideoModel3 = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader3 = parseJsonEventStream3({
+          const reader3 = parseJsonEventStream2({
             stream: response.body,
             schema: gatewayVideoEventSchema3,
             maxEventSize: MAX_RESULT_EVENT_SIZE3
@@ -90913,7 +91754,7 @@ var GatewayVideoModel3 = class {
             responseHeaders: Object.fromEntries([...response.headers])
           };
         },
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90943,17 +91784,17 @@ var GatewayVideoModel3 = class {
   }
   async doStart(options2) {
     const { headers, abortSignal, webhookUrl } = options2;
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi2({
         url: this.getStartUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           ...this.buildRequestBody(options2),
           ...webhookUrl && { callbackUrl: webhookUrl }
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStartResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStartResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -90975,14 +91816,14 @@ var GatewayVideoModel3 = class {
     }
   }
   async doStatus({ operation, abortSignal, headers }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi2({
         url: this.getStatusUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: { operation },
-        successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStatusResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStatusResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91061,7 +91902,7 @@ var GatewayVideoModel3 = class {
 function maybeEncodeVideoFile3(file2) {
   if (file2.type === "file" && file2.data instanceof Uint8Array) return {
     ...file2,
-    data: convertUint8ArrayToBase643(file2.data)
+    data: convertUint8ArrayToBase642(file2.data)
   };
   return file2;
 }
@@ -91103,7 +91944,7 @@ var gatewayVideoWarningSchema3 = () => z6.discriminatedUnion("type", [
     message: z6.string()
   })
 ]);
-var gatewayVideoEventSchema3 = lazySchema3(() => zodSchema3(z6.discriminatedUnion("type", [z6.object({
+var gatewayVideoEventSchema3 = lazySchema2(() => zodSchema2(z6.discriminatedUnion("type", [z6.object({
   type: z6.literal("result"),
   videos: z6.array(gatewayVideoDataSchema3()),
   warnings: z6.optional(z6.array(gatewayVideoWarningSchema3())),
@@ -91115,12 +91956,12 @@ var gatewayVideoEventSchema3 = lazySchema3(() => zodSchema3(z6.discriminatedUnio
   statusCode: z6.number(),
   param: z6.nullable(z6.unknown())
 })])));
-var gatewayVideoStartResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayVideoStartResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   operation: z6.unknown(),
   warnings: z6.nullish(z6.array(gatewayVideoWarningSchema3())),
   providerMetadata: z6.nullish(z6.record(z6.string(), providerMetadataEntrySchema$23()))
 })));
-var gatewayVideoStatusResponseSchema3 = lazySchema3(() => zodSchema3(z6.discriminatedUnion("status", [
+var gatewayVideoStatusResponseSchema3 = lazySchema2(() => zodSchema2(z6.discriminatedUnion("status", [
   z6.object({
     status: z6.literal("pending"),
     warnings: z6.nullish(z6.array(gatewayVideoWarningSchema3())),
@@ -91142,7 +91983,7 @@ var gatewayVideoStatusResponseSchema3 = lazySchema3(() => zodSchema3(z6.discrimi
     providerMetadata: z6.nullish(z6.record(z6.string(), providerMetadataEntrySchema$23()))
   })
 ])));
-var gatewayDecisionProviderOptionsSchema3 = lazySchema3(() => zodSchema3(z6.catchall(z6.object({ models: z6.optional(gatewayModelFallbacksSchema3()) }), z6.unknown())));
+var gatewayDecisionProviderOptionsSchema3 = lazySchema2(() => zodSchema2(z6.catchall(z6.object({ models: z6.optional(gatewayModelFallbacksSchema3()) }), z6.unknown())));
 var probabilitySchema3 = () => z6.number().check(z6.minimum(0)).check(z6.maximum(1));
 var questionSchema3 = () => z6.string().check(z6.minLength(1)).check(z6.maxLength(256));
 var directConditionSchema3 = () => z6.union([z6.catchall(z6.object({
@@ -91232,7 +92073,7 @@ function toGatewayStateParts3({ state, modelType, allowReferences = false }) {
       ...part,
       data: {
         type: "data",
-        data: typeof data === "string" ? data : convertUint8ArrayToBase643(data)
+        data: typeof data === "string" ? data : convertUint8ArrayToBase642(data)
       }
     };
   });
@@ -91260,7 +92101,7 @@ var GatewayDecisionModel3 = class {
       state,
       modelType: "decision"
     });
-    const gatewayOptions = await parseProviderOptions3({
+    const gatewayOptions = await parseProviderOptions2({
       provider: "gateway",
       providerOptions,
       schema: gatewayDecisionProviderOptionsSchema3
@@ -91269,11 +92110,11 @@ var GatewayDecisionModel3 = class {
       ...providerOptions,
       gateway: gatewayOptions
     };
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           stateParts,
           questions,
@@ -91281,8 +92122,8 @@ var GatewayDecisionModel3 = class {
           reasoning,
           ...validatedProviderOptions ? { providerOptions: validatedProviderOptions } : {}
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayDecisionResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayDecisionResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91332,7 +92173,7 @@ var gatewayDecisionAnswerSchema3 = () => z6.discriminatedUnion("type", [
   }),
   z6.object({ type: z6.literal("refusal") })
 ]);
-var gatewayDecisionResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayDecisionResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   answers: z6.record(z6.string(), gatewayDecisionAnswerSchema3()),
   model: z6.optional(z6.string()),
   rounding: z6.optional(z6.object({
@@ -91370,11 +92211,11 @@ var GatewayExtractionModel3 = class {
       modelType: "extraction",
       allowReferences: true
     });
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           stateParts,
           fields,
@@ -91383,8 +92224,8 @@ var GatewayExtractionModel3 = class {
           reasoning,
           ...providerOptions ? { providerOptions } : {}
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayExtractionResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayExtractionResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91473,7 +92314,7 @@ var gatewayExtractionWarningSchema3 = () => z6.union([gatewayWarningSchema3(), z
   type: "other",
   message: `Unknown warning: ${JSON.stringify(warning)}`
 })))]);
-var gatewayExtractionResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayExtractionResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   answers: z6.record(z6.string(), gatewayExtractionAnswerSchema3()),
   model: z6.nullish(z6.string()),
   usage: z6.nullish(z6.object({
@@ -91483,7 +92324,7 @@ var gatewayExtractionResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
   warnings: z6.nullish(z6.array(gatewayExtractionWarningSchema3())),
   providerMetadata: z6.nullish(z6.record(z6.string(), z6.record(z6.string(), z6.unknown())))
 })));
-var gatewayUnsupportedFieldErrorSchema3 = lazySchema3(() => zodSchema3(z6.object({ error: z6.object({
+var gatewayUnsupportedFieldErrorSchema3 = lazySchema2(() => zodSchema2(z6.object({ error: z6.object({
   type: z6.literal("invalid_request_error"),
   param: z6.object({
     name: z6.literal("AI_ExtractionUnsupportedFieldTypeError"),
@@ -91493,7 +92334,7 @@ var gatewayUnsupportedFieldErrorSchema3 = lazySchema3(() => zodSchema3(z6.object
 }) })));
 async function getUnsupportedField3(error62) {
   if (!APICallError2.isInstance(error62)) return void 0;
-  const result = await safeValidateTypes3({
+  const result = await safeValidateTypes2({
     value: extractApiCallResponse3(error62),
     schema: gatewayUnsupportedFieldErrorSchema3
   });
@@ -91519,19 +92360,19 @@ var GatewayRerankingModel3 = class {
     return this.config.provider;
   }
   async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           documents,
           query,
           ...topN != null ? { topN } : {},
           ...providerOptions ? { providerOptions } : {}
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayRerankingResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayRerankingResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91582,7 +92423,7 @@ var gatewayRerankingWarningSchema3 = () => z6.discriminatedUnion("type", [
     message: z6.string()
   })
 ]);
-var gatewayRerankingResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayRerankingResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   ranking: z6.array(z6.object({
     index: z6.number(),
     relevanceScore: z6.number()
@@ -91627,18 +92468,18 @@ var GatewayTranscriptionModel3 = class {
     return this.config.provider;
   }
   async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
-          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase643(audio) : audio,
+          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase642(audio) : audio,
           mediaType,
           ...providerOptions && { providerOptions }
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewayTranscriptionResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayTranscriptionResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91678,10 +92519,10 @@ var GatewayTranscriptionModel3 = class {
   }
   async doStream(options2) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders3(await resolve6(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
+    const headers = combineHeaders2(await resolve5(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod3(headers);
     const startFrame = withGatewayRequestTelemetryRedaction3({
-      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE3,
+      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE2,
       inputAudioFormat: options2.inputAudioFormat,
       ...options2.providerOptions != null && { providerOptions: options2.providerOptions },
       ...options2.includeRawChunks != null && { includeRawChunks: options2.includeRawChunks }
@@ -91731,7 +92572,7 @@ function toGatewayTranscriptionUrl3(baseURL, modelId) {
   return url3.toString();
 }
 function getProtocolsFromHeaders3(headers, { marker: marker13 = GATEWAY_TRANSCRIPTION_SUBPROTOCOL3, getProtocols = getGatewayTranscriptionProtocols3 } = {}) {
-  const normalizedHeaders = normalizeHeaders3(headers);
+  const normalizedHeaders = normalizeHeaders2(headers);
   const authorization = normalizedHeaders.authorization;
   const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : void 0;
   return token == null ? [marker13] : getProtocols(token, { teamIdOrSlug: normalizedHeaders[VERCEL_AI_GATEWAY_TEAM_HEADER3] });
@@ -91777,20 +92618,20 @@ function createGatewayTranscriptionStream3({ webSocket, url: url3, protocols, he
           while (true) {
             const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
-            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array3(value3) : value3;
+            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES3) {
               if (finished) break;
               socket.send(bytes.subarray(offset, offset + MAX_AUDIO_FRAME_BYTES3));
-              await waitForWebSocketBufferDrain3(socket);
+              await waitForWebSocketBufferDrain2(socket);
             }
           }
         } finally {
           reader3.releaseLock();
           if (audioReader === reader3) audioReader = void 0;
         }
-        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 }));
+        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
       };
-      connection = connectToWebSocket3({
+      connection = connectToWebSocket2({
         url: url3,
         protocols,
         headers,
@@ -91809,7 +92650,7 @@ function createGatewayTranscriptionStream3({ webSocket, url: url3, protocols, he
         },
         onMessageText: (text6) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart3(text6);
+          const part = parseTranscriptionStreamPart2(text6);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -91867,7 +92708,7 @@ var gatewayTranscriptionWarningSchema3 = () => z6.discriminatedUnion("type", [
     message: z6.string()
   })
 ]);
-var gatewayTranscriptionResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayTranscriptionResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   text: z6.string(),
   segments: z6.optional(z6.array(z6.object({
     text: z6.string(),
@@ -91895,11 +92736,11 @@ var GatewaySpeechModel3 = class {
     return this.config.provider;
   }
   async doGenerate({ text: text6, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
+        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
           text: text6,
           ...voice && { voice },
@@ -91909,8 +92750,8 @@ var GatewaySpeechModel3 = class {
           ...language && { language },
           ...providerOptions && { providerOptions }
         }),
-        successfulResponseHandler: createJsonResponseHandler3(gatewaySpeechResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewaySpeechResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -91935,10 +92776,10 @@ var GatewaySpeechModel3 = class {
   }
   async doStream(options2) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders3(await resolve6(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
+    const headers = combineHeaders2(await resolve5(this.config.headers ?? {}), options2.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod3(headers);
     const startFrame = withGatewayRequestTelemetryRedaction3({
-      type: SPEECH_STREAM_START_FRAME_TYPE3,
+      type: SPEECH_STREAM_START_FRAME_TYPE2,
       ...options2.voice != null && { voice: options2.voice },
       ...options2.outputFormat != null && { outputFormat: options2.outputFormat },
       ...options2.instructions != null && { instructions: options2.instructions },
@@ -92038,23 +92879,23 @@ function createGatewaySpeechStream3({ webSocket, url: url3, protocols, headers, 
             for (const delta of pieces) {
               if (finished || textStopped) break;
               const frame = {
-                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3,
+                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2,
                 delta,
                 ...value3.voice != null && { voice: value3.voice },
                 ...first && value3.providerOptions != null && { providerOptions: value3.providerOptions }
               };
               first = false;
               socket.send(JSON.stringify(frame));
-              await waitForWebSocketBufferDrain3(socket);
+              await waitForWebSocketBufferDrain2(socket);
             }
           }
         } finally {
           reader3.releaseLock();
           if (textReader === reader3) textReader = void 0;
         }
-        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 }));
+        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
       };
-      connection = connectToWebSocket3({
+      connection = connectToWebSocket2({
         url: url3,
         protocols,
         headers,
@@ -92073,7 +92914,7 @@ function createGatewaySpeechStream3({ webSocket, url: url3, protocols, headers, 
         },
         onMessageText: async (messageText) => {
           if (finished) return;
-          const part = parseSpeechStreamPart3(messageText);
+          const part = parseSpeechStreamPart2(messageText);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -92134,7 +92975,7 @@ var gatewaySpeechWarningSchema3 = () => z6.discriminatedUnion("type", [
     message: z6.string()
   })
 ]);
-var gatewaySpeechResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewaySpeechResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   audio: z6.string(),
   warnings: z6.optional(z6.array(gatewaySpeechWarningSchema3())),
   usage: z6.optional(z6.record(z6.string(), z6.json())),
@@ -92188,11 +93029,11 @@ var GatewayRealtimeModelLive3 = class {
     this.assertConversationIntent(options2);
     return {
       url: toGatewayLiveUrl3(this.config.baseURL, this.modelId),
-      headers: removeUndefinedEntries3(await this.config.getHeaders())
+      headers: removeUndefinedEntries2(await this.config.getHeaders())
     };
   }
   parseServerEvent(frame) {
-    if (!isRecord11(frame) || typeof frame.type !== "string") return {
+    if (!isRecord10(frame) || typeof frame.type !== "string") return {
       type: "error",
       code: "invalid_server_event",
       message: "Invalid AI Gateway Live server event.",
@@ -92248,11 +93089,11 @@ var GatewayRealtimeModelLive3 = class {
     const input2 = config2.inputAudioFormat;
     const output2 = config2.outputAudioFormat;
     for (const [argument, format] of [["inputAudioFormat", input2], ["outputAudioFormat", output2]]) if (format != null && !isSupportedAudioFormat3(format)) throw new UnsupportedFunctionalityError2({ functionality: `AI Gateway Live ${argument} ${format.type} at ${format.rate ?? "an unspecified"} Hz; use audio/pcm at 16000 or 24000 Hz, or audio/pcma or audio/pcmu at 8000 Hz` });
-    if (input2 != null && output2 != null && (input2.type !== output2.type || input2.rate !== output2.rate)) throw new InvalidArgumentError4({
+    if (input2 != null && output2 != null && (input2.type !== output2.type || input2.rate !== output2.rate)) throw new InvalidArgumentError3({
       argument: "outputAudioFormat",
       message: "AI Gateway Live requires the same input and output audio format."
     });
-    return removeUndefinedEntries3(config2);
+    return removeUndefinedEntries2(config2);
   }
   assertConversationIntent(options2) {
     if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway Live does not support the '${options2.intent}' session intent.`);
@@ -92306,20 +93147,20 @@ var openaiLiveOptionMessages3 = {
 };
 function validateSessionProviderOptions3(providerOptions) {
   if (providerOptions == null) return;
-  if (!isRecord11(providerOptions)) throw new InvalidArgumentError4({
+  if (!isRecord10(providerOptions)) throw new InvalidArgumentError3({
     argument: "providerOptions",
     message: "providerOptions must be an object."
   });
   for (const [namespace, options2] of Object.entries(providerOptions)) {
     if (options2 === void 0) continue;
     if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError2({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord11(options2)) throw new InvalidArgumentError4({
+    if (!isRecord10(options2)) throw new InvalidArgumentError3({
       argument: `providerOptions.${namespace}`,
       message: `providerOptions.${namespace} must be an object.`
     });
   }
   const openai = providerOptions.openai;
-  if (!isRecord11(openai)) return;
+  if (!isRecord10(openai)) return;
   const { openaiOptions } = getLiveSchemas2();
   for (const [key, value3] of Object.entries(openai)) {
     if (value3 === void 0) continue;
@@ -92327,7 +93168,7 @@ function validateSessionProviderOptions3(providerOptions) {
     const optionKey = key;
     if (!openaiOptions[optionKey].safeParse(value3).success) {
       if (optionKey === "delegation") throw new UnsupportedFunctionalityError2({ functionality: 'AI Gateway Live delegation other than { type: "client" } or null' });
-      throw new InvalidArgumentError4({
+      throw new InvalidArgumentError3({
         argument: `providerOptions.openai.${optionKey}`,
         message: openaiLiveOptionMessages3[optionKey]
       });
@@ -92389,7 +93230,7 @@ var GatewayRealtimeModel3 = class {
     this.assertConversationIntent(options2);
     return {
       url: toGatewayRealtimeUrl3(this.config.baseURL, this.modelId),
-      headers: removeUndefinedEntries3(await this.config.getHeaders())
+      headers: removeUndefinedEntries2(await this.config.getHeaders())
     };
   }
   assertConversationIntent(options2) {
@@ -92418,7 +93259,7 @@ var gatewayLiveModelIds3 = [
   "openai/gpt-live-1.2"
 ];
 var jsonObjectSchema3 = () => z6.record(z6.string(), z6.unknown());
-var browserbaseFetchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var browserbaseFetchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   url: z6.describe(z6.url(), "URL of the page to fetch."),
   allow_redirects: z6.describe(z6.optional(z6.boolean()), "Whether to follow HTTP redirects (default: false)."),
   allow_insecure_ssl: z6.describe(z6.optional(z6.boolean()), "Whether to bypass TLS certificate verification (default: false). Only use for trusted hosts."),
@@ -92430,7 +93271,7 @@ var browserbaseFetchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
   ])), "Output format. raw returns the response body unchanged, markdown returns page content as Markdown, and json returns structured content using schema."),
   schema: z6.describe(z6.optional(jsonObjectSchema3()), "JSON Schema for structured extraction. Only use with format set to json.")
 })));
-var browserbaseFetchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
+var browserbaseFetchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.object({
   id: z6.string(),
   content: z6.union([z6.string(), jsonObjectSchema3()]),
   contentType: z6.string(),
@@ -92450,17 +93291,17 @@ var browserbaseFetchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.ob
   statusCode: z6.optional(z6.number()),
   message: z6.string()
 })])));
-var browserbaseFetchToolFactory3 = createProviderExecutedToolFactory3({
+var browserbaseFetchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.browserbase_fetch",
   inputSchema: browserbaseFetchInputSchema3,
   outputSchema: browserbaseFetchOutputSchema3
 });
 var browserbaseFetch3 = (config2 = {}) => browserbaseFetchToolFactory3(config2);
-var browserbaseSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var browserbaseSearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   query: z6.describe(z6.string().check(z6.minLength(1)).check(z6.maxLength(200)), "Web search query. Must be between 1 and 200 characters."),
   num_results: z6.describe(z6.optional(z6.number().check(z6.int()).check(z6.minimum(1)).check(z6.maximum(25))), "Maximum number of results to return (1-25, default: 10).")
 })));
-var browserbaseSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
+var browserbaseSearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.object({
   query: z6.string(),
   requestId: z6.string(),
   results: z6.array(z6.object({
@@ -92485,7 +93326,7 @@ var browserbaseSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.o
   statusCode: z6.optional(z6.number()),
   message: z6.string()
 })])));
-var browserbaseSearchToolFactory3 = createProviderExecutedToolFactory3({
+var browserbaseSearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.browserbase_search",
   inputSchema: browserbaseSearchInputSchema3,
   outputSchema: browserbaseSearchOutputSchema3
@@ -92508,24 +93349,24 @@ var gatewayToolErrorSchema3 = () => z6.catchall(z6.object({
   retryAfter: z6.optional(z6.string()),
   statusText: z6.optional(z6.string())
 }), z6.unknown());
-var deepseekFetchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({ url: z6.describe(z6.string(), "URL to fetch, at most 8192 characters; HTTP(S) only, without a username or password.") })));
-var deepseekFetchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catchall(z6.object({
+var deepseekFetchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({ url: z6.describe(z6.string(), "URL to fetch, at most 8192 characters; HTTP(S) only, without a username or password.") })));
+var deepseekFetchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.catchall(z6.object({
   title: z6.nullish(z6.string()),
   content: z6.string()
 }), z6.unknown()), gatewayToolErrorSchema3()])));
-var deepseekFetchToolFactory3 = createProviderExecutedToolFactory3({
+var deepseekFetchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.deepseek_fetch",
   inputSchema: deepseekFetchInputSchema3,
   outputSchema: deepseekFetchOutputSchema3
 });
 var deepseekFetch3 = (config2 = {}) => deepseekFetchToolFactory3(config2);
-var deepseekSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var deepseekSearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   query: z6.describe(z6.string(), "Web search query, 1 to 128 Unicode characters. Supports site:, -site:, lang:, after:, before:, and quoted phrases."),
   count: z6.describe(z6.optional(z6.number().check(z6.int())), "Number of results, 1 to 50 (default: 10)."),
   need_content: z6.describe(z6.optional(z6.boolean()), "Include available page content (default: false)."),
   ori_question: z6.describe(z6.optional(z6.nullable(z6.string())), "Original user question, 1 to 128 Unicode characters.")
 })));
-var deepseekSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catchall(z6.object({ results: z6.array(z6.catchall(z6.object({
+var deepseekSearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.catchall(z6.object({ results: z6.array(z6.catchall(z6.object({
   authority: z6.nullish(z6.number()),
   content: z6.nullish(z6.string()),
   date: z6.nullish(z6.string()),
@@ -92537,13 +93378,13 @@ var deepseekSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catc
   title: z6.nullish(z6.string()),
   url: z6.nullish(z6.string())
 }), z6.unknown())) }), z6.unknown()), gatewayToolErrorSchema3()])));
-var deepseekSearchToolFactory3 = createProviderExecutedToolFactory3({
+var deepseekSearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.deepseek_search",
   inputSchema: deepseekSearchInputSchema3,
   outputSchema: deepseekSearchOutputSchema3
 });
 var deepseekSearch3 = (config2 = {}) => deepseekSearchToolFactory3(config2);
-var exaSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var exaSearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   query: z6.describe(z6.string(), "Natural-language web search query. This is required."),
   type: z6.describe(z6.optional(z6.enum([
     "auto",
@@ -92606,7 +93447,7 @@ var exaSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
     }))
   })), "Controls extracted page content and freshness.")
 })));
-var exaSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
+var exaSearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.object({
   requestId: z6.string(),
   searchType: z6.optional(z6.string()),
   resolvedSearchType: z6.optional(z6.string()),
@@ -92645,7 +93486,7 @@ var exaSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
   statusCode: z6.optional(z6.number()),
   message: z6.string()
 })])));
-var exaSearchToolFactory3 = createProviderExecutedToolFactory3({
+var exaSearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.exa_search",
   inputSchema: exaSearchInputSchema3,
   outputSchema: exaSearchOutputSchema3
@@ -92659,7 +93500,7 @@ var parallelSearchModes3 = [
   "one-shot",
   "agentic"
 ];
-var parallelSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var parallelSearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   objective: z6.describe(z6.string(), "Natural-language description of the web research goal, including source or freshness guidance and broader context from the task. Maximum 5000 characters."),
   search_queries: z6.describe(z6.optional(z6.array(z6.string())), "Provide 2-3 concise keyword queries, 3-6 words each (max 5, 200 chars each). Strongly recommended; the search runs on these queries."),
   mode: z6.describe(z6.optional(z6.enum(parallelSearchModes3)), 'Search mode: "turbo" and "fast" return quickly with shorter excerpts, "basic" is balanced (default), "advanced" is the most thorough. "turbo" supports English and Japanese only. "one-shot" and "agentic" are deprecated aliases of "basic" and "advanced".'),
@@ -92681,7 +93522,7 @@ var parallelSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
   })), "Fetch policy for controlling content freshness."),
   location: z6.describe(z6.optional(z6.string()), 'ISO 3166-1 alpha-2 country code to localize results, e.g. "us".')
 })));
-var parallelSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
+var parallelSearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.object({
   search_id: z6.string(),
   results: z6.array(z6.object({
     url: z6.string(),
@@ -92700,13 +93541,13 @@ var parallelSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.obje
   })))),
   session_id: z6.optional(z6.string())
 }), gatewayToolErrorSchema3()])));
-var parallelSearchToolFactory3 = createProviderExecutedToolFactory3({
+var parallelSearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.parallel_search",
   inputSchema: parallelSearchInputSchema3,
   outputSchema: parallelSearchOutputSchema3
 });
 var parallelSearch3 = (config2 = {}) => parallelSearchToolFactory3(config2);
-var perplexitySearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var perplexitySearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   query: z6.describe(z6.union([z6.string(), z6.array(z6.string())]), "Search query (string) or multiple queries (array of up to 5 strings). Multi-query searches return combined results from all queries."),
   max_results: z6.describe(z6.optional(z6.number()), "Maximum number of search results to return (1-20, default: 10)"),
   max_tokens_per_page: z6.describe(z6.optional(z6.number()), "Maximum number of tokens to extract per search result page (256-2048, default: 2048)"),
@@ -92725,7 +93566,7 @@ var perplexitySearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
     "year"
   ])), "Filter results by relative time period. Cannot be used with search_after_date or search_before_date.")
 })));
-var perplexitySearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.object({
+var perplexitySearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.object({
   results: z6.array(z6.object({
     title: z6.string(),
     url: z6.string(),
@@ -92745,7 +93586,7 @@ var perplexitySearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.ob
   statusCode: z6.optional(z6.number()),
   message: z6.string()
 })])));
-var perplexitySearchToolFactory3 = createProviderExecutedToolFactory3({
+var perplexitySearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.perplexity_search",
   inputSchema: perplexitySearchInputSchema3,
   outputSchema: perplexitySearchOutputSchema3
@@ -92781,7 +93622,7 @@ var takoWebSourceInputSchema3 = () => z6.object({
   published_after: z6.describe(z6.optional(z6.string()), "Keep results published on or after this ISO date (YYYY-MM-DD)."),
   published_before: z6.describe(z6.optional(z6.string()), "Keep results published on or before this ISO date (YYYY-MM-DD).")
 });
-var takoSearchInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var takoSearchInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   query: z6.describe(z6.string(), 'Natural-language search query. Include the entity, metric, and time period. Quote a phrase to force it to one entity, for example "Tesla":PRODUCT price.'),
   effort: z6.describe(z6.optional(z6.enum([
     "deep",
@@ -92930,7 +93771,7 @@ var takoWebResultSchema3 = () => z6.catchall(z6.object({
   publish_date: z6.nullish(z6.string()),
   content: z6.nullish(takoResultContentSchema3())
 }), z6.unknown());
-var takoSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catchall(z6.object({
+var takoSearchOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.catchall(z6.object({
   request_id: z6.string(),
   cards: z6.optional(z6.array(takoCardSchema3())),
   web_results: z6.optional(z6.array(takoWebResultSchema3())),
@@ -92946,13 +93787,13 @@ var takoSearchOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catchall
   }), z6.unknown())),
   related: z6.nullish(z6.array(z6.catchall(z6.object({}), z6.unknown())))
 }), z6.unknown()), gatewayToolErrorSchema3()])));
-var takoSearchToolFactory3 = createProviderExecutedToolFactory3({
+var takoSearchToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.tako_search",
   inputSchema: takoSearchInputSchema3,
   outputSchema: takoSearchOutputSchema3
 });
 var takoSearch3 = (config2 = {}) => takoSearchToolFactory3(config2);
-var takoContentsInputSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var takoContentsInputSchema3 = lazySchema2(() => zodSchema2(z6.object({
   url: z6.describe(z6.string(), "The result to fetch: a Tako card's webpage_url or a web result's url, usually from Tako Search. A card URL returns the card's data, and any other URL returns the page's extracted text."),
   mode: z6.describe(z6.optional(z6.enum(["inline", "url"])), "Delivery mode. inline, the default, returns the content in the result. url returns a signed download link that expires after a few minutes; use it only when the application saves the content to a file. A url export without max_rows exports and bills the whole card, up to 100,000 rows."),
   content_format: z6.describe(z6.optional(z6.enum([
@@ -93009,7 +93850,7 @@ var takoContentItemSchema3 = () => z6.extend(takoResultContentSchema3(), {
   offset: z6.nullish(z6.number()),
   premium: z6.optional(z6.boolean())
 });
-var takoContentsOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catchall(z6.object({
+var takoContentsOutputSchema3 = lazySchema2(() => zodSchema2(z6.union([z6.catchall(z6.object({
   request_id: z6.string(),
   contents: z6.optional(z6.array(takoContentItemSchema3())),
   usage: z6.nullish(z6.catchall(z6.object({
@@ -93023,7 +93864,7 @@ var takoContentsOutputSchema3 = lazySchema3(() => zodSchema3(z6.union([z6.catcha
     variable_cost: z6.nullish(z6.catchall(z6.object({ cost_usd: z6.number() }), z6.unknown()))
   }), z6.unknown()))
 }), z6.unknown()), gatewayToolErrorSchema3()])));
-var takoContentsToolFactory3 = createProviderExecutedToolFactory3({
+var takoContentsToolFactory3 = createProviderExecutedToolFactory2({
   id: "gateway.tako_contents",
   inputSchema: takoContentsInputSchema3,
   outputSchema: takoContentsOutputSchema3
@@ -93113,10 +93954,10 @@ async function getVercelRequestId3() {
 function getVercelRuntimeOidcToken() {
   const requestToken = getVercelRequestContextHeaders()?.[VERCEL_OIDC_TOKEN_HEADER]?.trim();
   if (requestToken) return requestToken;
-  if (loadOptionalSetting3({
+  if (loadOptionalSetting2({
     settingValue: void 0,
     environmentVariableName: "VERCEL"
-  })) return loadOptionalSetting3({
+  })) return loadOptionalSetting2({
     settingValue: void 0,
     environmentVariableName: "VERCEL_OIDC_TOKEN"
   })?.trim() || void 0;
@@ -93132,7 +93973,7 @@ function isDefaultGatewayOrigin(baseURL) {
     return false;
   }
 }
-var gatewayClientSecretResponseSchema3 = lazySchema3(() => zodSchema3(z6.object({
+var gatewayClientSecretResponseSchema3 = lazySchema2(() => zodSchema2(z6.object({
   token: z6.string(),
   expiresAt: z6.nullish(z6.number())
 })));
@@ -93141,11 +93982,11 @@ function createGateway3(options2 = {}) {
   let metadataCache = null;
   const cacheRefreshMillis = options2.metadataCacheRefreshMillis ?? 3e5;
   let lastFetchTime = 0;
-  const baseURL = withoutTrailingSlash3(options2.baseURL) ?? DEFAULT_GATEWAY_BASE_URL;
+  const baseURL = withoutTrailingSlash2(options2.baseURL) ?? DEFAULT_GATEWAY_BASE_URL;
   const attachVercelOidcHeader = isDefaultGatewayOrigin(baseURL);
   const createAuthHeaders = (auth) => {
     const oidcToken = attachVercelOidcHeader ? auth.authMethod === "oidc" ? auth.token : getVercelRuntimeOidcToken() : void 0;
-    return withUserAgentSuffix3({
+    return withUserAgentSuffix2({
       Authorization: `Bearer ${auth.token}`,
       "ai-gateway-protocol-version": AI_GATEWAY_PROTOCOL_VERSION3,
       [GATEWAY_AUTH_METHOD_HEADER3]: auth.authMethod,
@@ -93186,7 +94027,7 @@ function createGateway3(options2 = {}) {
     const headers = createAuthHeaders(auth);
     const url3 = new URL("/v1/realtime/client-secrets", baseURL).toString();
     try {
-      const { value: value3 } = await postJsonToApi3({
+      const { value: value3 } = await postJsonToApi2({
         url: url3,
         headers,
         body: {
@@ -93194,8 +94035,8 @@ function createGateway3(options2 = {}) {
           ...params.routeKind != null && { routeKind: params.routeKind },
           ...params.expiresAfterSeconds != null && { expiresIn: params.expiresAfterSeconds }
         },
-        successfulResponseHandler: createJsonResponseHandler3(gatewayClientSecretResponseSchema3),
-        failedResponseHandler: createJsonErrorResponseHandler3({
+        successfulResponseHandler: createJsonResponseHandler2(gatewayClientSecretResponseSchema3),
+        failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z6.any(),
           errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
         }),
@@ -93210,19 +94051,19 @@ function createGateway3(options2 = {}) {
     }
   };
   const createO11yHeaders = () => {
-    const deploymentId = loadOptionalSetting3({
+    const deploymentId = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_DEPLOYMENT_ID"
     });
-    const environment = loadOptionalSetting3({
+    const environment = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_ENV"
     });
-    const region = loadOptionalSetting3({
+    const region = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_REGION"
     });
-    const projectId = loadOptionalSetting3({
+    const projectId = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_PROJECT_ID"
     });
@@ -93464,9 +94305,9 @@ function createGateway3(options2 = {}) {
 }
 var gateway3 = createGateway3();
 async function getGatewayAuthToken3(options2) {
-  const resolvedApiKey = typeof options2.apiKey === "string" || options2.apiKey == null ? options2.apiKey : await resolve6(options2.apiKey);
+  const resolvedApiKey = typeof options2.apiKey === "string" || options2.apiKey == null ? options2.apiKey : await resolve5(options2.apiKey);
   if (options2.apiKey != null && typeof options2.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError2({ message: "AI Gateway API key must be a non-empty string." });
-  const apiKey = loadOptionalSetting3({
+  const apiKey = loadOptionalSetting2({
     settingValue: resolvedApiKey,
     environmentVariableName: "AI_GATEWAY_API_KEY"
   });
@@ -93482,7 +94323,7 @@ async function getGatewayAuthToken3(options2) {
 function resolveGatewayRealtimeApi3(modelId, options2) {
   const api = options2?.api;
   if (api !== void 0) {
-    if (api !== "live" && api !== "realtime") throw new InvalidArgumentError4({
+    if (api !== "live" && api !== "realtime") throw new InvalidArgumentError3({
       argument: "api",
       message: 'AI Gateway realtime api must be "live" or "realtime".'
     });
@@ -93517,11 +94358,11 @@ var name$133 = "AI_MissingToolResultsError";
 var marker$133 = `vercel.ai.error.${name$133}`;
 var symbol$133 = Symbol.for(marker$133);
 var name$124 = "AI_NoImageGeneratedError";
-var marker$124 = `vercel.ai.error.${name$124}`;
-var symbol$126 = Symbol.for(marker$124);
+var marker$123 = `vercel.ai.error.${name$124}`;
+var symbol$125 = Symbol.for(marker$123);
 var name$1111 = "AI_NoObjectGeneratedError";
-var marker$1111 = `vercel.ai.error.${name$1111}`;
-var symbol$1112 = Symbol.for(marker$1111);
+var marker$1112 = `vercel.ai.error.${name$1111}`;
+var symbol$1113 = Symbol.for(marker$1112);
 var name$1010 = "AI_NoOutputGeneratedError";
 var marker$109 = `vercel.ai.error.${name$1010}`;
 var symbol$1010 = Symbol.for(marker$109);
@@ -93571,8 +94412,8 @@ var name$210 = "AI_ToolChoiceViolationError";
 var marker$29 = `vercel.ai.error.${name$210}`;
 var symbol$210 = Symbol.for(marker$29);
 var name$125 = "AI_UIMessageStreamError";
-var marker$125 = `vercel.ai.error.${name$125}`;
-var symbol$127 = Symbol.for(marker$125);
+var marker$124 = `vercel.ai.error.${name$125}`;
+var symbol$126 = Symbol.for(marker$124);
 var name13 = "AI_RetryError";
 var marker12 = `vercel.ai.error.${name13}`;
 var symbol15 = Symbol.for(marker12);
@@ -93855,7 +94696,7 @@ var untilSettled = async (work, signal) => {
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/grouping.js
-var bridge4 = {
+var bridge5 = {
   fragment: () => {
     throw new Error("retrieval: the Fragment class has not loaded");
   },
@@ -93866,15 +94707,15 @@ var bridge4 = {
 var Fragment = class _Fragment {
   #parts;
   static {
-    bridge4.fragment = (parts) => new _Fragment(parts);
-    bridge4.partsOf = (fragment2) => fragment2.#parts;
+    bridge5.fragment = (parts) => new _Fragment(parts);
+    bridge5.partsOf = (fragment2) => fragment2.#parts;
   }
   constructor(parts) {
     this.#parts = parts;
   }
 };
-var fragment = (parts) => bridge4.fragment(parts);
-var partsOf = (value3) => bridge4.partsOf(value3);
+var fragment = (parts) => bridge5.fragment(parts);
+var partsOf = (value3) => bridge5.partsOf(value3);
 function statementFragments() {
   let aliases = 0;
   return {
@@ -94259,7 +95100,7 @@ var ModelMismatchError = class extends Error {
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/multi-query-retriever.js
-var expansions = jsonSchema2({
+var expansions = jsonSchema3({
   type: "object",
   properties: { queries: { type: "array", items: { type: "string" } } },
   required: ["queries"],
@@ -94516,20 +95357,20 @@ function passageRows(statement, cellsBefore, parameters, metadata3) {
 }
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-store.js
-var bridge5 = {
+var bridge6 = {
   contractOf: () => {
     throw new Error("retrieval: the SqlitePassageStore class has not loaded");
   }
 };
 function contractOf(store) {
-  return bridge5.contractOf(store);
+  return bridge6.contractOf(store);
 }
 var SqlitePassageStore = class {
   #database;
   #passages;
   #metadata;
   static {
-    bridge5.contractOf = (store) => ({
+    bridge6.contractOf = (store) => ({
       database: store.#database,
       passages: store.#passages,
       metadata: store.#metadata
@@ -94562,18 +95403,18 @@ var SqlitePassageStore = class {
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-vectors.js
-var bridge6 = {
+var bridge7 = {
   relationOf: () => {
     throw new Error("retrieval: the SqlitePassageVectors class has not loaded");
   }
 };
 function relationOf(vectors) {
-  return bridge6.relationOf(vectors);
+  return bridge7.relationOf(vectors);
 }
 var SqlitePassageVectors = class {
   #relation;
   static {
-    bridge6.relationOf = (vectors) => vectors.#relation;
+    bridge7.relationOf = (vectors) => vectors.#relation;
   }
   constructor(options2) {
     const contract = contractOf(options2.store);
@@ -94818,7 +95659,7 @@ function nearest(candidates, distances, topK) {
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-keyword-index.js
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-var bridge7 = {
+var bridge8 = {
   indexOf: () => {
     throw new Error("retrieval: the SqliteKeywordIndex class has not loaded");
   }
@@ -94857,7 +95698,7 @@ function loadScoring(database) {
 var SqliteKeywordIndex = class {
   #index;
   static {
-    bridge7.indexOf = (index) => index.#index;
+    bridge8.indexOf = (index) => index.#index;
   }
   constructor(options2) {
     const { database, passages, metadata: metadata3 } = contractOf(options2.store);
@@ -95261,20 +96102,21 @@ var RecallSearch = class _RecallSearch {
   async search(query, k) {
     const plan = this.#plan;
     if (plan.kind === "bm25") return this.#ranked(plan.bm25, query, k);
-    using database = plan.index.open();
-    const dense = this.#dense(plan.index, database);
-    if (plan.kind === "dense") return await this.#ranked(dense, query, k);
-    const fusion = new FusionRetriever({
-      retrievers: {
-        dense: { retriever: dense },
-        bm25: { retriever: plan.bm25 }
-      },
-      fusion: new RankFusion({
-        normalizer: reciprocalRank({ k: plan.rrfK })
-      }),
-      rankWindowSize: Math.max(this.#byPath.size, this.#topK(k))
+    return await plan.index.read(async (database) => {
+      const dense = this.#dense(plan.index, database);
+      if (plan.kind === "dense") return await this.#ranked(dense, query, k);
+      const fusion = new FusionRetriever({
+        retrievers: {
+          dense: { retriever: dense },
+          bm25: { retriever: plan.bm25 }
+        },
+        fusion: new RankFusion({
+          normalizer: reciprocalRank({ k: plan.rrfK })
+        }),
+        rankWindowSize: Math.max(this.#byPath.size, this.#topK(k))
+      });
+      return await this.#ranked(fusion, query, k);
     });
-    return await this.#ranked(fusion, query, k);
   }
   /** How many passages the first stage gives: the reranker's depth, or `k`. */
   #topK(k) {
@@ -95490,6 +96332,7 @@ function parseType(t) {
 }
 
 // memory/cli/recall-command.ts
+var LONG_REFRESH = 64;
 var RecallCommand = class {
   register(cli2, ctx2) {
     cli2.command(
@@ -95527,13 +96370,20 @@ var RecallCommand = class {
     const reranker = opts.rerank ? { ...RECALL_DEFAULTS.reranker, depth: Number(opts.candidates) } : { kind: "off" };
     const settings = { ...RECALL_DEFAULTS, reranker };
     const index = await MemoryIndex.create({
-      path: ctx2.cache.index,
+      directory: ctx2.cache.index,
+      vectors: ctx2.cache.vectors,
       memories,
       text: settings.text,
       dense: settings.search.dense,
       models: ctx2.cache.transformers
     });
-    const { embedded } = await index.refresh();
+    const { embedded } = await index.refresh((texts) => {
+      if (texts >= LONG_REFRESH)
+        process.stderr.write(
+          `Computing vectors: ${texts} of at most ${memories.length} memories. Later recalls reuse them.
+`
+        );
+    });
     log(
       `Embedded ${embedded} new/changed (reused ${memories.length - embedded} cached).`
     );
@@ -95874,8 +96724,9 @@ var ctx = {
     root: claudeCodeRoot({ ...process.env, HOME: homedir2() })
   }),
   cache: {
-    // Every copy of the skill shares the models and the index; recall processes share a refresh.
-    index: join15(CACHE_HOME, "memory-curator", "index", "recall.sqlite"),
+    // Every copy of the skill shares the models, the vectors and the folder of the index files.
+    index: join15(CACHE_HOME, "memory-curator", "index"),
+    vectors: join15(CACHE_HOME, "memory-curator", "vectors.sqlite"),
     transformers: MODEL_CACHE_DIR
   }
 };

@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict';
+import {
+  copyFile,
+  mkdir,
+  open as openFile,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  truncate,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
-import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
 import { open } from '@zukhruf/sqlite-open';
 import { APICallError } from 'ai';
 import { MockEmbeddingModelV4 } from 'ai/test';
 
 import { type Task, TasksDatabase } from '../tasks-database.ts';
+import { IndexLock } from './index-lock.ts';
 import { openRouterEmbeddingModel } from './openrouter-embedding-model.ts';
 import { SearchIndexMissingError, TaskSearch } from './task-search.ts';
 
@@ -452,4 +465,546 @@ test('with no OpenRouter key, a sync still makes the keyword search, and similar
     found.found === 'by words' && found.warning.code,
     'GOOGLE_TASKS_SIMILAR_BY_WORDS_ONLY',
   );
+});
+
+/** The texts that the model got since the last count. */
+function countTexts(model: MockEmbeddingModelV4): number {
+  const texts = model.doEmbedCalls.flatMap(({ values }) => values).length;
+  model.doEmbedCalls.length = 0;
+  return texts;
+}
+
+test('a search finds a task synced since the index was made, with no key and no text to the model', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const dentist = googleTask('t1', 'book the dentist');
+  tasks.replaceList(inbox, 0, [dentist]);
+  await new TaskSearch({ directory: folder.path, tasks, model }).refresh();
+  countTexts(model);
+  // What the sync of another version leaves: the task in tasks.db, and no change to this index.
+  tasks.replaceList(inbox, 0, [dentist, googleTask('t2', 'buy groceries')]);
+
+  const withoutKey = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: openRouterEmbeddingModel(undefined),
+  });
+  const withModel = new TaskSearch({ directory: folder.path, tasks, model });
+
+  assert.deepEqual(await withoutKey.keywords('groceries'), ['t2']);
+  assert.deepEqual(await withModel.keywords('groceries'), ['t2']);
+  assert.equal(countTexts(model), 0);
+});
+
+test('similar finds by meaning a task synced since the index was made, and sends its text once', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  const dentist = googleTask('t1', 'book the dentist');
+  tasks.replaceList(inbox, 0, [dentist]);
+  await search.refresh();
+  countTexts(model);
+  tasks.replaceList(inbox, 0, [dentist, googleTask('t2', 'groceries')]);
+
+  const { found, ids } = await search.similar('buy food this week', 1);
+
+  assert.deepEqual(
+    { found, ids },
+    { found: 'by meaning and words', ids: ['t2'] },
+  );
+  // The task and the query; the next search sends only its query.
+  assert.equal(countTexts(model), 2);
+  await search.similar('buy food this week', 1);
+  assert.equal(countTexts(model), 1);
+});
+
+test('an index that was deleted is made again from the vectors that the model gave before', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  await search.refresh();
+  countTexts(model);
+  await rm(search.path);
+
+  const words = await search.keywords('dentist');
+  const refreshed = await search.refresh();
+
+  assert.deepEqual(words, ['t1']);
+  assert.deepEqual(refreshed, { withoutVectors: 0 });
+  assert.equal(countTexts(model), 0);
+});
+
+/** What a file of this version's name can hold that this version did not put there. */
+const damages: Record<string, (path: string) => Promise<void> | void> = {
+  "a table of elt's that this version lacks": (path) => {
+    using index = open(path);
+    index.exec(`
+      CREATE TABLE _elt_added_later (id INTEGER PRIMARY KEY) STRICT;
+      INSERT INTO _elt_added_later VALUES (1);
+      INSERT INTO zukhruf_schema_drift (name, kind, owner)
+        VALUES ('_elt_added_later', 'table', '@eltjs/elt-sqlite/warehouse');
+    `);
+  },
+  'a checkpoint table that this version lacks': (path) => {
+    using index = open(path);
+    index.exec(`
+      CREATE TABLE zukhruf_checkpoint_added (id INTEGER PRIMARY KEY) STRICT;
+      INSERT INTO zukhruf_checkpoint_added VALUES (1);
+      INSERT INTO zukhruf_schema_drift (name, kind, owner)
+        VALUES ('zukhruf_checkpoint_added', 'table', '@zukhruf/checkpoint/sqlite');
+    `);
+  },
+  'another shape of the computed tables': (path) => {
+    using index = open(path);
+    index.exec(`
+      ALTER TABLE raw_tasks_chunks ADD COLUMN extra TEXT;
+      ALTER TABLE raw_tasks_embeddings ADD COLUMN extra TEXT;
+      DELETE FROM zukhruf_checkpoints;
+    `);
+  },
+  'half of its pages': async (path) => {
+    await truncate(path, Math.floor((await stat(path)).size / 2));
+  },
+  'no database': async (path) => {
+    await writeFile(path, 'this is no database, '.repeat(500));
+  },
+};
+
+void test.each(Object.entries(damages), ([held, damage]) =>
+  test(`an index that holds ${held} stops no search and no sync, and the model gets no text of a task again`, async () => {
+    await using folder = await new TemporaryFiles().directory('google-tasks-');
+    using database = open(join(folder.path, 'tasks.db'));
+    const tasks = new TasksDatabase(database);
+    const model = conceptModel();
+    const search = new TaskSearch({ directory: folder.path, tasks, model });
+    tasks.replaceList(inbox, 0, [
+      googleTask('t1', 'book the dentist'),
+      googleTask('t2', 'groceries'),
+    ]);
+    await search.refresh();
+    countTexts(model);
+
+    await damage(search.path);
+    const words = await search.keywords('dentist');
+    await damage(search.path);
+    const refreshed = await search.refresh();
+    const texts = countTexts(model);
+    await damage(search.path);
+    const { ids } = await search.similar('buy food this week', 1);
+
+    assert.deepEqual(words, ['t1']);
+    assert.deepEqual(refreshed, { withoutVectors: 0 });
+    assert.equal(texts, 0);
+    assert.deepEqual(ids, ['t2']);
+    // Only the query.
+    assert.equal(countTexts(model), 1);
+  }),
+);
+
+test('a damaged vector cache stops a sync with its name and stays as it is, and a search by words works', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const search = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: conceptModel(),
+  });
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  const vectors = join(folder.path, 'vectors.sqlite');
+  await writeFile(vectors, 'this is no database, '.repeat(500));
+  const before = await readFile(vectors);
+
+  await assert.rejects(search.refresh(), (error: Error) =>
+    error.message.includes(vectors),
+  );
+  const words = await search.keywords('dentist');
+
+  assert.deepEqual(words, ['t1']);
+  assert.ok(before.equals(await readFile(vectors)));
+});
+
+test('searches and a sync at once each give their answer', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  tasks.replaceList(inbox, 0, [
+    googleTask('t1', 'book the dentist'),
+    googleTask('t2', 'groceries'),
+  ]);
+  const makeSearch = () =>
+    new TaskSearch({ directory: folder.path, tasks, model });
+
+  const answers = await Promise.all([
+    makeSearch().keywords('dentist'),
+    makeSearch().refresh(),
+    makeSearch().keywords('groceries'),
+    makeSearch().similar('buy food this week', 1),
+  ]);
+
+  assert.deepEqual(answers, [
+    ['t1'],
+    { withoutVectors: 0 },
+    ['t2'],
+    { found: 'by meaning and words', ids: ['t2'] },
+  ]);
+  // Each task once, and the query.
+  assert.equal(countTexts(model), 3);
+});
+
+test('a sync removes an index that no process used for 14 days, and keeps one that was used, the tasks and the vectors', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const search = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: conceptModel(),
+  });
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  await search.refresh();
+  const day = 24 * 60 * 60 * 1000;
+  const old = `search-${'1'.repeat(16)}.sqlite`;
+  const files = ['search.sqlite', old, `${old}-wal`, `${old}-journal`];
+  // The lock of an index is a folder.
+  const lock = `search-${'1'.repeat(16)}.lock`;
+  await mkdir(join(folder.path, lock, 'locks'), { recursive: true });
+  const unused = [...files, lock];
+  const kept = [
+    `search-${'0'.repeat(16)}.sqlite`,
+    'tasks.db',
+    'vectors.sqlite',
+  ];
+  const [used = ''] = kept;
+  for (const name of [...files, used])
+    await copyFile(search.path, join(folder.path, name));
+  const setAge = async (name: string, days: number) => {
+    const time = new Date(Date.now() - days * day);
+    await utimes(join(folder.path, name), time, time);
+  };
+  for (const name of [...unused, 'tasks.db', 'vectors.sqlite'])
+    await setAge(name, 15);
+  await setAge(used, 13);
+
+  await search.refresh();
+
+  const left = await readdir(folder.path);
+  assert.deepEqual(
+    [...unused, ...kept].filter((name) => left.includes(name)),
+    kept,
+  );
+});
+
+/** Which file the path holds: one that was built again has another birth. */
+async function fileIdentity(path: string): Promise<string> {
+  const { ino, birthtimeMs } = await stat(path);
+  return `${ino} ${birthtimeMs}`;
+}
+
+const badAnswers: Record<string, number[][]> = {
+  'a vector of another width': [Array<number>(4096).fill(0.1)],
+  'a vector with NaN': [Array<number>(1024).fill(Number.NaN)],
+  'a vector of zeros': [Array<number>(1024).fill(0)],
+  'an empty vector': [[]],
+  'fewer vectors than texts': [],
+};
+
+void test.each(Object.entries(badAnswers), ([held, embeddings]) =>
+  test(`an answer of the model with ${held} is not kept, leaves the index, and heals at the next good answer`, async () => {
+    await using folder = await new TemporaryFiles().directory('google-tasks-');
+    using database = open(join(folder.path, 'tasks.db'));
+    const tasks = new TasksDatabase(database);
+    const model = conceptModel();
+    const search = new TaskSearch({ directory: folder.path, tasks, model });
+    const dentist = googleTask('t1', 'book the dentist');
+    tasks.replaceList(inbox, 0, [dentist]);
+    await search.refresh();
+    const before = await fileIdentity(search.path);
+    tasks.replaceList(inbox, 0, [dentist, googleTask('t2', 'groceries')]);
+    const { doEmbed } = conceptModel();
+    model.doEmbed = async () => ({ embeddings, warnings: [] });
+
+    const bad = await search.refresh();
+    model.doEmbed = doEmbed;
+    const good = await search.refresh();
+
+    assert.deepEqual(bad, { withoutVectors: 1 });
+    assert.deepEqual(good, { withoutVectors: 0 });
+    assert.equal(await fileIdentity(search.path), before);
+  }),
+);
+
+void test.each(Object.entries(badAnswers), ([held, embeddings]) =>
+  test(`an answer to the query of similar with ${held} is asked for once, is the error, and leaves the index`, async () => {
+    await using folder = await new TemporaryFiles().directory('google-tasks-');
+    using database = open(join(folder.path, 'tasks.db'));
+    const tasks = new TasksDatabase(database);
+    const model = conceptModel();
+    const search = new TaskSearch({ directory: folder.path, tasks, model });
+    tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+    await search.refresh();
+    const before = await fileIdentity(search.path);
+    let calls = 0;
+    model.doEmbed = async () => {
+      calls++;
+      return { embeddings, warnings: [] };
+    };
+
+    await assert.rejects(
+      search.similar('buy food this week', 1),
+      (error: Error) => {
+        assert.match(error.message, /The model gave|No embedding generated/);
+        return true;
+      },
+    );
+
+    assert.equal(calls, 1);
+    assert.equal(await fileIdentity(search.path), before);
+  }),
+);
+
+test('similar with a text of no word fails for the text, sends nothing and leaves the index', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  await search.refresh();
+  countTexts(model);
+  const before = await fileIdentity(search.path);
+
+  await assert.rejects(search.similar(' ', 1), /holds no word: got " "$/);
+
+  assert.equal(countTexts(model), 0);
+  assert.equal(await fileIdentity(search.path), before);
+});
+
+/** Damages the link from the one row of a vector to its last page, which only a read of the vector follows. */
+async function cutVector(path: string): Promise<void> {
+  const layout = () => {
+    using database = open(path);
+    database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const pageOf = (type: string) =>
+      Number(
+        database
+          .prepare(
+            "SELECT pageno FROM dbstat WHERE name = 'raw_tasks_embeddings' AND pagetype = ?",
+          )
+          .get(type)?.pageno,
+      );
+    return {
+      size: Number(database.prepare('PRAGMA page_size').get()?.page_size),
+      row: pageOf('leaf'),
+      rest: pageOf('overflow'),
+    };
+  };
+  const { size, row, rest } = layout();
+  const link = Buffer.alloc(4);
+  link.writeUInt32BE(rest);
+  await using file = await openFile(path, 'r+');
+  const page = Buffer.alloc(size);
+  await file.read(page, 0, size, (row - 1) * size);
+  const at = page.lastIndexOf(link);
+  assert.notEqual(at, -1);
+  await file.write(Buffer.alloc(4, 0xff), 0, 4, (row - 1) * size + at);
+}
+
+test('an index that fails once the query was embedded is built again, and the query is sent once', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'groceries')]);
+  await search.refresh();
+  countTexts(model);
+  await cutVector(search.path);
+
+  const { found, ids } = await search.similar('buy food this week', 1);
+
+  assert.deepEqual(
+    { found, ids },
+    { found: 'by meaning and words', ids: ['t1'] },
+  );
+  assert.equal(countTexts(model), 1);
+});
+
+/** Damages the pages of the vectors, which no opening of the file reads. */
+async function damageVectors(path: string): Promise<void> {
+  const layout = () => {
+    using database = open(path, { readOnly: true });
+    return {
+      size: Number(database.prepare('PRAGMA page_size').get()?.page_size),
+      pages: database
+        .prepare(
+          "SELECT rootpage FROM sqlite_schema WHERE tbl_name LIKE 'model_cache%'",
+        )
+        .all()
+        .map(({ rootpage }) => Number(rootpage)),
+    };
+  };
+  const { size, pages } = layout();
+  await using file = await openFile(path, 'r+');
+  for (const page of pages)
+    await file.write(Buffer.alloc(size, 'damaged'), 0, size, (page - 1) * size);
+}
+
+test('a vector cache with damaged pages is named and the index stays, so that without the cache only the new text is sent', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  const dentist = googleTask('t1', 'book the dentist');
+  tasks.replaceList(inbox, 0, [dentist]);
+  await search.refresh();
+  const before = await fileIdentity(search.path);
+  const vectors = join(folder.path, 'vectors.sqlite');
+  await damageVectors(vectors);
+  tasks.replaceList(inbox, 0, [dentist, googleTask('t2', 'groceries')]);
+  countTexts(model);
+
+  for (const command of [
+    search.refresh(),
+    search.similar('buy food this week', 1),
+  ])
+    await assert.rejects(command, (error: Error) => {
+      assert.ok(error.message.includes(vectors), error.message);
+      assert.ok(!error.message.includes(search.path), error.message);
+      assert.match(error.message, /delete it/);
+      return true;
+    });
+
+  assert.equal(await fileIdentity(search.path), before);
+  await rm(vectors);
+  countTexts(model);
+  assert.deepEqual(await search.refresh(), { withoutVectors: 0 });
+  assert.equal(countTexts(model), 1);
+});
+
+/** The concept model, whose calls wait for `answer`. */
+function slowModel() {
+  const model = conceptModel();
+  const { doEmbed } = conceptModel();
+  const asked = Promise.withResolvers<undefined>();
+  const answer = Promise.withResolvers<undefined>();
+  model.doEmbed = async (options) => {
+    asked.resolve(undefined);
+    await answer.promise;
+    return await doEmbed(options);
+  };
+  return {
+    model,
+    asked: asked.promise,
+    answer: () => answer.resolve(undefined),
+  };
+}
+
+test('a search by words during a sync that embeds answers at once from the index and says so', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const { model, asked, answer } = slowModel();
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  const sync = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model,
+  }).refresh();
+  await asked;
+  const said: string[] = [];
+  const search = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: conceptModel(),
+    onBusy: (does) => {
+      said.push(does);
+    },
+  });
+
+  try {
+    const first = await Promise.race([search.keywords('dentist'), sync]);
+
+    assert.deepEqual(first, ['t1']);
+    assert.deepEqual(said, ['reads the index as it is']);
+  } finally {
+    answer();
+    await sync;
+  }
+});
+
+test('a search by words waits for another process and says so when there is no index yet', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'book the dentist')]);
+  const said: string[] = [];
+  const waits = Promise.withResolvers<undefined>();
+  const search = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: conceptModel(),
+    onBusy: (does) => {
+      said.push(does);
+      waits.resolve(undefined);
+    },
+  });
+  const lock = new IndexLock(search.path.replace(/\.sqlite$/, '.lock'));
+  const locked = Promise.withResolvers<undefined>();
+  const holder = lock.run(
+    async () => {
+      locked.resolve(undefined);
+      await waits.promise;
+    },
+    () => assert.fail('the lock is free'),
+  );
+  await locked.promise;
+
+  const found = await search.keywords('dentist');
+
+  await holder;
+  assert.deepEqual(found, ['t1']);
+  assert.deepEqual(said, ['waits']);
+});
+
+test('similar waits for a sync that embeds and says so', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const { model, asked, answer } = slowModel();
+  tasks.replaceList(inbox, 0, [googleTask('t1', 'groceries')]);
+  const sync = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model,
+  }).refresh();
+  await asked;
+  const said: string[] = [];
+  const queries = conceptModel();
+  const search = new TaskSearch({
+    directory: folder.path,
+    tasks,
+    model: queries,
+    onBusy: (does) => {
+      said.push(does);
+      answer();
+    },
+  });
+
+  const { ids } = await search.similar('buy food this week', 1);
+
+  await sync;
+  assert.deepEqual(ids, ['t1']);
+  assert.deepEqual(said, ['waits']);
+  // Only the query: the vector of the task comes from the sync.
+  assert.equal(countTexts(queries), 1);
 });

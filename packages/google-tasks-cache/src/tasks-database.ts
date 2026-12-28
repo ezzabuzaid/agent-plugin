@@ -115,6 +115,14 @@ export class TasksDatabase {
     );
   }
 
+  /** Whether a `sync` has stored a list yet. */
+  isSynced(): boolean {
+    return (
+      this.#database.prepare('SELECT 1 FROM task_lists LIMIT 1').get() !==
+      undefined
+    );
+  }
+
   /** Every task, with the text that the search index reads. */
   *indexed(): Generator<IndexedTask> {
     for (const row of this.#database

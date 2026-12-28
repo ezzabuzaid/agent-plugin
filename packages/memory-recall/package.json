@@ -14,6 +14,8 @@
     "@eltjs/vectorizer": "0.24.111",
     "@huggingface/transformers": "4.3.2",
     "@zukhruf/async": "^0.8.867",
+    "@zukhruf/database": "^0.8.867",
+    "@zukhruf/model-middleware": "^0.8.867",
     "@zukhruf/retrieval": "^0.8.867",
     "@zukhruf/single-flight": "^0.8.867",
     "@zukhruf/sql": "^0.8.867",

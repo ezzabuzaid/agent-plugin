@@ -13,8 +13,10 @@
     "@eltjs/vectorizer": "0.24.111",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "@zukhruf/async": "^0.8.867",
+    "@zukhruf/database": "^0.8.867",
     "@zukhruf/keyring": "^0.8.867",
     "@zukhruf/model-middleware": "^0.8.867",
+    "@zukhruf/mutex": "^0.8.867",
     "@zukhruf/retrieval": "^0.8.867",
     "@zukhruf/sqlite-open": "^0.8.867",
     "@zukhruf/sqlite-transaction": "^0.8.867",
@@ -23,6 +25,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@zukhruf/fs": "^0.8.867",
+    "@zukhruf/parameterized-test": "^0.8.867",
     "@zukhruf/testing": "^0.8.867",
     "msw": "^3.0.8"
   }

@@ -185,21 +185,22 @@ export class RecallSearch<M extends SearchableMemory> {
   async search(query: string, k: number): Promise<Recall<M>> {
     const plan = this.#plan;
     if (plan.kind === 'bm25') return this.#ranked(plan.bm25, query, k);
-    using database = plan.index.open();
-    const dense = this.#dense(plan.index, database);
-    if (plan.kind === 'dense') return await this.#ranked(dense, query, k);
-    // Fuses the whole of both lists, so a memory's fused score counts both of its ranks.
-    const fusion = new FusionRetriever({
-      retrievers: {
-        dense: { retriever: dense },
-        bm25: { retriever: plan.bm25 },
-      },
-      fusion: new RankFusion({
-        normalizer: reciprocalRank({ k: plan.rrfK }),
-      }),
-      rankWindowSize: Math.max(this.#byPath.size, this.#topK(k)),
+    return await plan.index.read(async (database) => {
+      const dense = this.#dense(plan.index, database);
+      if (plan.kind === 'dense') return await this.#ranked(dense, query, k);
+      // Fuses the whole of both lists, so a memory's fused score counts both of its ranks.
+      const fusion = new FusionRetriever({
+        retrievers: {
+          dense: { retriever: dense },
+          bm25: { retriever: plan.bm25 },
+        },
+        fusion: new RankFusion({
+          normalizer: reciprocalRank({ k: plan.rrfK }),
+        }),
+        rankWindowSize: Math.max(this.#byPath.size, this.#topK(k)),
+      });
+      return await this.#ranked(fusion, query, k);
     });
-    return await this.#ranked(fusion, query, k);
   }
 
   /** How many passages the first stage gives: the reranker's depth, or `k`. */

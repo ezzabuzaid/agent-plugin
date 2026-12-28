@@ -108,7 +108,8 @@ test('a dense-only search embeds the corpus and finds a memory that shares no wo
     },
   ]);
   const index = await MemoryIndex.create({
-    path: join(root.path, 'index', 'recall.sqlite'),
+    directory: join(root.path, 'index'),
+    vectors: join(root.path, 'vectors.sqlite'),
     memories,
     text: 'full',
     dense: bge({ kind: 'off' }),
@@ -141,7 +142,8 @@ test('a refresh throws the count and the error of a memory that the model cannot
     },
   ]);
   const index = await MemoryIndex.create({
-    path: join(root.path, 'index', 'recall.sqlite'),
+    directory: join(root.path, 'index'),
+    vectors: join(root.path, 'vectors.sqlite'),
     memories,
     text: 'full',
     // The model has 512 positions, so a text that this cap lets through fails inside it.
@@ -159,7 +161,17 @@ test('a refresh throws the count and the error of a memory that the model cannot
 
 test('a dataset with failed rows that the index no longer declares does not stop a refresh', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const path = join(root.path, 'index', 'recall.sqlite');
+  const index = await MemoryIndex.create({
+    directory: join(root.path, 'index'),
+    vectors: join(root.path, 'vectors.sqlite'),
+    memories: references([
+      { name: 'git', description: 'a note', body: 'Never stash.' },
+    ]),
+    text: 'full',
+    dense: bge({ kind: 'off' }),
+    models: MODEL_CACHE_DIR,
+  });
+  const { path } = index;
   await mkdir(join(root.path, 'index'));
   {
     using database = open(path);
@@ -224,15 +236,6 @@ test('a dataset with failed rows that the index no longer declares does not stop
     ],
     admission: new SemaphoreSlim(1),
   }).run();
-  const index = await MemoryIndex.create({
-    path,
-    memories: references([
-      { name: 'git', description: 'a note', body: 'Never stash.' },
-    ]),
-    text: 'full',
-    dense: bge({ kind: 'off' }),
-    models: MODEL_CACHE_DIR,
-  });
 
   const { embedded } = await index.refresh();
 
@@ -262,7 +265,8 @@ test('a hybrid search gives a memory that both lists hold once, with the recipro
   ]);
   const dense = bge({ kind: 'off' });
   const index = await MemoryIndex.create({
-    path: join(root.path, 'index', 'recall.sqlite'),
+    directory: join(root.path, 'index'),
+    vectors: join(root.path, 'vectors.sqlite'),
     memories,
     text: 'full',
     dense,
@@ -372,7 +376,8 @@ test('with chunking on, a memory whose match lies past the model input cap score
   const score = async (chunking: Chunking) => {
     const dense = bge(chunking);
     const index = await MemoryIndex.create({
-      path: join(root.path, 'index', `${chunking.kind}.sqlite`),
+      directory: join(root.path, 'index'),
+      vectors: join(root.path, 'vectors.sqlite'),
       memories,
       text: 'full',
       dense,
@@ -448,7 +453,8 @@ test('a filter narrows both sides of a hybrid search to the memories it reads', 
   ];
   const dense = bge({ kind: 'off' });
   const index = await MemoryIndex.create({
-    path: join(root.path, 'index', 'recall.sqlite'),
+    directory: join(root.path, 'index'),
+    vectors: join(root.path, 'vectors.sqlite'),
     memories,
     text: 'full',
     dense,

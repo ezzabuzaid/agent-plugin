@@ -13,8 +13,10 @@ import { KNOWN_TYPES, type MemType, isType } from '../domain.ts';
 export interface CommandContext {
   store: ClaudeCodeStore;
   cache: {
-    /** The SQLite file of recall's index. */
+    /** The folder of the SQLite files of recall's index. */
     index: string;
+    /** The SQLite file of every vector that the model gave. */
+    vectors: string;
     transformers: string;
   };
 }

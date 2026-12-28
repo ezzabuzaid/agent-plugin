@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { once } from 'node:events';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { Socket } from 'node:net';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -11,6 +18,7 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { SingleFlight } from '@zukhruf/single-flight';
 import { SocketStore } from '@zukhruf/single-flight/socket';
+import { open } from '@zukhruf/sqlite-open';
 import z from 'zod';
 
 import { linkSharedModels } from '../testing/link-shared-models.ts';
@@ -33,6 +41,12 @@ const recall = async (env: NodeJS.ProcessEnv, args: string[]) => {
   const [code] = await closed;
   return { code, stdout };
 };
+
+/** The index files of a HOME: one for each declaration of the index. */
+const indexFiles = async (home: string) =>
+  (await readdir(join(home, '.cache', 'memory-curator', 'index'))).filter(
+    (name) => name.endsWith('.sqlite'),
+  );
 
 // The environment of a recall under a temporary HOME: its cache, and so its index, is the
 // HOME's own, and its model folder links to the shared models, so none is downloaded again.
@@ -272,8 +286,12 @@ test('a recall that joins a failed refresh prints why the refresh failed and exi
   );
   const env = await recallEnvironment(home.path);
   const cache = join(home.path, '.cache', 'memory-curator', 'index');
-  const index = join(cache, 'recall.sqlite');
-  await using store = new SocketStore<unknown>(join(cache, 'flights'), {
+  // A first recall makes the index, whose name and flights hold the hash of its declaration.
+  await recall(env, ['--no-rerank', 'a soup recipe']);
+  const [file = ''] = await indexFiles(home.path);
+  const index = join(cache, file);
+  const flights = file.replace('recall', 'flights').replace('.sqlite', '');
+  await using store = new SocketStore<unknown>(join(cache, flights), {
     codec: { encode: JSON.stringify, decode: JSON.parse },
     clock: globalThis,
   });
@@ -315,7 +333,205 @@ test('a recall that joins a failed refresh prints why the refresh failed and exi
   }
 });
 
-test('two recall processes started at once over a new index both exit 0 with results', async () => {
+test('an index that a newer version made does not stop recall, and stays as it is', async () => {
+  await using home = await new TemporaryFiles().directory('memory-recall-');
+  const memoryDir = join(
+    home.path,
+    '.claude',
+    'projects',
+    '-Users-someone-Desktop-app',
+    'memory',
+  );
+  await mkdir(memoryDir, { recursive: true });
+  await writeFile(
+    join(memoryDir, 'reference_soup.md'),
+    '---\nname: pumpkin-soup\ndescription: a soup recipe\ntype: reference\n---\nPumpkin soup with ginger.\n',
+  );
+  const env = await recallEnvironment(home.path);
+  const args = ['--no-rerank', 'a soup recipe'];
+  await recall(env, args);
+  const [made = ''] = await indexFiles(home.path);
+  const cache = join(home.path, '.cache', 'memory-curator', 'index');
+  const newer = join(cache, 'recall.sqlite');
+  await rename(join(cache, made), newer);
+  {
+    // What an elt release that adds a table leaves in the file.
+    using database = open(newer);
+    database.exec(`
+      CREATE TABLE _elt_added_later (id INTEGER PRIMARY KEY) STRICT;
+      INSERT INTO _elt_added_later VALUES (1);
+      INSERT INTO zukhruf_schema_drift (name, kind, owner)
+        VALUES ('_elt_added_later', 'table', '@eltjs/elt-sqlite/warehouse');
+    `);
+  }
+  const before = await readFile(newer);
+
+  const { code, stdout } = await recall(env, args);
+
+  assert.equal(code, 0);
+  assert.deepEqual(
+    recalled.parse(JSON.parse(stdout)).map(({ file }) => file),
+    ['reference_soup.md'],
+  );
+  assert.ok(before.equals(await readFile(newer)));
+});
+
+test('a first recall says how far it is, also with --json, and one that was killed leaves its vectors to the next', async () => {
+  await using home = await new TemporaryFiles().directory('memory-recall-');
+  const memoryDir = join(
+    home.path,
+    '.claude',
+    'projects',
+    '-Users-someone-Desktop-app',
+    'memory',
+  );
+  await mkdir(memoryDir, { recursive: true });
+  for (let number = 0; number < 130; number++)
+    await writeFile(
+      join(memoryDir, `reference_soup_${number}.md`),
+      `---\nname: soup-${number}\ndescription: soup number ${number}\ntype: reference\n---\nSoup ${number} with ginger.\n`,
+    );
+  const env = await recallEnvironment(home.path);
+  const first = spawn(
+    process.execPath,
+    [cli, 'recall', '--json', '--no-rerank', 'a soup recipe'],
+    { env, stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  const closed: Promise<unknown[]> = once(first, 'close');
+  let said = '';
+  first.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    said += chunk;
+    // The second batch goes to the model once the vectors of the first are kept.
+    if (said.includes('Computing vectors: 128 of at most 130'))
+      first.kill('SIGKILL');
+  });
+  const [, signal] = await closed;
+
+  const next = spawn(
+    process.execPath,
+    [cli, 'recall', '--no-rerank', 'a soup recipe'],
+    { env, stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  const nextClosed: Promise<unknown[]> = once(next, 'close');
+  const stderr = await text(next.stderr);
+  const [code] = await nextClosed;
+
+  assert.equal(signal, 'SIGKILL');
+  assert.match(said, /^Computing vectors: 64 of at most 130 memories\./);
+  assert.equal(code, 0);
+  const embedded = Number(/^Embedded (\d+) /m.exec(stderr)?.[1]);
+  assert.ok(embedded <= 66, stderr);
+});
+
+test('a recall that joined two recalls that were killed, one after the other, runs the refresh itself', async () => {
+  await using home = await new TemporaryFiles().directory('memory-recall-');
+  const memoryDir = join(
+    home.path,
+    '.claude',
+    'projects',
+    '-Users-someone-Desktop-app',
+    'memory',
+  );
+  await mkdir(memoryDir, { recursive: true });
+  const writeSoup = async (number: number) => {
+    await writeFile(
+      join(memoryDir, `reference_soup_${number}.md`),
+      `---\nname: soup-${number}\ndescription: soup number ${number}\ntype: reference\n---\nSoup ${number} with ginger.\n`,
+    );
+  };
+  await writeSoup(0);
+  const env = await recallEnvironment(home.path);
+  const args = ['--no-rerank', 'a soup recipe'];
+  // Makes the index, whose name and flights hold the hash of its declaration.
+  await recall(env, args);
+  const [file = ''] = await indexFiles(home.path);
+  const cache = join(home.path, '.cache', 'memory-curator', 'index');
+  const index = join(cache, file);
+  for (let number = 1; number < 100; number++) await writeSoup(number);
+  // This process leads a flight of another key, so every recall asks it for the refresh of the
+  // index, and it sees when each one did.
+  await using store = new SocketStore<null>(
+    join(cache, file.replace('recall', 'flights').replace('.sqlite', '')),
+    {
+      codec: { encode: JSON.stringify, decode: () => null },
+      clock: globalThis,
+    },
+  );
+  const led = Promise.withResolvers<undefined>();
+  const end = Promise.withResolvers<null>();
+  const other = new SingleFlight<null>(store).run('another key', async () => {
+    led.resolve(undefined);
+    return await end.promise;
+  });
+  await led.promise;
+  let onAsk: (socket: Socket) => void = () => {};
+  /** Resolves when two recalls asked for the refresh since the call. */
+  const twoAsked = async () => {
+    const asking = new Set<Socket>();
+    const both = Promise.withResolvers<undefined>();
+    onAsk = (socket) => {
+      asking.add(socket);
+      if (asking.size === 2) both.resolve(undefined);
+    };
+    await both.promise;
+  };
+  const onConnection = (message: unknown) => {
+    const { socket } = accepted.parse(message);
+    socket.on('data', (chunk) => {
+      if (chunk.includes(index)) onAsk(socket);
+    });
+  };
+  subscribe('net.server.socket', onConnection);
+  const start = () =>
+    spawn(process.execPath, [cli, 'recall', '--json', ...args], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const first = start();
+  const started: (typeof first)[] = [first];
+  // The one that leads reports its first batch. Stopped, it cannot end before the others joined.
+  const leading = async (recalls: readonly (typeof first)[]) => {
+    const leader = await Promise.race(
+      recalls.map(async (child) => {
+        await once(child.stderr, 'data');
+        return child;
+      }),
+    );
+    leader.kill('SIGSTOP');
+    return leader;
+  };
+  try {
+    await leading([first]);
+    const joined = twoAsked();
+    const others = [start(), start()];
+    started.push(...others);
+    await joined;
+    const joinedAgain = twoAsked();
+    first.kill('SIGKILL');
+    const second = await leading(others);
+    await joinedAgain;
+    second.kill('SIGKILL');
+
+    const [last] = others.filter((child) => child !== second);
+    assert.ok(last);
+    const closed: Promise<unknown[]> = once(last, 'close');
+    const stdout = await text(last.stdout);
+
+    assert.deepEqual(await closed, [0, null]);
+    assert.equal(recalled.parse(JSON.parse(stdout)).length, 8);
+    assert.deepEqual(
+      [first, second].map((child) => child.signalCode),
+      ['SIGKILL', 'SIGKILL'],
+    );
+  } finally {
+    unsubscribe('net.server.socket', onConnection);
+    for (const child of started) child.kill('SIGKILL');
+    end.resolve(null);
+    await other;
+  }
+});
+
+test('two recall processes started at once over a new index both exit 0 with results from one file', async () => {
   await using home = await new TemporaryFiles().directory('memory-recall-');
   const memoryDir = join(
     home.path,
@@ -343,4 +559,5 @@ test('two recall processes started at once over a new index both exit 0 with res
     outputs.map(({ stdout }) => recalled.parse(JSON.parse(stdout)).length),
     [8, 8],
   );
+  assert.equal((await indexFiles(home.path)).length, 1);
 });

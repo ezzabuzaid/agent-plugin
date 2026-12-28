@@ -118,17 +118,17 @@ var require_dataloader = __commonJS({
           var cachedPromise = cacheMap.get(cacheKey2);
           if (cachedPromise) {
             var cacheHits = batch.cacheHits || (batch.cacheHits = []);
-            return new Promise(function(resolve6) {
+            return new Promise(function(resolve7) {
               cacheHits.push(function() {
-                resolve6(cachedPromise);
+                resolve7(cachedPromise);
               });
             });
           }
         }
         batch.keys.push(key);
-        var promise = new Promise(function(resolve6, reject) {
+        var promise = new Promise(function(resolve7, reject) {
           batch.callbacks.push({
-            resolve: resolve6,
+            resolve: resolve7,
             reject
           });
         });
@@ -4774,7 +4774,7 @@ var require_main80 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(Complex64Array.prototype, "join", function join10(separator) {
+    setReadOnly(Complex64Array.prototype, "join", function join14(separator) {
       var out;
       var buf;
       var sep;
@@ -6209,7 +6209,7 @@ var require_main83 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(Complex128Array.prototype, "join", function join10(separator) {
+    setReadOnly(Complex128Array.prototype, "join", function join14(separator) {
       var out;
       var buf;
       var sep;
@@ -7441,7 +7441,7 @@ var require_main84 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(BooleanArray.prototype, "join", function join10(separator) {
+    setReadOnly(BooleanArray.prototype, "join", function join14(separator) {
       var buf;
       var out;
       var i;
@@ -16633,12 +16633,12 @@ var require_debug = __commonJS({
     exports.formatters = {};
     var prevTime;
     function selectColor(namespace) {
-      var hash11 = 0, i;
+      var hash14 = 0, i;
       for (i in namespace) {
-        hash11 = (hash11 << 5) - hash11 + namespace.charCodeAt(i);
-        hash11 |= 0;
+        hash14 = (hash14 << 5) - hash14 + namespace.charCodeAt(i);
+        hash14 |= 0;
       }
-      return exports.colors[Math.abs(hash11) % exports.colors.length];
+      return exports.colors[Math.abs(hash14) % exports.colors.length];
     }
     function createDebug(namespace) {
       function debug() {
@@ -18618,9 +18618,9 @@ var require_lib203 = __commonJS({
 
 // src/cli.ts
 import { mkdirSync as mkdirSync2 } from "node:fs";
-import { join as join9 } from "node:path";
+import { join as join13 } from "node:path";
 import { parseArgs } from "node:util";
-import { open as open26 } from "@zukhruf/sqlite-open";
+import { open as open30 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
 var textDecoder = new TextDecoder();
@@ -19170,15 +19170,15 @@ var symbol8 = Symbol.for(marker8);
 var _a8;
 var _b8;
 var JSONParseError = class extends (_b8 = AISDKError, _a8 = symbol8, _b8) {
-  constructor({ text: text7, cause }) {
+  constructor({ text: text8, cause }) {
     super({
       name: name7,
-      message: `JSON parsing failed: Text: ${text7}.
+      message: `JSON parsing failed: Text: ${text8}.
 Error message: ${getErrorMessage2(cause)}`,
       cause
     });
     this[_a8] = true;
-    this.text = text7;
+    this.text = text8;
   }
   static isInstance(error) {
     return AISDKError.hasMarker(error, marker8);
@@ -19893,34 +19893,34 @@ function validateDownloadUrl2(url2) {
       message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
     });
   }
-  const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!hostname) {
+  const hostname2 = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!hostname2) {
     throw new DownloadError2({
       url: url2,
       message: `URL must have a hostname`
     });
   }
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost")) {
+  if (hostname2 === "localhost" || hostname2.endsWith(".local") || hostname2.endsWith(".localhost")) {
     throw new DownloadError2({
       url: url2,
-      message: `URL with hostname ${hostname} is not allowed`
+      message: `URL with hostname ${hostname2} is not allowed`
     });
   }
-  if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    const ipv6 = hostname.slice(1, -1);
+  if (hostname2.startsWith("[") && hostname2.endsWith("]")) {
+    const ipv6 = hostname2.slice(1, -1);
     if (isPrivateIPv6(ipv6)) {
       throw new DownloadError2({
         url: url2,
-        message: `URL with IPv6 address ${hostname} is not allowed`
+        message: `URL with IPv6 address ${hostname2} is not allowed`
       });
     }
     return;
   }
-  if (isIPv4(hostname)) {
-    if (isPrivateIPv4(hostname)) {
+  if (isIPv4(hostname2)) {
+    if (isPrivateIPv4(hostname2)) {
       throw new DownloadError2({
         url: url2,
-        message: `URL with IP address ${hostname} is not allowed`
+        message: `URL with IP address ${hostname2} is not allowed`
       });
     }
     return;
@@ -19929,18 +19929,18 @@ function validateDownloadUrl2(url2) {
 function validateDownloadAddress({
   address: address2,
   family,
-  hostname
+  hostname: hostname2
 }) {
   const isUnsafe = family === 4 ? !isIPv4(address2) || isPrivateIPv4(address2) : family === 6 ? isPrivateIPv6(address2) : true;
   if (isUnsafe) {
     throw new DownloadError2({
-      url: hostname,
-      message: `Hostname ${hostname} resolved to disallowed IP address ${address2}`
+      url: hostname2,
+      message: `Hostname ${hostname2} resolved to disallowed IP address ${address2}`
     });
   }
 }
-function isIPv4(hostname) {
-  const parts = hostname.split(".");
+function isIPv4(hostname2) {
+  const parts = hostname2.split(".");
   if (parts.length !== 4) return false;
   return parts.every((part) => {
     const num = Number(part);
@@ -20030,8 +20030,8 @@ function isPrivateIPv6(ip) {
   return false;
 }
 function createSafeLookup(lookup) {
-  return ((hostname, options, callback) => {
-    lookup(hostname, __spreadProps(__spreadValues({}, options), { all: true }), (error, addresses) => {
+  return ((hostname2, options, callback) => {
+    lookup(hostname2, __spreadProps(__spreadValues({}, options), { all: true }), (error, addresses) => {
       if (error) {
         callback(error);
         return;
@@ -20039,10 +20039,10 @@ function createSafeLookup(lookup) {
       try {
         const [firstAddress] = addresses;
         if (firstAddress == null) {
-          throw new Error(`Hostname ${hostname} did not resolve to an address`);
+          throw new Error(`Hostname ${hostname2} did not resolve to an address`);
         }
         for (const { address: address2, family } of addresses) {
-          validateDownloadAddress({ address: address2, family, hostname });
+          validateDownloadAddress({ address: address2, family, hostname: hostname2 });
         }
         if (options.all === true) {
           callback(null, addresses);
@@ -20230,12 +20230,12 @@ async function readResponseWithSizeLimit2({
   if (body == null) {
     return new Uint8Array(0);
   }
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         break;
       }
@@ -20250,10 +20250,10 @@ async function readResponseWithSizeLimit2({
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch (e) {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(totalBytes);
@@ -20404,12 +20404,12 @@ function loadApiKey2({
 }
 var suspectProtoRx = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse(text7) {
-  const obj = JSON.parse(text7);
+function _parse(text8) {
+  const obj = JSON.parse(text8);
   if (obj === null || typeof obj !== "object") {
     return obj;
   }
-  if (suspectProtoRx.test(text7) === false && suspectConstructorRx.test(text7) === false) {
+  if (suspectProtoRx.test(text8) === false && suspectConstructorRx.test(text8) === false) {
     return obj;
   }
   return filter(obj);
@@ -20436,15 +20436,15 @@ function filter(obj) {
   }
   return obj;
 }
-function secureJsonParse2(text7) {
+function secureJsonParse2(text8) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch (e) {
-    return _parse(text7);
+    return _parse(text8);
   }
   try {
-    return _parse(text7);
+    return _parse(text8);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -21085,15 +21085,15 @@ function parseUnionDef(def, refs) {
   if (options.every(
     (x) => x._def.typeName in primitiveMappings && (!x._def.checks || !x._def.checks.length)
   )) {
-    const types = options.reduce((types2, x) => {
+    const types2 = options.reduce((types22, x) => {
       const type = primitiveMappings[x._def.typeName];
-      return type && !types2.includes(type) ? [...types2, type] : types2;
+      return type && !types22.includes(type) ? [...types22, type] : types22;
     }, []);
     return {
-      type: types.length > 1 ? types : types[0]
+      type: types2.length > 1 ? types2 : types2[0]
     };
   } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = options.reduce(
+    const types2 = options.reduce(
       (acc, x) => {
         const type = typeof x._def.value;
         switch (type) {
@@ -21114,8 +21114,8 @@ function parseUnionDef(def, refs) {
       },
       []
     );
-    if (types.length === options.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       return {
         type: uniqueTypes.length > 1 ? uniqueTypes : uniqueTypes[0],
         enum: options.reduce(
@@ -21695,11 +21695,11 @@ async function safeValidateTypes({
   }
 }
 async function parseJSON({
-  text: text7,
+  text: text8,
   schema: schema3
 }) {
   try {
-    const value3 = secureJsonParse2(text7);
+    const value3 = secureJsonParse2(text8);
     if (schema3 == null) {
       return value3;
     }
@@ -21708,15 +21708,15 @@ async function parseJSON({
     if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) {
       throw error;
     }
-    throw new JSONParseError({ text: text7, cause: error });
+    throw new JSONParseError({ text: text8, cause: error });
   }
 }
 async function safeParseJSON({
-  text: text7,
+  text: text8,
   schema: schema3
 }) {
   try {
-    const value3 = secureJsonParse2(text7);
+    const value3 = secureJsonParse2(text8);
     if (schema3 == null) {
       return { success: true, value: value3, rawValue: value3 };
     }
@@ -21724,7 +21724,7 @@ async function safeParseJSON({
   } catch (error) {
     return {
       success: false,
-      error: JSONParseError.isInstance(error) ? error : new JSONParseError({ text: text7, cause: error }),
+      error: JSONParseError.isInstance(error) ? error : new JSONParseError({ text: text8, cause: error }),
       rawValue: void 0
     };
   }
@@ -21914,18 +21914,18 @@ function wrapResponseBodyStream({
   statusCode,
   responseHeaders
 }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -21956,7 +21956,7 @@ function wrapResponseBodyStream({
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -22329,11 +22329,11 @@ function createFinishReason(unified, raw) {
   return { unified, raw };
 }
 function withStreamErrorHandling(source2, onError) {
-  const reader2 = source2.getReader();
+  const reader3 = source2.getReader();
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           controller.close();
         } else {
@@ -22341,13 +22341,13 @@ function withStreamErrorHandling(source2, onError) {
         }
       } catch (err) {
         onError(err);
-        reader2.cancel().catch(() => {
+        reader3.cancel().catch(() => {
         });
         controller.close();
       }
     },
     cancel(reason) {
-      reader2.cancel(reason);
+      reader3.cancel(reason);
     }
   });
 }
@@ -22722,13 +22722,13 @@ function convertToOpenRouterChatMessages(prompt) {
         break;
       }
       case "assistant": {
-        let text7 = "";
+        let text8 = "";
         let reasoning = "";
         const toolCalls = [];
         for (const part of content2) {
           switch (part.type) {
             case "text": {
-              text7 += part.text;
+              text8 += part.text;
               break;
             }
             case "tool-call": {
@@ -22789,7 +22789,7 @@ function convertToOpenRouterChatMessages(prompt) {
         const effectiveReasoning = reasoning && finalReasoningDetails && finalReasoningDetails.length > 0 ? reasoning : void 0;
         messages.push({
           role: "assistant",
-          content: text7 || null,
+          content: text8 || null,
           tool_calls: toolCalls.length > 0 ? toolCalls : void 0,
           reasoning: effectiveReasoning,
           reasoning_details: finalReasoningDetails,
@@ -23972,9 +23972,9 @@ function convertToOpenRouterCompletionPrompt({
   if (inputFormat === "prompt" && prompt.length === 1 && prompt[0] && prompt[0].role === "user" && prompt[0].content.length === 1 && prompt[0].content[0] && prompt[0].content[0].type === "text") {
     return { prompt: prompt[0].content[0].text };
   }
-  let text7 = "";
+  let text8 = "";
   if (prompt[0] && prompt[0].role === "system") {
-    text7 += `${prompt[0].content}
+    text8 += `${prompt[0].content}
 
 `;
     prompt = prompt.slice(1);
@@ -24003,7 +24003,7 @@ function convertToOpenRouterCompletionPrompt({
             }
           }
         }).join("");
-        text7 += `${user}:
+        text8 += `${user}:
 ${userMessage}
 
 `;
@@ -24040,7 +24040,7 @@ ${userMessage}
             }
           }
         }).join("");
-        text7 += `${assistant}:
+        text8 += `${assistant}:
 ${assistantMessage}
 
 `;
@@ -24056,10 +24056,10 @@ ${assistantMessage}
       }
     }
   }
-  text7 += `${assistant}:
+  text8 += `${assistant}:
 `;
   return {
-    prompt: text7
+    prompt: text8
   };
 }
 var OpenRouterCompletionChunkSchema = external_exports.union([
@@ -25275,11 +25275,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  const { promise: settled2, resolve: resolve6, reject } = Promise.withResolvers();
+  const { promise: settled2, resolve: resolve7, reject } = Promise.withResolvers();
   const listening = addAbortListener(signal, () => reject(signal.reason));
   promise.then((value3) => {
     listening[Symbol.dispose]();
-    resolve6(value3);
+    resolve7(value3);
   }, (error) => {
     listening[Symbol.dispose]();
     reject(error);
@@ -25320,8 +25320,8 @@ async function delay3(ms, options) {
   await wait(left, options);
 }
 function wait(ms, { clock, signal, ref }) {
-  const { promise, resolve: resolve6 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve6, ms);
+  const { promise, resolve: resolve7 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve7, ms);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -25560,13 +25560,13 @@ var ErrGroup = class _ErrGroup {
     return pending.move();
   }
   /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
-  #start(work, held) {
+  #start(work, held2) {
     if (this.#signal.aborted) {
-      held[Symbol.dispose]();
+      held2[Symbol.dispose]();
       this.#signal.throwIfAborted();
     }
     void (async () => {
-      using _held = held;
+      using _held = held2;
       try {
         await work();
       } catch (error) {
@@ -25582,6 +25582,37 @@ var ErrGroup = class _ErrGroup {
     this.#own.abort(error);
   }
 };
+
+// ../../../../node_modules/@zukhruf/async/dist/lock.js
+var Lock = class {
+  #semaphore = new SemaphoreSlim(1);
+  /** Waits in the line for the lock. Dispose the handle to free it: `using held = await lock.acquire(…)`. */
+  acquire(options) {
+    return this.#semaphore.acquire(options);
+  }
+  /** Gives the lock only when it is free and nobody waits. */
+  tryAcquire() {
+    return this.#semaphore.tryAcquire();
+  }
+  /** Holds the lock while `work` runs, and frees it when the work ends, also when the work fails. */
+  async run(work, options) {
+    using _held = await this.acquire(options);
+    return await work();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/poll.js
+async function poll(attempt2, { interval, signal, clock, deadline, ref }) {
+  for (; ; ) {
+    const value3 = await attempt2();
+    if (value3 !== void 0)
+      return value3;
+    if (deadline !== void 0 && clock.performance.now() >= deadline) {
+      return void 0;
+    }
+    await delay3(interval, { clock, signal, ref });
+  }
+}
 
 // ../../../../node_modules/@zukhruf/async/dist/milliseconds.js
 function milliseconds(name31, ms) {
@@ -25821,6 +25852,10 @@ var ErrorScope = class {
     });
   }
 };
+var maxQuotedCharacters = 128;
+function quote(text8) {
+  return text8.length <= maxQuotedCharacters ? JSON.stringify(text8) : `${JSON.stringify(text8.slice(0, maxQuotedCharacters))}...`;
+}
 var afterCode = new RegExp("(?<=\\[[\\d;]*m|\\\\[bfnrtv]|\\\\x\\p{AHex}{2}|\\\\u\\p{AHex}{4}|%\\p{AHex}{2})", "u").source;
 var secretShapes = [
   new RegExp(String.raw`(?<=(?:(?<![a-z0-9])|${afterCode})api[ _-]?key['"]? ?[:=] ?['"]?)(?=[\w.~+/-]*\d)[\w.~+/-]{8,}(?![\w*])`, "iu"),
@@ -25833,9 +25868,49 @@ var secretShapes = [
 ];
 var anySecret = new RegExp(secretShapes.map(({ source: source2, ignoreCase }) => ignoreCase ? `(?i:${source2})` : source2).join("|"), "gu");
 var redaction = "[redacted]";
-function redactSecrets(text7) {
-  return text7.replace(anySecret, redaction);
+function redactSecrets(text8) {
+  return text8.replace(anySecret, redaction);
 }
+
+// ../../../../node_modules/@zukhruf/lease/dist/lease-lost-error.js
+var LeaseLostError = class extends Error {
+  subject;
+  constructor(subject, options) {
+    super(`Lost the lease on ${quote(subject)}: another holder may have it now.`, options);
+    this.name = "LeaseLostError";
+    this.subject = subject;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/lease/dist/lease-controller.js
+var LeaseController = class {
+  #subject;
+  #lost = new AbortController();
+  /** Aborts once the lease ends, by a loss or by `end()`. */
+  #ended = new AbortController();
+  constructor(subject) {
+    this.#subject = subject;
+  }
+  get signal() {
+    return this.#lost.signal;
+  }
+  /**
+   * Another holder may have the right now. Aborts `signal` with a
+   * `LeaseLostError` that carries `cause`, when one is given. A lease is lost
+   * at most once, and never after it ended: a released right is not this
+   * holder's to lose.
+   */
+  lose(cause) {
+    if (this.#ended.signal.aborted)
+      return;
+    this.#ended.abort();
+    this.#lost.abort(new LeaseLostError(this.#subject, cause === void 0 ? void 0 : { cause }));
+  }
+  /** The holder released the lease. `signal` keeps its state, and a later `lose` does nothing. */
+  end() {
+    this.#ended.abort();
+  }
+};
 
 // ../../../../node_modules/@zukhruf/fencing/dist/fencing-token.js
 var FencingToken = class _FencingToken {
@@ -25848,8 +25923,8 @@ var FencingToken = class _FencingToken {
    * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
    * and a token is never negative.
    */
-  static parse(text7) {
-    return /^\d+$/.test(text7) ? new _FencingToken(BigInt(text7)) : null;
+  static parse(text8) {
+    return /^\d+$/.test(text8) ? new _FencingToken(BigInt(text8)) : null;
   }
   isNewerThan(other) {
     return this.value > other.value;
@@ -25859,10 +25934,23 @@ var FencingToken = class _FencingToken {
   }
 };
 
+// ../../../../node_modules/@zukhruf/fencing/dist/counter-token-source.js
+var CounterTokenSource = class {
+  #last = 0n;
+  async next(_key) {
+    this.#last++;
+    return new FencingToken(this.#last);
+  }
+};
+
 // ../../../../node_modules/@zukhruf/fencing/dist/epoch-token-source.js
 var SEQUENCE_BITS = 32n;
 var EPOCH_LIMIT = 1n << 31n;
 var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
+import { hash } from "node:crypto";
+import { types } from "node:util";
 
 // ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider/dist/index.js
 var marker$18 = "vercel.ai.error";
@@ -25994,15 +26082,15 @@ var name$8 = "AI_JSONParseError";
 var marker$8 = `vercel.ai.error.${name$8}`;
 var symbol$8 = Symbol.for(marker$8);
 var JSONParseError2 = class extends AISDKError2 {
-  constructor({ text: text7, cause }) {
+  constructor({ text: text8, cause }) {
     super({
       name: name$8,
-      message: `JSON parsing failed: Text: ${text7}.
+      message: `JSON parsing failed: Text: ${text8}.
 Error message: ${getErrorMessage3(cause)}`,
       cause
     });
     this[symbol$8] = true;
-    this.text = text7;
+    this.text = text8;
   }
   static isInstance(error) {
     return AISDKError2.hasMarker(error, marker$8);
@@ -26141,14 +26229,14 @@ function removeUndefinedEntries3(record3) {
 async function delay4(delayInMs, options) {
   if (delayInMs == null) return;
   const signal = options?.abortSignal;
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     if (signal?.aborted) {
       reject(createAbortError2());
       return;
     }
     const timeoutId = setTimeout(() => {
       cleanup();
-      resolve6();
+      resolve7();
     }, delayInMs);
     const cleanup = () => {
       clearTimeout(timeoutId);
@@ -26235,7 +26323,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text8) => onMessageText(text8))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -26580,31 +26668,31 @@ function validateDownloadUrl3(url2) {
   const lower = parsed.hostname.toLowerCase();
   let end = lower.length;
   while (end > 0 && lower[end - 1] === ".") end--;
-  const hostname = lower.slice(0, end);
-  if (!hostname) throw new DownloadError3({
+  const hostname2 = lower.slice(0, end);
+  if (!hostname2) throw new DownloadError3({
     url: url2,
     message: `URL must have a hostname`
   });
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError3({
+  if (hostname2 === "localhost" || hostname2.endsWith(".local") || hostname2.endsWith(".localhost") || hostname2.endsWith(".internal")) throw new DownloadError3({
     url: url2,
-    message: `URL with hostname ${hostname} is not allowed`
+    message: `URL with hostname ${hostname2} is not allowed`
   });
-  if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    if (isPrivateIPv62(hostname.slice(1, -1))) throw new DownloadError3({
+  if (hostname2.startsWith("[") && hostname2.endsWith("]")) {
+    if (isPrivateIPv62(hostname2.slice(1, -1))) throw new DownloadError3({
       url: url2,
-      message: `URL with IPv6 address ${hostname} is not allowed`
+      message: `URL with IPv6 address ${hostname2} is not allowed`
     });
     return;
   }
-  if (isIPv42(hostname)) {
-    if (isPrivateIPv42(hostname)) throw new DownloadError3({
+  if (isIPv42(hostname2)) {
+    if (isPrivateIPv42(hostname2)) throw new DownloadError3({
       url: url2,
-      message: `URL with IP address ${hostname} is not allowed`
+      message: `URL with IP address ${hostname2} is not allowed`
     });
   }
 }
-function isIPv42(hostname) {
-  const parts = hostname.split(".");
+function isIPv42(hostname2) {
+  const parts = hostname2.split(".");
   if (parts.length !== 4) return false;
   return parts.every((part) => {
     const num = Number(part);
@@ -26747,12 +26835,12 @@ async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFA
   }
   const body = response.body;
   if (body == null) return /* @__PURE__ */ new Uint8Array(0);
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) break;
       totalBytes += value3.length;
       if (totalBytes > maxBytes) throw new DownloadError3({
@@ -26767,10 +26855,10 @@ async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFA
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(onChunk != null ? 0 : totalBytes);
@@ -26869,10 +26957,10 @@ function isNonNegativeSafeInteger(value3) {
 }
 var suspectProtoRx2 = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx2 = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse2(text7) {
-  const obj = JSON.parse(text7);
+function _parse2(text8) {
+  const obj = JSON.parse(text8);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx2.test(text7) === false && suspectConstructorRx2.test(text7) === false) return obj;
+  if (suspectProtoRx2.test(text8) === false && suspectConstructorRx2.test(text8) === false) return obj;
   return filter2(obj);
 }
 function filter2(obj) {
@@ -26891,15 +26979,15 @@ function filter2(obj) {
   }
   return obj;
 }
-function secureJsonParse3(text7) {
+function secureJsonParse3(text8) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse2(text7);
+    return _parse2(text8);
   }
   try {
-    return _parse2(text7);
+    return _parse2(text8);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -27053,10 +27141,10 @@ function resolveSync(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
-function parseSpeechStreamPart2(text7) {
+function parseSpeechStreamPart2(text8) {
   let value3;
   try {
-    value3 = secureJsonParse3(text7);
+    value3 = secureJsonParse3(text8);
   } catch {
     return;
   }
@@ -27138,10 +27226,10 @@ function isUsage(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart2(text7) {
+function parseTranscriptionStreamPart2(text8) {
   let value3;
   try {
-    value3 = secureJsonParse3(text7);
+    value3 = secureJsonParse3(text8);
   } catch {
     return;
   }
@@ -27341,9 +27429,9 @@ async function safeValidateTypes2({ value: value3, schema: schema3, context }) {
     };
   }
 }
-async function parseJSON2({ text: text7, schema: schema3 }) {
+async function parseJSON2({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse3(text7);
+    const value3 = secureJsonParse3(text8);
     if (schema3 == null) return value3;
     return await validateTypes2({
       value: value3,
@@ -27352,14 +27440,14 @@ async function parseJSON2({ text: text7, schema: schema3 }) {
   } catch (error) {
     if (JSONParseError2.isInstance(error) || TypeValidationError2.isInstance(error)) throw error;
     throw new JSONParseError2({
-      text: text7,
+      text: text8,
       cause: error
     });
   }
 }
-async function safeParseJSON2({ text: text7, schema: schema3 }) {
+async function safeParseJSON2({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse3(text7);
+    const value3 = secureJsonParse3(text8);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -27373,7 +27461,7 @@ async function safeParseJSON2({ text: text7, schema: schema3 }) {
     return {
       success: false,
       error: JSONParseError2.isInstance(error) ? error : new JSONParseError2({
-        text: text7,
+        text: text8,
         cause: error
       }),
       rawValue: void 0
@@ -27920,31 +28008,31 @@ var primitiveMappings2 = {
 function parseUnionDef2(def, refs) {
   const options = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options.every((x) => x._def.typeName in primitiveMappings2 && (!x._def.checks || !x._def.checks.length))) {
-    const types = [];
+    const types2 = [];
     for (const x of options) {
       const type = primitiveMappings2[x._def.typeName];
-      if (type && !types.includes(type)) types.push(type);
+      if (type && !types2.includes(type)) types2.push(type);
     }
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = [];
+    const types2 = [];
     for (const x of options) {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
         case "number":
         case "boolean":
-          types.push(type);
+          types2.push(type);
           break;
         case "bigint":
-          types.push("integer");
+          types2.push("integer");
           break;
         case "object":
-          if (x._def.value === null) types.push("null");
+          if (x._def.value === null) types2.push("null");
       }
     }
-    if (types.length === options.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       const values = [];
       for (const x of options) if (!values.includes(x._def.value)) values.push(x._def.value);
       return {
@@ -28604,18 +28692,18 @@ function withBinaryFields(schema3, binaries) {
 var textDecoder4 = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES = 67108864;
 function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -28642,7 +28730,7 @@ function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusC
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -28785,14 +28873,14 @@ var createJsonLinesResponseHandler = (responseSchema, { maxLineBytes = DEFAULT_M
   };
 };
 async function* parseJsonLines({ stream, schema: schema3, url: url2, maxLineBytes }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let lineBytes = 0;
   let finished = false;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         finished = true;
         buffer += decoder.decode();
@@ -28826,14 +28914,131 @@ async function* parseJsonLines({ stream, schema: schema3, url: url2, maxLineByte
       schema: schema3
     });
   } finally {
-    if (!finished) await reader2.cancel().catch(() => {
+    if (!finished) await reader3.cancel().catch(() => {
     });
-    reader2.releaseLock();
+    reader3.releaseLock();
   }
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
+function cacheKey(kind2, format, model, ...input) {
+  return hash("sha256", canonicalJson([kind2, format, model.provider, model.modelId, ...input]));
+}
+function canonicalJson(value3) {
+  const json3 = JSON.parse(JSON.stringify(value3, digestOfBytes));
+  return canonical(json3);
+}
+function digestOfBytes(key, value3) {
+  const original = Reflect.get(this, key);
+  if (ArrayBuffer.isView(original))
+    return {
+      sha256: hash("sha256", new Uint8Array(original.buffer, original.byteOffset, original.byteLength))
+    };
+  if (types.isAnyArrayBuffer(original))
+    return { sha256: hash("sha256", new Uint8Array(original)) };
+  return value3;
+}
+function canonical(value3) {
+  if (Array.isArray(value3))
+    return `[${value3.map(canonical).join(",")}]`;
+  if (value3 !== null && typeof value3 === "object") {
+    const members = Object.entries(value3).toSorted(([a], [b]) => a < b ? -1 : 1).map(([key, member]) => `${JSON.stringify(key)}:${canonical(member)}`);
+    return `{${members.join(",")}}`;
+  }
+  return JSON.stringify(value3);
+}
+function undecodable(key, cause) {
+  return new Error(`The stored value of the key ${key} does not decode.`, cause === void 0 ? {} : { cause });
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/cache-table.js
+function storeOptions(signal) {
+  return signal === void 0 ? {} : { signal };
 }
 
 // ../../../../node_modules/@zukhruf/model-middleware/dist/batching.js
 var import_dataloader = __toESM(require_dataloader(), 1);
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/float64.js
+function encodeFloat64(numbers) {
+  const bytes = new Uint8Array(numbers.length * 8);
+  const view = new DataView(bytes.buffer);
+  numbers.forEach((value3, index) => view.setFloat64(index * 8, value3, true));
+  return bytes;
+}
+function decodeFloat64(key, bytes) {
+  if (bytes.byteLength % 8 !== 0)
+    throw undecodable(key);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Array.from({ length: bytes.byteLength / 8 }, (_, index) => view.getFloat64(index * 8, true));
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/embedding.js
+var FORMAT = 1;
+function embeddingCacheMiddleware({ store }) {
+  return {
+    specificationVersion: "v4",
+    async wrapEmbed({ params, model }) {
+      const options = storeOptions(params.abortSignal);
+      const texts = params.values.map((text8) => ({
+        text: text8,
+        key: cacheKey("embedding", FORMAT, model, params.providerOptions ?? null, params.dimensions ?? null, text8)
+      }));
+      const keys = texts.map(({ key }) => key);
+      const hits = new Map([...await store.get(keys, options)].map(([key, value3]) => [
+        key,
+        decodeFloat64(key, value3)
+      ]));
+      const misses = new Map(texts.flatMap(({ key, text: text8 }) => hits.has(key) ? [] : [[key, text8]]));
+      const inOrder = (vectors) => keys.map((key) => {
+        const vector = vectors.get(key);
+        if (vector === void 0)
+          throw new Error(`No vector was read or made for the key ${key}.`);
+        return [...vector];
+      });
+      if (misses.size === 0)
+        return {
+          embeddings: inOrder(hits),
+          usage: { tokens: 0 },
+          warnings: []
+        };
+      const result = await model.doEmbed({
+        ...params,
+        values: [...misses.values()]
+      });
+      const missKeys = [...misses.keys()];
+      const fresh = /* @__PURE__ */ new Map();
+      for (const [index, key] of missKeys.entries()) {
+        const vector = result.embeddings[index];
+        if (vector !== void 0)
+          fresh.set(key, vector);
+      }
+      if (result.embeddings.length !== missKeys.length || fresh.size !== missKeys.length)
+        throw new Error(`The model gave ${result.embeddings.length} vectors for ${missKeys.length} texts.`);
+      await store.set(new Map([...fresh].map(([key, vector]) => [key, encodeFloat64(vector)])), options);
+      return { ...result, embeddings: inOrder(new Map([...hits, ...fresh])) };
+    }
+  };
+}
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/normalization.js
+function embeddingNormalizationMiddleware() {
+  return {
+    specificationVersion: "v4",
+    async wrapEmbed({ doEmbed }) {
+      const result = await doEmbed();
+      return {
+        ...result,
+        embeddings: result.embeddings.map((vector, index) => {
+          const norm2 = Math.hypot(...vector);
+          if (norm2 === 0)
+            throw new Error(`The model gave the vector ${index} of zeros, which has no unit vector.`);
+          return vector.map((value3) => value3 / norm2);
+        })
+      };
+    }
+  };
+}
 
 // ../../../../node_modules/@zukhruf/sql/dist/postgres/quote-identifier.js
 function quoteIdentifier(name31) {
@@ -28842,6 +29047,74 @@ function quoteIdentifier(name31) {
     throw new RangeError(`A Postgres identifier has at most 63 bytes; this name has ${bytes}.`);
   return `"${name31.replaceAll('"', '""')}"`;
 }
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/postgres-cache-table.js
+var PostgresCacheTable = class {
+  declaration;
+  #queryable;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    const schema3 = quoteIdentifier(database.schema);
+    this.#queryable = database.queryable;
+    this.#table = `${schema3}.${quoteIdentifier(table)}`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/postgres:${database.schema}.${table}`,
+      statements: [
+        `CREATE SCHEMA ${schema3}`,
+        `CREATE TABLE ${this.#table} (key text PRIMARY KEY, value bytea NOT NULL)`
+      ]
+    };
+  }
+  async get(keys, signal) {
+    const rows = await this.#queryable.query(`SELECT key, encode(value, 'hex') AS value FROM ${this.#table} WHERE key = ANY ($1::text[])`, [keys], storeOptions(signal));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
+  }
+  async set(entries, signal) {
+    await this.#queryable.query(`INSERT INTO ${this.#table} (key, value)
+       SELECT entry.key, decode(entry.value, 'hex')
+       FROM unnest($1::text[], $2::text[]) AS entry (key, value)
+       ON CONFLICT (key) DO NOTHING`, [
+      [...entries.keys()],
+      [...entries.values()].map((value3) => value3.toHex())
+    ], storeOptions(signal));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/sqlite-cache-table.js
+var SqliteCacheTable = class {
+  declaration;
+  #connection;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    this.#connection = database.connection;
+    this.#table = `"${table}"`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/sqlite:${table.toLowerCase()}`,
+      statements: [
+        `CREATE TABLE ${this.#table} (key TEXT PRIMARY KEY, value BLOB NOT NULL)`
+      ]
+    };
+  }
+  async get(keys, signal) {
+    signal?.throwIfAborted();
+    const rows = this.#connection.prepare(`SELECT key, hex(value) AS value FROM ${this.#table} WHERE key IN (SELECT value FROM json_each(?))`).all(JSON.stringify(keys));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
+  }
+  async set(entries, signal) {
+    signal?.throwIfAborted();
+    this.#connection.prepare(`INSERT INTO ${this.#table} (key, value)
+         SELECT value ->> 0, unhex(value ->> 1) FROM json_each(?) WHERE true
+         ON CONFLICT (key) DO NOTHING`).run(JSON.stringify([...entries].map(([key, value3]) => [key, value3.toHex()])));
+  }
+};
 
 // ../../../../node_modules/@zukhruf/sql/dist/sqlserver/quote-identifier.js
 function quoteIdentifier2(name31) {
@@ -29172,6 +29445,89 @@ var TRANSIENT = /* @__PURE__ */ new Set([
   49983
 ]);
 
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store/sqlserver-cache-table.js
+var SqlServerCacheTable = class {
+  declaration;
+  #queryable;
+  #table;
+  /** `table` is one identifier, which ModelCacheStore checked. */
+  constructor(database, table) {
+    const schema3 = quoteIdentifier2(database.schema);
+    this.#queryable = database.queryable;
+    this.#table = `${schema3}.${quoteIdentifier2(table)}`;
+    this.declaration = {
+      name: `@zukhruf/model-middleware/sqlserver:${database.schema}.${table}`,
+      statements: [
+        `CREATE SCHEMA ${schema3}`,
+        `CREATE TABLE ${this.#table} ([key] VARCHAR(64) NOT NULL PRIMARY KEY, value VARBINARY(MAX) NOT NULL)`
+      ]
+    };
+  }
+  async get(keys, signal) {
+    const rows = await this.#queryable.query(`SELECT [key], CONVERT(VARCHAR(MAX), value, 2) AS value FROM ${this.#table}
+       WHERE [key] IN (SELECT [key] FROM OPENJSON(@keys) WITH ([key] VARCHAR(MAX) '$'))`, { keys: JSON.stringify(keys) }, storeOptions(signal));
+    return new Map(rows.map((row) => [
+      String(row["key"]),
+      Uint8Array.fromHex(String(row["value"]))
+    ]));
+  }
+  async set(entries, signal) {
+    await this.#queryable.query(`MERGE ${this.#table} WITH (HOLDLOCK) AS target
+       USING (
+         SELECT [key], CONVERT(VARBINARY(MAX), value, 2) AS value
+         FROM OPENJSON(@entries) WITH ([key] VARCHAR(MAX) '$[0]', value VARCHAR(MAX) '$[1]')
+       ) AS source
+       ON target.[key] = source.[key]
+       WHEN NOT MATCHED THEN INSERT ([key], value) VALUES (source.[key], source.value);`, {
+      entries: JSON.stringify([...entries].map(([key, value3]) => [key, value3.toHex()]))
+    }, storeOptions(signal));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/store.js
+var identifier = /^[a-z_]\w*$/i;
+var ModelCacheStore = class {
+  #database;
+  #table;
+  /**
+   * Runs no query. `table` is one identifier, with no schema: on Postgres and
+   * SQL Server the table is in the schema of the database. It goes into the
+   * SQL text, so only letters, digits and underscores pass.
+   */
+  constructor(database, options) {
+    if (!identifier.test(options.table))
+      throw new TypeError(`The table name ${quote(options.table)} is not an identifier: use letters, digits and underscores, with no schema.`);
+    this.#database = database;
+    switch (database.engine) {
+      case "sqlite":
+        this.#table = new SqliteCacheTable(database, options.table);
+        break;
+      case "postgres":
+        this.#table = new PostgresCacheTable(database, options.table);
+        break;
+      case "sqlserver":
+        this.#table = new SqlServerCacheTable(database, options.table);
+        break;
+    }
+  }
+  /** The value of each key that the store holds. A key it does not hold is absent. */
+  async get(keys, options) {
+    await this.#provision(options?.signal);
+    return this.#table.get(keys, options?.signal);
+  }
+  /** Keeps each value under its key, unless the store holds the key. */
+  async set(entries, options) {
+    await this.#provision(options?.signal);
+    await this.#table.set(entries, options?.signal);
+  }
+  async #provision(signal) {
+    await this.#database.provision(this.#table.declaration, {
+      rows: "keep",
+      ...storeOptions(signal)
+    });
+  }
+};
+
 // ../../../../node_modules/@zukhruf/model-middleware/dist/truncation.js
 var graphemes = new Intl.Segmenter();
 
@@ -29197,6 +29553,24 @@ var QUESTION_TYPES = Object.values({
   choice: "choice",
   score: "score"
 });
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/validation.js
+function embeddingValidationMiddleware() {
+  return {
+    specificationVersion: "v4",
+    async wrapEmbed({ doEmbed, params }) {
+      const result = await doEmbed();
+      const width = params.dimensions ?? result.embeddings[0]?.length;
+      for (const [index, vector] of result.embeddings.entries()) {
+        if (vector.length !== width)
+          throw new Error(params.dimensions === void 0 ? `The model gave vectors of ${String(width)} and of ${vector.length} numbers in one call.` : `The model gave a vector of ${vector.length} numbers for a call that asks for ${String(width)}.`);
+        if (!vector.every(Number.isFinite))
+          throw new Error(`The model gave the vector ${index} with a number that is not finite.`);
+      }
+      return result;
+    }
+  };
+}
 
 // ../../../../node_modules/@ai-sdk/provider/dist/index.js
 var marker$182 = "vercel.ai.error";
@@ -29341,15 +29715,15 @@ var name$82 = "AI_JSONParseError";
 var marker$82 = `vercel.ai.error.${name$82}`;
 var symbol$82 = Symbol.for(marker$82);
 var JSONParseError3 = class extends AISDKError4 {
-  constructor({ text: text7, cause }) {
+  constructor({ text: text8, cause }) {
     super({
       name: name$82,
-      message: `JSON parsing failed: Text: ${text7}.
+      message: `JSON parsing failed: Text: ${text8}.
 Error message: ${getErrorMessage4(cause)}`,
       cause
     });
     this[symbol$82] = true;
-    this.text = text7;
+    this.text = text8;
   }
   static isInstance(error) {
     return AISDKError4.hasMarker(error, marker$82);
@@ -29466,14 +29840,14 @@ function removeUndefinedEntries4(record3) {
 async function delay5(delayInMs, options) {
   if (delayInMs == null) return;
   const signal = options?.abortSignal;
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     if (signal?.aborted) {
       reject(createAbortError3());
       return;
     }
     const timeoutId = setTimeout(() => {
       cleanup();
-      resolve6();
+      resolve7();
     }, delayInMs);
     const cleanup = () => {
       clearTimeout(timeoutId);
@@ -29560,7 +29934,7 @@ function connectToWebSocket3({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText3(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText3(data)).then((text8) => onMessageText(text8))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -29914,31 +30288,31 @@ function validateDownloadUrl4(url2) {
     url: url2,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
-  const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!hostname) throw new DownloadError4({
+  const hostname2 = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!hostname2) throw new DownloadError4({
     url: url2,
     message: `URL must have a hostname`
   });
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError4({
+  if (hostname2 === "localhost" || hostname2.endsWith(".local") || hostname2.endsWith(".localhost") || hostname2.endsWith(".internal")) throw new DownloadError4({
     url: url2,
-    message: `URL with hostname ${hostname} is not allowed`
+    message: `URL with hostname ${hostname2} is not allowed`
   });
-  if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    if (isPrivateIPv63(hostname.slice(1, -1))) throw new DownloadError4({
+  if (hostname2.startsWith("[") && hostname2.endsWith("]")) {
+    if (isPrivateIPv63(hostname2.slice(1, -1))) throw new DownloadError4({
       url: url2,
-      message: `URL with IPv6 address ${hostname} is not allowed`
+      message: `URL with IPv6 address ${hostname2} is not allowed`
     });
     return;
   }
-  if (isIPv43(hostname)) {
-    if (isPrivateIPv43(hostname)) throw new DownloadError4({
+  if (isIPv43(hostname2)) {
+    if (isPrivateIPv43(hostname2)) throw new DownloadError4({
       url: url2,
-      message: `URL with IP address ${hostname} is not allowed`
+      message: `URL with IP address ${hostname2} is not allowed`
     });
   }
 }
-function isIPv43(hostname) {
-  const parts = hostname.split(".");
+function isIPv43(hostname2) {
+  const parts = hostname2.split(".");
   if (parts.length !== 4) return false;
   return parts.every((part) => {
     const num = Number(part);
@@ -30115,12 +30489,12 @@ async function readResponseWithSizeLimit4({ response, url: url2, maxBytes = DEFA
   }
   const body = response.body;
   if (body == null) return /* @__PURE__ */ new Uint8Array(0);
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) break;
       totalBytes += value3.length;
       if (totalBytes > maxBytes) throw new DownloadError4({
@@ -30135,10 +30509,10 @@ async function readResponseWithSizeLimit4({ response, url: url2, maxBytes = DEFA
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(onChunk != null ? 0 : totalBytes);
@@ -30257,10 +30631,10 @@ function isNonNegativeSafeInteger2(value3) {
 }
 var suspectProtoRx3 = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx3 = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse3(text7) {
-  const obj = JSON.parse(text7);
+function _parse3(text8) {
+  const obj = JSON.parse(text8);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx3.test(text7) === false && suspectConstructorRx3.test(text7) === false) return obj;
+  if (suspectProtoRx3.test(text8) === false && suspectConstructorRx3.test(text8) === false) return obj;
   return filter3(obj);
 }
 function filter3(obj) {
@@ -30279,15 +30653,15 @@ function filter3(obj) {
   }
   return obj;
 }
-function secureJsonParse4(text7) {
+function secureJsonParse4(text8) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse3(text7);
+    return _parse3(text8);
   }
   try {
-    return _parse3(text7);
+    return _parse3(text8);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -30807,13 +31181,13 @@ var primitiveMappings3 = {
 function parseUnionDef3(def, refs) {
   const options = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options.every((x) => x._def.typeName in primitiveMappings3 && (!x._def.checks || !x._def.checks.length))) {
-    const types = options.reduce((types2, x) => {
+    const types2 = options.reduce((types3, x) => {
       const type = primitiveMappings3[x._def.typeName];
-      return type && !types2.includes(type) ? [...types2, type] : types2;
+      return type && !types3.includes(type) ? [...types3, type] : types3;
     }, []);
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = options.reduce((acc, x) => {
+    const types2 = options.reduce((acc, x) => {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
@@ -30828,8 +31202,8 @@ function parseUnionDef3(def, refs) {
           return acc;
       }
     }, []);
-    if (types.length === options.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       return {
         type: uniqueTypes.length > 1 ? uniqueTypes : uniqueTypes[0],
         enum: options.reduce((acc, x) => {
@@ -31358,9 +31732,9 @@ async function safeValidateTypes3({ value: value3, schema: schema3, context }) {
     };
   }
 }
-async function parseJSON3({ text: text7, schema: schema3 }) {
+async function parseJSON3({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse4(text7);
+    const value3 = secureJsonParse4(text8);
     if (schema3 == null) return value3;
     return await validateTypes3({
       value: value3,
@@ -31369,14 +31743,14 @@ async function parseJSON3({ text: text7, schema: schema3 }) {
   } catch (error) {
     if (JSONParseError3.isInstance(error) || TypeValidationError4.isInstance(error)) throw error;
     throw new JSONParseError3({
-      text: text7,
+      text: text8,
       cause: error
     });
   }
 }
-async function safeParseJSON3({ text: text7, schema: schema3 }) {
+async function safeParseJSON3({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse4(text7);
+    const value3 = secureJsonParse4(text8);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -31390,7 +31764,7 @@ async function safeParseJSON3({ text: text7, schema: schema3 }) {
     return {
       success: false,
       error: JSONParseError3.isInstance(error) ? error : new JSONParseError3({
-        text: text7,
+        text: text8,
         cause: error
       }),
       rawValue: void 0
@@ -31809,18 +32183,18 @@ function withBinaryFields2(schema3, binaries) {
 var textDecoder5 = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES2 = 67108864;
 function wrapResponseBodyStream3({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -31847,7 +32221,7 @@ function wrapResponseBodyStream3({ stream, url: url2, requestBodyValues, statusC
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -31990,14 +32364,14 @@ var createJsonLinesResponseHandler2 = (responseSchema, { maxLineBytes = DEFAULT_
   };
 };
 async function* parseJsonLines2({ stream, schema: schema3, url: url2, maxLineBytes }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let lineBytes = 0;
   let finished = false;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         finished = true;
         buffer += decoder.decode();
@@ -32031,9 +32405,9 @@ async function* parseJsonLines2({ stream, schema: schema3, url: url2, maxLineByt
       schema: schema3
     });
   } finally {
-    if (!finished) await reader2.cancel().catch(() => {
+    if (!finished) await reader3.cancel().catch(() => {
     });
-    reader2.releaseLock();
+    reader3.releaseLock();
   }
 }
 function isJSONSerializable2(value3) {
@@ -32081,10 +32455,10 @@ function resolveSync2(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE3 = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3 = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 = "speech-stream.text-done";
-function parseSpeechStreamPart3(text7) {
+function parseSpeechStreamPart3(text8) {
   let value3;
   try {
-    value3 = secureJsonParse4(text7);
+    value3 = secureJsonParse4(text8);
   } catch {
     return;
   }
@@ -32166,10 +32540,10 @@ function isUsage2(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE3 = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart3(text7) {
+function parseTranscriptionStreamPart3(text8) {
   let value3;
   try {
-    value3 = secureJsonParse4(text7);
+    value3 = secureJsonParse4(text8);
   } catch {
     return;
   }
@@ -34021,13 +34395,13 @@ var GatewayVideoModel = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader2 = parseJsonEventStream3({
+          const reader3 = parseJsonEventStream3({
             stream: response.body,
             schema: gatewayVideoEventSchema,
             maxEventSize: MAX_RESULT_EVENT_SIZE
           }).getReader();
-          const { done, value: parseResult } = await reader2.read();
-          reader2.releaseLock();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
           if (done || !parseResult) throw new APICallError3({
             message: "SSE stream ended without a data event",
             url: url2,
@@ -34922,11 +35296,11 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
         errorControllerWithGatewayError(controller, error, authMethod);
       };
       const sendAudio = async (socket) => {
-        const reader2 = audio.getReader();
-        audioReader = reader2;
+        const reader3 = audio.getReader();
+        audioReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
             const bytes = typeof value3 === "string" ? convertBase64ToUint8Array3(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES) {
@@ -34936,8 +35310,8 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (audioReader === reader2) audioReader = void 0;
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
         }
         if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 }));
       };
@@ -34958,9 +35332,9 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text7) => {
+        onMessageText: (text8) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart3(text7);
+          const part = parseTranscriptionStreamPart3(text8);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -35045,14 +35419,14 @@ var GatewaySpeechModel = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text7, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text8, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
         headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
-          text: text7,
+          text: text8,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -35147,7 +35521,7 @@ function splitTextDelta(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text7, abortSignal, authMethod }) {
+function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text8, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -35163,7 +35537,7 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text7.cancel().catch(() => {
+        } else text8.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -35177,11 +35551,11 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
         errorControllerWithGatewayError(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text7.getReader();
-        textReader = reader2;
+        const reader3 = text8.getReader();
+        textReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished || textStopped) break;
             let first = true;
             const pieces = splitTextDelta(value3.text);
@@ -35200,8 +35574,8 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (textReader === reader2) textReader = void 0;
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
         }
         if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 }));
       };
@@ -37780,11 +38154,11 @@ var DefaultSteering = class {
       id,
       message: userMessage,
       reason: this.endReason
-    }) : new Promise((resolve6) => {
+    }) : new Promise((resolve7) => {
       target.push({
         id,
         message: userMessage,
-        resolve: resolve6
+        resolve: resolve7
       });
     });
     this.outcomes.set(id, outcome);
@@ -37830,7 +38204,7 @@ var DefaultSteering = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id, message, resolve: resolve6 } of taken) if (isSent({
+        for (const { id, message, resolve: resolve7 } of taken) if (isSent({
           message,
           sentMessages
         })) {
@@ -37838,13 +38212,13 @@ var DefaultSteering = class {
             id,
             message
           });
-          resolve6({
+          resolve7({
             type: "delivered",
             id,
             message,
             stepNumber
           });
-        } else resolve6({
+        } else resolve7({
           type: "not-delivered",
           id,
           message,
@@ -37866,7 +38240,7 @@ var DefaultSteering = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id, message, resolve: resolve6 } of notDelivered) resolve6({
+        for (const { id, message, resolve: resolve7 } of notDelivered) resolve7({
           type: "not-delivered",
           id,
           message,
@@ -39350,7 +39724,7 @@ var originalGenerateCallId = createIdGenerator4({
 });
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
-import { join as join6 } from "node:path";
+import { join as join10 } from "node:path";
 
 // ../../../../node_modules/@eltjs/elt/dist/core/formats/field-format.js
 var FieldFormat = class {
@@ -39486,8 +39860,8 @@ function declaredFormat(schema3) {
     return null;
   }
   const encoding = contentEncoding;
-  const types = typeof schema3.type === "string" ? [schema3.type] : schema3.type;
-  if (types.filter((type) => type !== "null").join() !== "string")
+  const types2 = typeof schema3.type === "string" ? [schema3.type] : schema3.type;
+  if (types2.filter((type) => type !== "null").join() !== "string")
     throw new TypeError(`${format === void 0 ? `contentEncoding ${String(encoding)}` : format} spells a string`);
   if (encoding !== void 0) {
     if (encoding !== "base64" || format !== void 0 || precision !== void 0 || scale !== void 0)
@@ -39557,8 +39931,8 @@ var Deduplication = class {
   }
   type(field2) {
     const { properties } = this.stream.jsonSchema;
-    const declared = properties;
-    if (typeof field2 !== "string" || !field2 || declared === null || typeof declared !== "object" || !Object.hasOwn(declared, field2))
+    const declared2 = properties;
+    if (typeof field2 !== "string" || !field2 || declared2 === null || typeof declared2 !== "object" || !Object.hasOwn(declared2, field2))
       throw new TypeError(`Schema must describe key/cursor field ${field2}`);
     const type = properties?.[field2]?.type;
     if (type !== "string" && type !== "number" && type !== "integer" && type !== "boolean")
@@ -39854,24 +40228,24 @@ function nestsWithin(value3, levels) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/shapes/field-shape.js
-function spelled(value3, field2, text7) {
-  const spelling = text7(value3);
+function spelled(value3, field2, text8) {
+  const spelling = text8(value3);
   if (!spelling.isWellFormed())
     throw new TypeError(`Field ${field2} has a lone surrogate`);
   return spelling;
 }
-function plainCopy(value3, field2, text7, levels) {
+function plainCopy(value3, field2, text8, levels) {
   if (typeof value3 === "string")
-    return spelled(value3, field2, text7);
+    return spelled(value3, field2, text8);
   if (value3 === null || typeof value3 !== "object")
     return value3;
   if (levels === 0)
     throw new TypeError(`Field ${field2} nests deeper than ${maxNesting} levels`);
   if (Array.isArray(value3))
-    return Array.from(value3, (item) => plainCopy(item, field2, text7, levels - 1));
+    return Array.from(value3, (item) => plainCopy(item, field2, text8, levels - 1));
   const parts = Object.entries(value3).map(([key, part]) => [
-    spelled(key, field2, text7),
-    plainCopy(part, field2, text7, levels - 1)
+    spelled(key, field2, text8),
+    plainCopy(part, field2, text8, levels - 1)
   ]);
   const copy = Object.fromEntries(parts);
   if (Object.keys(copy).length !== parts.length)
@@ -39884,8 +40258,8 @@ var FieldShape = class {
   // that cannot hold every string passes text, which spells each string and
   // key first; two keys of one object that it spells the same are refused,
   // since one of their values would be lost.
-  json(value3, field2, text7 = (each) => each) {
-    const json3 = canonicalize(plainCopy(value3, field2, text7, maxNesting));
+  json(value3, field2, text8 = (each) => each) {
+    const json3 = canonicalize(plainCopy(value3, field2, text8, maxNesting));
     if (json3 === void 0)
       throw new TypeError(`Field ${field2} has no JSON for ${typeof value3}`);
     return json3;
@@ -40065,9 +40439,9 @@ var isObject = (schema3) => declaredTypes(schema3).includes("object");
 var isStruct = (schema3) => isObject(schema3) && schema3.properties !== void 0;
 var isScalar = (schema3) => !isList2(schema3) && !isObject(schema3);
 function refuseKeywords(schema3, owner, keywords) {
-  const declared = keywords.filter((keyword) => Reflect.get(schema3, keyword) !== void 0);
-  if (declared.length > 0)
-    throw new TypeError(`${owner} takes no ${declared.join(", ")}`);
+  const declared2 = keywords.filter((keyword) => Reflect.get(schema3, keyword) !== void 0);
+  if (declared2.length > 0)
+    throw new TypeError(`${owner} takes no ${declared2.join(", ")}`);
 }
 function listShape(schema3) {
   refuseKeywords(schema3, "a list", [
@@ -40112,12 +40486,12 @@ function scalarShape(schema3) {
   }
 }
 function declaredShape(schema3) {
-  const declared = schema3;
-  if (declared === null || typeof declared !== "object")
+  const declared2 = schema3;
+  if (declared2 === null || typeof declared2 !== "object")
     throw new TypeError("a field schema is an object");
-  const types = declaredTypes(schema3);
-  const nullable2 = types.includes("null");
-  if (types.length !== (nullable2 ? 2 : 1))
+  const types2 = declaredTypes(schema3);
+  const nullable2 = types2.includes("null");
+  if (types2.length !== (nullable2 ? 2 : 1))
     throw new TypeError("a field has one type, and may be null beside it");
   if (isList2(schema3))
     return { shape: listShape(schema3), nullable: nullable2 };
@@ -40161,8 +40535,8 @@ function constraintCheck(field2) {
   return (value3) => value3 === null || (members === void 0 || members.some((member) => member === value3)) && !(typeof value3 === "number" && (minimum !== void 0 && value3 < minimum || maximum !== void 0 && value3 > maximum)) && !(typeof value3 === "string" && minLength !== void 0 && value3.length < minLength);
 }
 var checkedFields = /* @__PURE__ */ new WeakMap();
-function keepChecked(schema3, declared) {
-  const fields = declared.map(({ name: name31, schema: field2, shape, nullable: nullable2 }) => {
+function keepChecked(schema3, declared2) {
+  const fields = declared2.map(({ name: name31, schema: field2, shape, nullable: nullable2 }) => {
     const kept = constraintCheck(field2);
     return {
       name: name31,
@@ -40174,8 +40548,8 @@ function keepChecked(schema3, declared) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/stream.js
-function requireTrue(name31, declared) {
-  if (declared !== void 0 && declared !== true)
+function requireTrue(name31, declared2) {
+  if (declared2 !== void 0 && declared2 !== true)
     throw new TypeError(`${name31} must be true when declared`);
 }
 var Stream = class {
@@ -40226,7 +40600,7 @@ var Stream = class {
       this.defaultCursorField = Object.freeze([...defaultCursorField]);
     }
     this.emitsDeletes = emitsDeletes;
-    const declared = declaredFields(jsonSchema5, `Stream ${name31}`);
+    const declared2 = declaredFields(jsonSchema5, `Stream ${name31}`);
     this.jsonSchema = structuredClone(jsonSchema5);
     const seen = /* @__PURE__ */ new WeakSet();
     const freeze = (value3) => {
@@ -40238,7 +40612,7 @@ var Stream = class {
       Object.freeze(value3);
     };
     freeze(this.jsonSchema);
-    keepChecked(this.jsonSchema, declared);
+    keepChecked(this.jsonSchema, declared2);
     this.primaryKey = Object.freeze([...primaryKey]);
     this.supportedSyncModes = Object.freeze([...supportedSyncModes]);
     if (partitionKey !== void 0) {
@@ -40451,10 +40825,10 @@ function passFailureType(outcomes) {
   const status2 = passStatus(outcomes);
   if (status2 === "succeeded" || status2 === "cancelled")
     return null;
-  const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
-  if (types.has("config"))
+  const types2 = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
+  if (types2.has("config"))
     return "config";
-  return types.has("system") ? "system" : "transient";
+  return types2.has("system") ? "system" : "transient";
 }
 function passError(outcomes) {
   return outcomes.some(({ failures }) => failures.length > 0) ? describeFailures(outcomes) : null;
@@ -40598,7 +40972,7 @@ var Connection = class {
 };
 
 // ../../../../node_modules/@eltjs/elt/dist/core/computed-refresh.js
-import { hash as hash2 } from "node:crypto";
+import { hash as hash3 } from "node:crypto";
 
 // ../../../../node_modules/@zukhruf/vectors/dist/dimension-mismatch-error.js
 var DimensionMismatchError = class extends Error {
@@ -40841,11 +41215,11 @@ import { isDeepStrictEqual } from "node:util";
 // ../../../../node_modules/@zukhruf/checkpoint/dist/batches.js
 var ROWS = 1e3;
 var BYTES = 4 * 1024 * 1024;
-function* batches(items, encode2, bytes) {
+function* batches(items, encode3, bytes) {
   let batch = [];
   let size = 0;
   for (const item of items) {
-    const row = encode2(item);
+    const row = encode3(item);
     batch.push(row);
     size += bytes(row);
     if (batch.length === ROWS || size >= BYTES) {
@@ -40961,9 +41335,9 @@ function queryOptions(signal) {
 }
 
 // ../../../../node_modules/@zukhruf/checkpoint/dist/drivers/key-hashes.js
-import { hash } from "node:crypto";
+import { hash as hash2 } from "node:crypto";
 function sha256OfJson(value3) {
-  return hash("sha256", JSON.stringify(value3), "buffer");
+  return hash2("sha256", JSON.stringify(value3), "buffer");
 }
 function digest(name31) {
   return sha256OfJson(name31);
@@ -42021,7 +42395,7 @@ async function forgetCleared({ rule, rows, forget, status: status2 }) {
   });
 }
 function hashed(input) {
-  return hash2("sha256", JSON.stringify(input));
+  return hash3("sha256", JSON.stringify(input));
 }
 async function compare(refresh, identified) {
   using inputs = new ReadInputs(refresh.rule);
@@ -42355,7 +42729,7 @@ var DerivedDatasetError = class extends Error {
   }
 };
 function sentences(...texts) {
-  return texts.filter((text7) => text7 !== void 0).map((text7, index, { length }) => index === length - 1 ? text7 : text7.trimEnd().replace(/(?<![.!?])$/, ".")).join(" ");
+  return texts.filter((text8) => text8 !== void 0).map((text8, index, { length }) => index === length - 1 ? text8 : text8.trimEnd().replace(/(?<![.!?])$/, ".")).join(" ");
 }
 var DerivedDatasetsError = class extends AggregateError {
   name = "DerivedDatasetsError";
@@ -42399,7 +42773,7 @@ async function computedDefinition({ from, rule }) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-lineage.js
-import { hash as hash3 } from "node:crypto";
+import { hash as hash4 } from "node:crypto";
 var notKnown = { reads: null, fingerprint: null };
 var LineageStore = class {
 };
@@ -42450,7 +42824,7 @@ function withAllBelow(rows, names3, key) {
 function lineageFingerprint(definition, reads) {
   if (reads.some(({ fingerprint }) => fingerprint === null))
     return null;
-  return hash3("sha256", JSON.stringify([
+  return hash4("sha256", JSON.stringify([
     definition,
     reads.map(({ name: name31, fingerprint }) => fingerprint === void 0 ? [name31] : [name31, fingerprint])
   ]));
@@ -42565,8 +42939,8 @@ import { basename } from "node:path";
 
 // ../../../../node_modules/@eltjs/elt/dist/core/rule.js
 function rowText(row, fields) {
-  const text7 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
-  return text7 === "" ? null : text7;
+  const text8 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
+  return text8 === "" ? null : text8;
 }
 var Rule = class {
 };
@@ -42771,7 +43145,7 @@ function freeName(name31, isTaken) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/identifiers.js
-import { hash as hash4 } from "node:crypto";
+import { hash as hash5 } from "node:crypto";
 
 // ../../../../node_modules/@eltjs/elt/dist/state/sync-history-relations.js
 var attempt = {
@@ -42899,7 +43273,7 @@ var published = [
   derivedLineageRelation
 ];
 function shortHash(name31) {
-  return hash4("sha256", name31).slice(0, 8);
+  return hash5("sha256", name31).slice(0, 8);
 }
 function sanitize(name31) {
   const clean = name31.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\s+/gu, "_").replace(/\W/gu, "_").replace(/^_(?=elt_)/i, "");
@@ -43225,7 +43599,7 @@ var DerivedGraph = class {
     if (first === void 0)
       return void 0;
     const [dataset] = first;
-    const waiting = new Map([...answers].map(([reader2, { datasets }]) => [reader2, datasets]).filter(([, datasets]) => !datasets.isDisjointFrom(left)));
+    const waiting = new Map([...answers].map(([reader3, { datasets }]) => [reader3, datasets]).filter(([, datasets]) => !datasets.isDisjointFrom(left)));
     return { dataset, circle: circle(dataset, waiting) };
   }
   // What a member of a composite reads of the composite is no input of it:
@@ -43334,10 +43708,10 @@ var LineageRecorder = class {
     if (read.status === "rejected")
       throw read.reason;
     const definition = defined.status === "fulfilled" ? defined.value : null;
-    const declared = this.#datasets.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1).map((first) => ({ dataset: first, relations })));
+    const declared2 = this.#datasets.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1).map((first) => ({ dataset: first, relations })));
     const made = (now2) => ({
       ...recorded,
-      ...names3 === null ? notKnown : lineage({ name: name31, names: names3, definition, declared, rows: now2, key })
+      ...names3 === null ? notKnown : lineage({ name: name31, names: names3, definition, declared: declared2, rows: now2, key })
     });
     const before = made(read.value);
     if (read.value.some((row) => isDeepStrictEqual3(row, before))) {
@@ -43365,12 +43739,12 @@ function outdated(made, rows, key) {
   ]);
   return rows.flatMap((row) => row.reads === null || key(row.dataset) === key(made.dataset) || withAllBelow(known, row.reads, key).isDisjointFrom(own2) ? [] : [{ ...row, fingerprint: null }]);
 }
-function lineage({ name: name31, names: names3, definition, declared, rows, key }) {
-  const makers = new Map([...rows, ...declared].flatMap(({ dataset, relations }) => [dataset, ...relations ?? []].map((relation) => [key(relation), dataset])));
+function lineage({ name: name31, names: names3, definition, declared: declared2, rows, key }) {
+  const makers = new Map([...rows, ...declared2].flatMap(({ dataset, relations }) => [dataset, ...relations ?? []].map((relation) => [key(relation), dataset])));
   const below = new Map(names3.map((relation) => makers.get(key(relation)) ?? relation).map((read) => [key(read), read]).toSorted(([one], [other]) => one < other ? -1 : 1));
   const reads = [...below.values()];
   const known = byKey(rows, key);
-  const told2 = new Set(declared.map(({ dataset }) => key(dataset)));
+  const told2 = new Set(declared2.map(({ dataset }) => key(dataset)));
   const hidden = rows.some(({ dataset, relations }) => relations === null && !told2.has(key(dataset)));
   const hashed2 = below.keys().map((read) => makers.has(read) ? { name: read, fingerprint: known.get(read)?.fingerprint ?? null } : { name: read }).toArray();
   return {
@@ -43790,9 +44164,9 @@ function declarationName(options) {
     throw new TypeError(`A declaration needs a name: '<npm package>/<declaration>'. It got ${String(name31)}.`);
   return name31;
 }
-function refuseOthers(name31, declared) {
+function refuseOthers(name31, declared2) {
   const others = [];
-  for (const { qualified: qualified2, kind: kind2, owner } of declared) {
+  for (const { qualified: qualified2, kind: kind2, owner } of declared2) {
     const other = `${qualified2} (${kind2}) belongs to '${String(owner)}'`;
     if (kind2 !== "schema" && owner !== null && owner !== name31)
       others.push(other);
@@ -44024,8 +44398,8 @@ var SqliteDeclaration = class {
   #removed(database) {
     if (stored(database, { type: "table", name: LEDGER }) === void 0)
       return [];
-    const declared = new Set(this.#objects.map(({ type, name: name31 }) => namespaced(type, name31)));
-    return database.prepare(`SELECT kind, name FROM ${qualified(LEDGER)} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter((row) => !declared.has(namespaced(row.kind, row.name))).map((row) => {
+    const declared2 = new Set(this.#objects.map(({ type, name: name31 }) => namespaced(type, name31)));
+    return database.prepare(`SELECT kind, name FROM ${qualified(LEDGER)} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter((row) => !declared2.has(namespaced(row.kind, row.name))).map((row) => {
       const found = present(database, row);
       const owned2 = found !== void 0 && ledgerRow(database, found.object)?.owner === this.#name;
       return { ...row, found: owned2 ? found : void 0 };
@@ -44054,10 +44428,10 @@ var SqliteDeclaration = class {
   #record(database) {
     if (stored(database, { type: "table", name: LEDGER }) === void 0)
       create(database, LEDGER_TABLE);
-    const declared = new Set(this.#objects.map((object3) => `${kind(object3)} ${object3.name.toLowerCase()}`));
+    const declared2 = new Set(this.#objects.map((object3) => `${kind(object3)} ${object3.name.toLowerCase()}`));
     const forget = database.prepare(`DELETE FROM ${qualified(LEDGER)} WHERE owner = ? AND kind = ? AND name = ?`);
     for (const { kind: owned2, name: name31 } of database.prepare(`SELECT kind, name FROM ${qualified(LEDGER)} WHERE owner = ?`).all(this.#name))
-      if (!declared.has(`${String(owned2)} ${String(name31).toLowerCase()}`))
+      if (!declared2.has(`${String(owned2)} ${String(name31).toLowerCase()}`))
         forget.run(this.#name, String(owned2), String(name31));
     const row = database.prepare(`INSERT INTO ${qualified(LEDGER)} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
     for (const object3 of this.#objects)
@@ -44071,8 +44445,8 @@ var SqliteDeclaration = class {
   // UNIQUE has no SQL in sqlite_schema, so it is never one of them.
   #undeclared(database) {
     const tables = new Set(this.#objects.filter(({ type }) => type === "table").map(({ name: name31 }) => name31.toLowerCase()));
-    const declared = new Set(this.#objects.map(({ type, name: name31 }) => namespaced(type, name31)));
-    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ type, name: name31, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared.has(namespaced(type, name31))).map(({ type, name: name31, sql }) => ({
+    const declared2 = new Set(this.#objects.map(({ type, name: name31 }) => namespaced(type, name31)));
+    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ type, name: name31, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared2.has(namespaced(type, name31))).map(({ type, name: name31, sql }) => ({
       type: String(type),
       name: String(name31),
       sql: String(sql)
@@ -44167,9 +44541,9 @@ function declare(blank, element) {
     sql: String(made.sql)
   };
 }
-function holds(database, text7) {
+function holds(database, text8) {
   try {
-    return database.prepare(text7).sourceSQL !== "";
+    return database.prepare(text8).sourceSQL !== "";
   } catch (error) {
     return Error.isError(error) && "code" in error && error.code === "ERR_SQLITE_ERROR";
   }
@@ -44179,7 +44553,7 @@ function same2(object3, found) {
 }
 function tokens(sql) {
   const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
-  let text7 = "";
+  let text8 = "";
   let previous = "";
   let gap = false;
   for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
@@ -44187,13 +44561,13 @@ function tokens(sql) {
       gap = true;
       continue;
     }
-    if (gap && text7 !== "" && !tight.has(previous) && !tight.has(token))
-      text7 += " ";
-    text7 += token;
+    if (gap && text8 !== "" && !tight.has(previous) && !tight.has(token))
+      text8 += " ";
+    text8 += token;
     previous = token;
     gap = false;
   }
-  return text7;
+  return text8;
 }
 function virtual(object3) {
   return /^CREATE VIRTUAL TABLE /i.test(object3.sql);
@@ -45326,11 +45700,11 @@ var Halted = class {
 import { open as open5 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/fingerprint.js
-import { hash as hash5 } from "node:crypto";
+import { hash as hash6 } from "node:crypto";
 function fingerprintOf(name31, record3) {
-  return hash5("sha256", canonical(name31, record3), "base64url");
+  return hash6("sha256", canonical2(name31, record3), "base64url");
 }
-function canonical(name31, value3) {
+function canonical2(name31, value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "boolean" || typeof value3 === "number" && Number.isFinite(value3) && !Object.is(value3, -0))
     return JSON.stringify(value3);
   if (typeof value3 === "bigint")
@@ -45338,9 +45712,9 @@ function canonical(name31, value3) {
   if (value3 instanceof Uint8Array)
     return `#${value3.toBase64({ alphabet: "base64url", omitPadding: true })}`;
   if (Array.isArray(value3) && Object.keys(value3).length === value3.length)
-    return `[${value3.map((item) => canonical(name31, item)).join(",")}]`;
+    return `[${value3.map((item) => canonical2(name31, item)).join(",")}]`;
   if (isPlainObject2(value3) && Object.getOwnPropertySymbols(value3).length === 0)
-    return `{${Object.keys(value3).sort().map((key) => `${JSON.stringify(key)}:${canonical(name31, value3[key])}`).join(",")}}`;
+    return `{${Object.keys(value3).sort().map((key) => `${JSON.stringify(key)}:${canonical2(name31, value3[key])}`).join(",")}}`;
   throw new TypeError(`Snapshot ${name31} records must be losslessly JSON serializable, or bytes, to diff snapshots`);
 }
 function isPlainObject2(value3) {
@@ -46424,7 +46798,7 @@ var Pipeline = class {
   // (ADR 0037).
   async run(options) {
     const signal = options?.signal;
-    const declared = await this.#declare(signal);
+    const declared2 = await this.#declare(signal);
     const escalation = new AbortController();
     const waits = AbortSignal.any(signal === void 0 ? [escalation.signal] : [escalation.signal, signal]);
     using refreshes = new DerivedRefreshes({
@@ -46437,7 +46811,7 @@ var Pipeline = class {
     });
     let passes;
     try {
-      passes = await Promise.allSettled(declared.map(async (plan) => {
+      passes = await Promise.allSettled(declared2.map(async (plan) => {
         try {
           return await this.#attempts(plan, signal, waits, () => refreshes.request("commit"));
         } catch (error) {
@@ -46496,10 +46870,10 @@ var Pipeline = class {
   // as long as the watch runs, and a copy that failed for a system reason
   // until 5 such failures in a row (ADR 0043).
   async *watch({ signal }) {
-    let declared;
+    let declared2;
     for (let retries = 0; ; retries += 1) {
       try {
-        declared = await this.#declare(signal);
+        declared2 = await this.#declare(signal);
         break;
       } catch (error) {
         if (signal.aborted && error === signal.reason)
@@ -46534,7 +46908,7 @@ var Pipeline = class {
         controller.abort();
       }
     });
-    const passes = interleave(declared.filter(({ connection }) => connection.steps.length > 0).map((plan) => this.#watch(plan, watching, controller, stopped2, () => refreshes.request("commit"))), Number.POSITIVE_INFINITY);
+    const passes = interleave(declared2.filter(({ connection }) => connection.steps.length > 0).map((plan) => this.#watch(plan, watching, controller, stopped2, () => refreshes.request("commit"))), Number.POSITIVE_INFINITY);
     const events = interleave([
       (async function* () {
         yield* passes;
@@ -46558,10 +46932,10 @@ var Pipeline = class {
     if (stopped2.length > 0)
       throw new WatchError(stopped2, stopped2.map(errorMessage).join("; "));
   }
-  async *#watch(declared, signal, everyone, stopped2, committed) {
-    const { connection } = declared;
+  async *#watch(declared2, signal, everyone, stopped2, committed) {
+    const { connection } = declared2;
     await using snapshots = new SnapshotIndexes();
-    let plan = declared;
+    let plan = declared2;
     for (let retries2 = 0, last; plan.kind === "undiscovered"; retries2 += 1) {
       const { failure: failure2 } = plan;
       if (failure2.failureType !== last) {
@@ -46803,12 +47177,12 @@ var Pipeline = class {
   // committed. Rejects with the history's error when it could not record a
   // pass for another reason, or the last attempt of a copy, and with waits'
   // reason when it aborts during a wait.
-  async #attempts(declared, signal, waits, committed) {
-    const { connection } = declared;
+  async #attempts(declared2, signal, waits, committed) {
+    const { connection } = declared2;
     await using snapshots = new SnapshotIndexes();
     const outcomes = /* @__PURE__ */ new Map();
     const unrecorded = /* @__PURE__ */ new Map();
-    let plan = declared;
+    let plan = declared2;
     let steps = plan.kind === "configured" ? plan.configured : [];
     let unread = plan.kind === "configured" ? unconfiguredCopies(plan.unconfigured) : undiscovered(connection, plan.failure);
     for (let attempt2 = 1; ; attempt2 += 1) {
@@ -46879,14 +47253,14 @@ var Pipeline = class {
         return { configured, unknown: { error } };
       }
     }));
-    const declared = [
+    const declared2 = [
       ...covered(steps),
       ...unread.map(({ copy }) => ({ copy }))
     ];
     let begun;
     try {
       begun = {
-        record: await this.history.begin(connection, declared, this.#now(), {
+        record: await this.history.begin(connection, declared2, this.#now(), {
           signal,
           clock: this.#clock
         })
@@ -46898,7 +47272,7 @@ var Pipeline = class {
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
       let ended;
       try {
-        ended = "error" in begun ? this.#unread(connection, declared, begun.error) : await this.#read(connection, begun.record, asked, unread, signal, committed, snapshots);
+        ended = "error" in begun ? this.#unread(connection, declared2, begun.error) : await this.#read(connection, begun.record, asked, unread, signal, committed, snapshots);
       } catch (error) {
         passChannels.unrecorded.publish(new PassUnrecorded(connection, { kind: "broken", error }));
         throw error;
@@ -46916,7 +47290,7 @@ var Pipeline = class {
   }
   // A pass whose start the history could not record: it reads nothing, so
   // each outcome is empty.
-  #unread(connection, declared, error) {
+  #unread(connection, declared2, error) {
     return {
       heard: new PassUnrecorded(connection, {
         kind: "unread",
@@ -46926,7 +47300,7 @@ var Pipeline = class {
       result: {
         kind: "unrecorded",
         error,
-        outcomes: declared.map(({ copy }) => ({
+        outcomes: declared2.map(({ copy }) => ({
           copy,
           count: 0,
           deleted: 0,
@@ -47987,6 +48361,12 @@ var Revision = class extends Gauge {
   }
 };
 
+// ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
+import { chmod, writeFile } from "node:fs/promises";
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+import { lstat, unlink } from "node:fs/promises";
+
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID as randomUUID2 } from "node:crypto";
 var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
@@ -47996,17 +48376,103 @@ var draftSuffixLength = draftOf("").length;
 function isErrno(error, code) {
   return Error.isError(error) && "code" in error && error.code === code;
 }
+function isMissingFileError(error) {
+  return isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR");
+}
 function isPermissionError(error) {
   return isErrno(error, "EACCES") || isErrno(error, "EPERM");
 }
 
 // ../../../../node_modules/@zukhruf/fs/dist/patiently.js
+var PATIENCE = 1e3;
 var PATIENCE_BACKOFF = new Backoff({
   initial: 5,
   multiplier: 2,
   max: 100,
   jitter: { kind: "none" }
 });
+function isRefusedForNow(error) {
+  return process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].some((code) => isErrno(error, code));
+}
+async function patiently(operation, { clock }) {
+  const started2 = clock.performance.now();
+  for (let attempt2 = 0; ; attempt2++) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isRefusedForNow(error) || clock.performance.now() - started2 > PATIENCE)
+        throw error;
+      await delay3(PATIENCE_BACKOFF.duration(attempt2), {
+        clock,
+        signal: void 0
+      });
+    }
+  }
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var PendingFileWarning = class extends Error {
+  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.name = "PendingFileWarning";
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/replace-file.js
+import { rename } from "node:fs/promises";
+function replaceFile(draft, path, clock) {
+  return patiently(() => rename(draft, path), { clock });
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+var PendingFile = class {
+  /** The path of the draft, beside `path`, which the caller writes. */
+  draft;
+  #path;
+  #clock;
+  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
+  constructor(path, { clock }) {
+    this.draft = draftOf(path);
+    this.#path = path;
+    this.#clock = clock;
+  }
+  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
+  async replace() {
+    await replaceFile(this.draft, this.#path, this.#clock);
+  }
+  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
+  async [Symbol.asyncDispose]() {
+    try {
+      await patiently(() => unlink(this.draft), { clock: this.#clock });
+    } catch (error) {
+      if (!saysNoDraft(error) && await mayBeThere(this.draft))
+        process.emitWarning(new PendingFileWarning(error, { draft: this.draft }));
+    }
+  }
+};
+async function mayBeThere(draft) {
+  try {
+    await lstat(draft);
+    return true;
+  } catch (error) {
+    return !saysNoDraft(error);
+  }
+}
+function saysNoDraft(error) {
+  return isMissingFileError(error) || isErrno(error, "ENAMETOOLONG") || isErrno(error, "ELOOP") || isErrno(error, "ERR_INVALID_ARG_VALUE");
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
+async function atomicWrite(path, content2, { clock, mode }) {
+  await using pending = new PendingFile(path, { clock });
+  await writeFile(pending.draft, content2, { mode });
+  if (mode !== void 0)
+    await chmod(pending.draft, mode);
+  await pending.replace();
+}
 
 // ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
 function invalidArgument(message) {
@@ -48058,8 +48524,203 @@ function invalidName(name31, reason) {
   return invalidArgument(`The name ${JSON.stringify(name31)} ${reason}`);
 }
 
+// ../../../../node_modules/@zukhruf/fs/dist/durable-write.js
+import { open as open8 } from "node:fs/promises";
+import { dirname } from "node:path";
+
+// ../../../../node_modules/@zukhruf/fs/dist/sync-directory.js
+import { constants } from "node:fs";
+import { open as open7 } from "node:fs/promises";
+async function syncDirectory(path) {
+  if (process.platform === "win32")
+    return;
+  await using handle = await open7(path, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    await handle.sync();
+  } catch (error) {
+    if (!isErrno(error, "EINVAL") && !isErrno(error, "ENOTSUP"))
+      throw error;
+  }
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/durable-write.js
+async function durableWrite(path, content2, { clock, mode }) {
+  await using pending = new PendingFile(path, { clock });
+  await writeSynced(pending.draft, content2, mode);
+  await pending.replace();
+  await syncDirectory(dirname(path));
+}
+async function writeSynced(path, content2, mode) {
+  await using handle = await open8(path, "wx", mode);
+  if (mode !== void 0)
+    await handle.chmod(mode);
+  await handle.writeFile(content2);
+  await handle.sync();
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-stamp.js
+import { statSync } from "node:fs";
+import { stat } from "node:fs/promises";
+var FileStamp = class _FileStamp {
+  path;
+  /** When the file was last written; undefined when no file is at the path. */
+  modifiedAt;
+  #value;
+  constructor(path, stats) {
+    this.path = path;
+    this.modifiedAt = stats === void 0 ? void 0 : new Date(Number(stats.mtimeNs / 1000000n));
+    this.#value = stats === void 0 ? "missing" : `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`;
+  }
+  // `throwIfNoEntry: false` gives undefined for ENOENT and ENOTDIR. A folder
+  // that the process may not search is not absence: stat fails with EACCES,
+  // and that error reaches the caller.
+  static async read(path) {
+    return new _FileStamp(path, await stat(path, { bigint: true, throwIfNoEntry: false }));
+  }
+  static readSync(path) {
+    return new _FileStamp(path, statSync(path, { bigint: true, throwIfNoEntry: false }));
+  }
+  equals(other) {
+    return this.path === other.path && this.#value === other.#value;
+  }
+  toString() {
+    return this.#value;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/fs/dist/file-lock.js
-import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open7, sqliteResultCode } from "@zukhruf/sqlite-open";
+import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open9, sqliteResultCode } from "@zukhruf/sqlite-open";
+var TRIES_AGAINST_READS = 100;
+var held = /* @__PURE__ */ new Set();
+var FileLock = class _FileLock {
+  #path;
+  #database;
+  constructor(path, database) {
+    this.#path = path;
+    this.#database = database;
+  }
+  /** Opens the file, and creates it empty when it is absent. Takes no lock. */
+  static open(path) {
+    return new _FileLock(path, open9(path, { journal: new UnchangedJournal(), timeout: 0 }));
+  }
+  /**
+   * Whether a handle holds the lock on the file at `path` now. It reads
+   * the file once, read-only, and never creates it. A `tryLock` at that moment
+   * waits for the read to end. The answer can be stale as soon as it returns:
+   * a `tryLock` that is about to succeed can still read as unlocked.
+   */
+  static check(path) {
+    let database;
+    try {
+      database = open9(path, { readOnly: true, timeout: 0 });
+    } catch (error) {
+      if (error instanceof MissingError)
+        return "missing";
+      throw error;
+    }
+    try {
+      database.prepare("SELECT count(*) FROM sqlite_schema").get();
+      return "unlocked";
+    } catch (error) {
+      if (sqliteResultCode(error)?.code === SQLITE_BUSY)
+        return "locked";
+      throw error;
+    } finally {
+      database.close();
+    }
+  }
+  /**
+   * Takes the lock, or returns `false` at once when another handle holds it or
+   * is about to. Of the handles that try a free lock at one instant, one gets
+   * it. That one waits for the reads of the file that are open, for about
+   * 100 ms at most, and the wait blocks the event loop. When a read stays open
+   * for longer, it returns `false` too, and nobody holds the lock. Throws the
+   * `DeniedError` of `@zukhruf/sqlite-open` when the process cannot write the
+   * file, as such a file takes no lock that excludes others.
+   */
+  tryLock() {
+    if (this.#database.isTransaction) {
+      throw new Error(`This handle holds the file lock ${JSON.stringify(this.#path)} already.`);
+    }
+    try {
+      this.#database.exec("PRAGMA busy_timeout = 0");
+      this.#database.exec("PRAGMA journal_mode = MEMORY");
+      this.#database.exec("BEGIN IMMEDIATE");
+      let taken;
+      try {
+        this.#database.exec("PRAGMA locking_mode = EXCLUSIVE");
+        this.#database.exec("ROLLBACK");
+        taken = this.#beginsPastReads();
+      } finally {
+        this.#database.exec("PRAGMA locking_mode = NORMAL");
+      }
+      if (!taken)
+        this.#database.exec("BEGIN EXCLUSIVE");
+    } catch (error) {
+      if (sqliteResultCode(error)?.code === SQLITE_BUSY)
+        return false;
+      throw error;
+    }
+    this.#refuseReadOnly();
+    held.add(this.#database);
+    return true;
+  }
+  /**
+   * Goes on from the reserved lock to the exclusive one, and returns whether it
+   * got it. Only the elected handle gets here, so it waits for reads and never
+   * for a holder. A read that starts refuses the pending lock for a moment.
+   * Once a try has that lock, the exclusive locking mode keeps it for the next
+   * try: no other read starts, and each `check` answers locked.
+   */
+  #beginsPastReads() {
+    for (const pause of [0, 1]) {
+      this.#database.exec(`PRAGMA busy_timeout = ${pause}`);
+      for (let tries = 0; tries < TRIES_AGAINST_READS; tries++) {
+        try {
+          this.#database.exec("BEGIN EXCLUSIVE");
+          return true;
+        } catch (error) {
+          if (sqliteResultCode(error)?.code !== SQLITE_BUSY)
+            throw error;
+        }
+      }
+    }
+    return false;
+  }
+  /**
+   * SQLite opens a file that the process cannot write read-only, and then
+   * runs `BEGIN EXCLUSIVE` as a read: it takes a shared lock, which another
+   * read-only handle shares. A write in the transaction is the trial: a
+   * read-only connection refuses it, and the rollback of the lock undoes it.
+   */
+  #refuseReadOnly() {
+    try {
+      this.#database.exec("PRAGMA user_version = 0");
+    } catch (error) {
+      if (sqliteResultCode(error)?.code !== SQLITE_READONLY)
+        throw error;
+      this.#database.exec("ROLLBACK");
+      throw new DeniedError(this.#path, error);
+    }
+  }
+  /** Lets the lock go. The handle stays open for the next `tryLock`. */
+  unlock() {
+    if (!this.#database.isTransaction) {
+      throw new Error(`This handle does not hold the file lock ${JSON.stringify(this.#path)}.`);
+    }
+    this.#database.exec("ROLLBACK");
+    held.delete(this.#database);
+  }
+  /** Closes the handle. A lock that it holds goes with it. */
+  [Symbol.dispose]() {
+    held.delete(this.#database);
+    this.#database[Symbol.dispose]();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/local-directory.js
+import { statfs } from "node:fs/promises";
+import { dirname as dirname2, resolve as resolve4 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
 var NetworkDirectoryError = class extends Error {
@@ -48077,8 +48738,254 @@ var NetworkDirectoryError = class extends Error {
   }
 };
 
+// ../../../../node_modules/@zukhruf/fs/dist/local-directory.js
+var linuxNetworkFileSystems = /* @__PURE__ */ new Map([
+  [0x6969n, "NFS"],
+  [0x517bn, "SMB"],
+  [0xff534d42n, "CIFS"],
+  [0xfe534d42n, "SMB2"],
+  [0x00c36400n, "Ceph"],
+  [0x5346414fn, "AFS"],
+  [0x6b414653n, "kAFS"],
+  [0x73757245n, "Coda"],
+  [0x564cn, "NCP"],
+  [0x7461636fn, "OCFS2"],
+  [0x01161970n, "GFS2"],
+  [0x0bd00bd0n, "Lustre"],
+  [0x01021997n, "9p"]
+]);
+var local = { kind: "local" };
+var unknown3 = { kind: "unknown" };
+var judges = {
+  linux: (path) => statfsOfNearest(path).then(({ type }) => {
+    const fileSystem = linuxNetworkFileSystems.get(BigInt.asUintN(32, type));
+    return fileSystem === void 0 ? local : { kind: "network", fileSystem };
+  }, () => unknown3),
+  win32: async (path) => isUncPath(path) ? { kind: "network", fileSystem: "UNC share" } : local
+};
+var localDirectories = /* @__PURE__ */ new Set();
+async function assertLocalDirectory(directory) {
+  const path = resolve4(directory);
+  if (localDirectories.has(path))
+    return;
+  const judgement = await judges[process.platform]?.(path) ?? local;
+  if (judgement.kind === "network") {
+    throw new NetworkDirectoryError(directory, judgement.fileSystem);
+  }
+  if (judgement.kind === "local")
+    localDirectories.add(path);
+}
+async function statfsOfNearest(path) {
+  try {
+    return await statfs(path, { bigint: true });
+  } catch (error) {
+    const parent = dirname2(path);
+    if (!isErrno(error, "ENOENT") || parent === path)
+      throw error;
+    return statfsOfNearest(parent);
+  }
+}
+function isUncPath(path) {
+  if (/^\\\\[?.]\\/.test(path))
+    return /^\\\\[?.]\\UNC\\/i.test(path);
+  return path.startsWith("\\\\");
+}
+
 // ../../../../node_modules/@zukhruf/fs/dist/presence.js
+import { unlink as unlink2 } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-open";
+var Presence = class _Presence {
+  /** The file of the presence. */
+  path;
+  /** Holds the lock until the presence ends. */
+  #held;
+  constructor(path, held2) {
+    this.path = path;
+    this.#held = held2;
+  }
+  /**
+   * Opens the file at `path`, creates it when it is absent, and takes its lock.
+   * Returns `undefined` when another owner or a deleter holds the lock, and
+   * when a read of the file stays open for more than about 100 ms, which blocks
+   * the event loop for that time. When the lock is on a file that a deleter
+   * removed from the path meanwhile, it opens the new file and tries again.
+   */
+  static tryOpen(path) {
+    for (; ; ) {
+      using opened = new DisposableStack();
+      const lock = opened.use(FileLock.open(path));
+      if (!lock.tryLock())
+        return void 0;
+      if (FileLock.check(path) === "locked") {
+        return new _Presence(path, opened.move());
+      }
+    }
+  }
+  /**
+   * Opens the file at `path` as `tryOpen` does, and waits out a deleter that
+   * holds the lock for a moment and a read of the file that stays open. It
+   * tries again on `clock` for at most 1 second, as `removeIfEnded` does. After
+   * that, it resolves `undefined` while an owner holds the lock, and throws
+   * when the file is free but a read of it is still open: a process that is
+   * stopped in a `check`, for example.
+   */
+  static async open(path, { clock }) {
+    const started2 = clock.performance.now();
+    for (let attempt2 = 0; ; attempt2++) {
+      const presence = _Presence.tryOpen(path);
+      if (presence)
+        return presence;
+      if (clock.performance.now() - started2 > PATIENCE) {
+        if (_Presence.check(path) === "present")
+          return void 0;
+        throw new Error(`The presence ${JSON.stringify(path)} is free, but another process kept a read of its file open for 1 second, so it cannot be opened.`);
+      }
+      await delay3(PATIENCE_BACKOFF.duration(attempt2), {
+        clock,
+        signal: void 0
+      });
+    }
+  }
+  /**
+   * Whether the owner of the presence at `path` still runs. It reads the file
+   * one time, never creates it, and never takes the lock. The answer can be old
+   * when you use it.
+   */
+  static check(path) {
+    for (; ; ) {
+      const before = stampOf(path);
+      try {
+        const state = FileLock.check(path);
+        if (state === "locked")
+          return "present";
+        if (state === "unlocked")
+          return "ended";
+        return "missing";
+      } catch (error) {
+        if (!(error instanceof UnavailableError))
+          throw error;
+        const after = stampOf(path);
+        if (after.modifiedAt === void 0)
+          return "missing";
+        if (after.equals(before))
+          throw error;
+      }
+    }
+  }
+  /**
+   * Deletes the file of a presence that ended, while it holds its lock, and
+   * never creates the file. An owner, another deleter, or a read of the file
+   * that stays open can refuse the lock; `check` tells the read from the other
+   * two. A read is waited out on `clock` for at most 1 second, as `patiently`
+   * waits, and then it throws. It resolves `'present'` while an owner or
+   * another deleter holds the lock, and `'missing'` when the file is not there.
+   */
+  static async removeIfEnded(path, { clock }) {
+    const started2 = clock.performance.now();
+    for (let attempt2 = 0; ; attempt2++) {
+      const before = stampOf(path);
+      if (before.modifiedAt === void 0)
+        return "missing";
+      const ended = _Presence.#lockExisting(path, before);
+      if (ended && stampOf(path).equals(before)) {
+        await ended.remove({ clock });
+        return "removed";
+      }
+      const state = _Presence.check(path);
+      ended?.[Symbol.dispose]();
+      if (state === "missing" || !ended && state === "present")
+        return state;
+      if (clock.performance.now() - started2 > PATIENCE) {
+        throw new Error(`The presence ${JSON.stringify(path)} has ended, but another process kept a read of its file open for 1 second, so its file stays.`);
+      }
+      await delay3(PATIENCE_BACKOFF.duration(attempt2), {
+        clock,
+        signal: void 0
+      });
+    }
+  }
+  /**
+   * The presence of the file at `path` when its lock is free. `undefined` when
+   * another handle holds the lock, or the file cannot be opened, or a new file
+   * took the place of the one with the stamp `before`.
+   */
+  static #lockExisting(path, before) {
+    using opened = new DisposableStack();
+    let lock;
+    try {
+      lock = opened.use(FileLock.open(`${pathToFileURL(path).href}?mode=rw`));
+    } catch (error) {
+      if (error instanceof UnavailableError)
+        return void 0;
+      throw error;
+    }
+    let locked;
+    try {
+      locked = lock.tryLock();
+    } catch (error) {
+      if (!(error instanceof DeniedError2))
+        throw error;
+      if (!stampOf(path).equals(before))
+        return void 0;
+      throw new DeniedError2(path, error);
+    }
+    if (!locked)
+      return void 0;
+    return new _Presence(path, opened.move());
+  }
+  /**
+   * Ends the presence and deletes its file. On Unix it deletes the file while it
+   * holds the lock, then frees the lock, as `pidfile_remove(3)` does: a process
+   * that opened the file to lock it then never holds a lock on a file that is
+   * gone. On Windows a file that a handle keeps open cannot be deleted, so it
+   * frees the lock first, then deletes the file. A refusal while another handle
+   * holds the lock leaves the file to that handle; a refusal for a moment is
+   * tried again on `clock` for at most 1 second (`patiently`).
+   */
+  async remove({ clock }) {
+    using held2 = this.#end();
+    if (process.platform !== "win32") {
+      await unlinkIfPresent(this.path);
+      return;
+    }
+    held2.dispose();
+    await patiently(async () => {
+      try {
+        await unlinkIfPresent(this.path);
+      } catch (error) {
+        if (FileLock.check(this.path) === "locked")
+          return;
+        throw error;
+      }
+    }, { clock });
+  }
+  /** Ends the presence and keeps the file, as `pidfile_close(3)` does. A second disposal does nothing. */
+  [Symbol.dispose]() {
+    this.#held.dispose();
+  }
+  #end() {
+    if (this.#held.disposed) {
+      throw new Error(`The presence ${JSON.stringify(this.path)} has ended already, so it cannot remove its file.`);
+    }
+    return this.#held.move();
+  }
+};
+function stampOf(path) {
+  try {
+    return FileStamp.readSync(path);
+  } catch (error) {
+    throw UnavailableError.from(path, error) ?? error;
+  }
+}
+async function unlinkIfPresent(path) {
+  try {
+    await unlink2(path);
+  } catch (error) {
+    if (!isErrno(error, "ENOENT"))
+      throw error;
+  }
+}
 
 // ../../../../node_modules/@zukhruf/fs/dist/unexpected-end-of-file-error.js
 var UnexpectedEndOfFileError = class extends Error {
@@ -48098,11 +49005,34 @@ var UnexpectedEndOfFileError = class extends Error {
 // ../../../../node_modules/@zukhruf/fs/dist/random-access-file.js
 var READ_LENGTH = 2 ** 30;
 
+// ../../../../node_modules/@zukhruf/fs/dist/safe-file-name.js
+import { hash as hash7 } from "node:crypto";
+var longestFileName = 255;
+var windowsDevice = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
+var visibleStart = 32;
+function safeFileName(key, longestSuffix) {
+  if (key.isWellFormed()) {
+    const encoded = encode2(key);
+    if (encoded.length + longestSuffix <= longestFileName)
+      return encoded;
+  }
+  const start = encode2(key.toWellFormed()).slice(0, visibleStart).replace(/%[0-9A-F]?$/, "");
+  const digest2 = hash7("sha256", Buffer.from(key, "utf16le"));
+  return `${start}%%${digest2}`;
+}
+function encode2(key) {
+  const encoded = encodeURIComponent(key).replaceAll(/%[0-9A-F]{2}|[.*A-Z]/g, (match) => match.length === 1 ? percentEncode(match) : match);
+  return windowsDevice.test(encoded) ? percentEncode(encoded.charAt(0)) + encoded.slice(1) : encoded;
+}
+function percentEncode(character) {
+  return `%${character.charCodeAt(0).toString(16).toUpperCase()}`;
+}
+
 // ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile as writeFile2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join as join3 } from "node:path";
+import { dirname as dirname3, join as join3 } from "node:path";
 var removal = {
   recursive: true,
   force: true,
@@ -48118,8 +49048,8 @@ var TemporaryFiles = class {
     const path = await realpath(created);
     for (const [file, content2] of tree) {
       const target = join3(path, file);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content2);
+      await mkdir(dirname3(target), { recursive: true });
+      await writeFile2(target, content2);
     }
     const owned2 = resources.move();
     const cleanup = () => owned2.disposeAsync();
@@ -48134,7 +49064,7 @@ var TemporaryFiles = class {
     const path = realpathSync(created);
     for (const [file, content2] of tree) {
       const target = join3(path, file);
-      mkdirSync(dirname(target), { recursive: true });
+      mkdirSync(dirname3(target), { recursive: true });
       writeFileSync(target, content2);
     }
     const owned2 = resources.move();
@@ -48176,12 +49106,12 @@ function requireDescribed(stream, columns2) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/shapes/changed-shapes.js
-function changedShapes(declared, stored2, identifiers2) {
+function changedShapes(declared2, stored2, identifiers2) {
   const columns2 = /* @__PURE__ */ new Map();
   for (const column2 of stored2)
     columns2.set(identifiers2.key(column2.name), column2);
   const changed2 = /* @__PURE__ */ new Map();
-  for (const { name: name31, type } of declared) {
+  for (const { name: name31, type } of declared2) {
     const column2 = columns2.get(identifiers2.key(name31));
     if (column2 === void 0 || column2.shape === nestedSpelling(type))
       continue;
@@ -48198,13 +49128,13 @@ function spelled3(type) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/kept-columns.js
-function keptColumns(declared, stored2, shown, identifiers2) {
+function keptColumns(declared2, stored2, shown, identifiers2) {
   const columns2 = /* @__PURE__ */ new Map();
   for (const { name: name31 } of stored2)
     columns2.set(identifiers2.key(name31), name31);
   const visible = shown === null ? null : new Set(shown.map((name31) => identifiers2.key(name31)));
   const returning = /* @__PURE__ */ new Set();
-  for (const { name: name31 } of declared) {
+  for (const { name: name31 } of declared2) {
     const key = identifiers2.key(name31);
     if (columns2.delete(key) && visible?.has(key) === false)
       returning.add(name31);
@@ -48331,9 +49261,121 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
   }, { signal });
 }
 
+// ../../../../node_modules/@eltjs/elt/dist/state/derived-dataset-status.js
+function recordedDerivedStatuses(rows) {
+  const datasets = rows.map(recordedDerivedStatus).filter((status2) => status2 !== null);
+  return {
+    complete: datasets.length > 0 && datasets.every(({ complete }) => complete),
+    datasets
+  };
+}
+function tracedDerivedStatuses(rows, names3, key) {
+  const lineages = new Map(rows.map(({ dataset, lineage: lineage2 }) => [key(dataset), lineage2]));
+  const traced = withAllBelow(lineages, names3, key);
+  const missing = new Set(names3.filter((name31) => !traced.has(key(name31))));
+  const datasets = [];
+  for (const { dataset, status: status2, lineage: lineage2 } of rows) {
+    if (!traced.has(key(dataset)))
+      continue;
+    const recorded = status2 === null ? null : recordedDerivedStatus(status2);
+    if (recorded === null)
+      missing.add(dataset);
+    else
+      datasets.push({ ...recorded, ...lineage2 });
+  }
+  return {
+    complete: datasets.length > 0 && missing.size === 0 && datasets.every(({ complete, fingerprint }) => complete && fingerprint !== null),
+    datasets,
+    missing: [...missing]
+  };
+}
+function ruleFingerprint(rule) {
+  if (rule === null || typeof rule === "string")
+    return rule;
+  throw new TypeError("derived_status gave a rule that is not text");
+}
+function recordedDerivedStatus(row) {
+  const state = derivedState(row.state);
+  if (!row.relationExists && (state === "refreshing" || state === "current"))
+    return null;
+  const dataset = { dataset: String(row.dataset), asOf: row.asOf };
+  const failure = { complete: false, error: String(row.error) };
+  const skipped = {
+    complete: false,
+    error: null,
+    skippedBy: String(row.skippedBy)
+  };
+  const unfinished = { complete: false, error: null };
+  if (row.kind === "view") {
+    const view = { ...dataset, kind: "view" };
+    switch (state) {
+      case "failed":
+        return { ...view, state, ...failure };
+      case "skipped":
+        return { ...view, state, ...skipped };
+      case "current":
+        return { ...view, state, complete: true, error: null };
+      default:
+        return { ...view, state, ...unfinished };
+    }
+  }
+  if (row.kind !== "computed")
+    throw new TypeError(`Unknown kind of derived dataset ${String(row.kind)}`);
+  if (row.inputs === null) {
+    const uncounted = { ...dataset, kind: "computed", rule: null };
+    switch (state) {
+      case "failed":
+        return { ...uncounted, state, ...failure };
+      case "skipped":
+        return { ...uncounted, state, ...skipped };
+      case "waiting":
+        return { ...uncounted, state, ...unfinished };
+      default:
+        throw new TypeError(`derived_status gave the ${state} dataset ${dataset.dataset} no counts`);
+    }
+  }
+  const counted = {
+    ...dataset,
+    kind: "computed",
+    inputs: Number(row.inputs),
+    computed: Number(row.computed),
+    empty: Number(row.empty),
+    failed: Number(row.failed),
+    pending: Number(row.pending),
+    rule: ruleFingerprint(row.rule)
+  };
+  switch (state) {
+    case "failed":
+      return { ...counted, state, ...failure };
+    case "skipped":
+      return { ...counted, state, ...skipped };
+    case "current":
+      return {
+        ...counted,
+        state,
+        complete: counted.failed === 0 && counted.pending === 0,
+        error: null
+      };
+    default:
+      return { ...counted, state, ...unfinished };
+  }
+}
+function derivedState(value3) {
+  switch (value3) {
+    case "waiting":
+    case "refreshing":
+    case "current":
+    case "failed":
+    case "skipped":
+      return value3;
+    default:
+      throw new TypeError(`Unknown state of a derived dataset ${String(value3)}`);
+  }
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
-import { createHash, hash as hash6, randomUUID as randomUUID3 } from "node:crypto";
-import { open as open8 } from "node:fs/promises";
+import { createHash, hash as hash8, randomUUID as randomUUID3 } from "node:crypto";
+import { open as open10 } from "node:fs/promises";
 import { join as join4 } from "node:path";
 var storedChunkSize = 4 * 1024 * 1024;
 var Unconnected = class {
@@ -48407,7 +49449,7 @@ var DatabaseFiles = class extends FileStorage {
   // failed or a stopped save leaves are not referenced, so the next retain
   // removes them.
   async save(scope, content2, signal) {
-    const key = hash6("sha256", scope);
+    const key = hash8("sha256", scope);
     const extension = fileExtension(content2.path);
     return this.#use(signal, async (connection) => {
       await using chunks = content2.chunks(storedChunkSize);
@@ -48415,7 +49457,7 @@ var DatabaseFiles = class extends FileStorage {
       const head = first.done === true ? new Uint8Array() : first.value;
       const next = first.done === true ? first : await chunks.next();
       if (next.done === true) {
-        const name32 = hash6("sha256", head) + extension;
+        const name32 = hash8("sha256", head) + extension;
         await this.insert(connection, key, name32, head, signal);
         return `${key}/${name32}`;
       }
@@ -48445,7 +49487,7 @@ var DatabaseFiles = class extends FileStorage {
     await hold.close();
   }
   async retain(scope, references, signal) {
-    const key = hash6("sha256", scope);
+    const key = hash8("sha256", scope);
     await this.#use(signal, async (connection) => {
       const missing = new Set(references);
       const obsolete = [];
@@ -48471,7 +49513,7 @@ var DatabaseFiles = class extends FileStorage {
       const folder = await new TemporaryFiles().directory("elt-file-");
       try {
         const path = join4(folder.path, name31);
-        await using file = await open8(path, "wx", 384);
+        await using file = await open10(path, "wx", 384);
         for (let n = 1; chunk !== void 0; n++) {
           await file.writeFile(chunk);
           signal?.throwIfAborted();
@@ -48521,21 +49563,21 @@ var DatabaseFiles = class extends FileStorage {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
-import { hash as hash10 } from "node:crypto";
-import { open as open19 } from "@zukhruf/sqlite-open";
+import { hash as hash12 } from "node:crypto";
+import { open as open21 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/busy-timeout.js
 var busyTimeout = 3e4;
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-change-log.js
-import { open as open10 } from "@zukhruf/sqlite-open";
+import { open as open12 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-loads.js
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { open as open9 } from "@zukhruf/sqlite-open";
+import { open as open11 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
-import { createHash as createHash2, hash as hash7 } from "node:crypto";
+import { createHash as createHash2, hash as hash9 } from "node:crypto";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-identifiers.js
 var internalColumns = [
@@ -48723,7 +49765,7 @@ var SQLiteHistory = class {
   #table;
   constructor(table) {
     this.#table = table;
-    this.name = `_elt_history_${hash7("sha256", table.location)}`;
+    this.name = `_elt_history_${hash9("sha256", table.location)}`;
   }
   // Made with the target, with written, the quoted columns that each row of
   // the target holds, and recorded as its history. SQLite cannot add a
@@ -48802,7 +49844,7 @@ var SQLiteLoad = class _SQLiteLoad {
   // it: the new load closes it, as the sync history of a sole writer fails
   // such a pass.
   static open(path, owner, retaining) {
-    const database = open9(path, { timeout: busyTimeout });
+    const database = open11(path, { timeout: busyTimeout });
     const loadedAt = now(retaining.clock);
     try {
       warehouse.check(database);
@@ -48960,7 +50002,7 @@ var SQLiteChangeLog = class {
   }
   async changedSince(marked) {
     return marked.some(({ input: { file, raw, history }, mark }) => {
-      using database = open10(file, { readOnly: true, timeout: busyTimeout });
+      using database = open12(file, { readOnly: true, timeout: busyTimeout });
       return database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(raw)} WHERE "committed_in" > ?) OR EXISTS (SELECT 1 FROM ${quoteIdentifier3(history)} WHERE "replaced_in" > ?) AS "changed"`).get(mark, mark)?.changed !== 0;
     });
   }
@@ -48969,7 +50011,7 @@ var SQLiteChangeLog = class {
   }
 };
 function numbered(file, names3) {
-  using database = open10(file, { readOnly: true, timeout: busyTimeout });
+  using database = open12(file, { readOnly: true, timeout: busyTimeout });
   return transaction(database, () => {
     const numbering2 = readNumbering(database);
     const tables = identities(database, names3);
@@ -49016,19 +50058,19 @@ var SQLiteDerivedStatus = class extends DerivedStatus {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-destination.js
-import { resolve as resolve4 } from "node:path";
-import { open as open15 } from "@zukhruf/sqlite-open";
+import { resolve as resolve5 } from "node:path";
+import { open as open17 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
-import { hash as hash8, randomUUID as randomUUID5 } from "node:crypto";
-import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open12, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
+import { hash as hash10, randomUUID as randomUUID5 } from "node:crypto";
+import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open14, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
 function describe4(database, relation, description, columns2) {
   const orphaned = database.prepare(`SELECT 1 FROM ${descriptions} WHERE "relation" NOT IN (SELECT "name" FROM sqlite_schema) LIMIT 1`).get();
   if (orphaned !== void 0)
     database.exec(`DELETE FROM ${descriptions} WHERE "relation" NOT IN (SELECT "name" FROM sqlite_schema)`);
-  const declared = new Map(database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(relation).map(({ name: name31, type }) => [
+  const declared2 = new Map(database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(relation).map(({ name: name31, type }) => [
     identifiers.key(String(name31)),
     String(type).toLowerCase() || null
   ]));
@@ -49037,14 +50079,14 @@ function describe4(database, relation, description, columns2) {
     if (description2 !== null)
       rows.push([
         column2,
-        dataType ?? declared.get(identifiers.key(column2)) ?? null,
+        dataType ?? declared2.get(identifiers.key(column2)) ?? null,
         description2
       ]);
   const named2 = new Set(Object.keys(columns2).map((name31) => identifiers.key(name31)));
   const stored2 = new Map(database.prepare(`SELECT "relation", "column", "data_type", "description" FROM ${descriptions} WHERE "relation" = ?`).all(relation).map((row) => [String(row.column), row]));
   for (const [column2, { data_type: dataType, description: description2 }] of stored2) {
     const key = identifiers.key(column2);
-    if (declared.has(key) && !named2.has(key))
+    if (declared2.has(key) && !named2.has(key))
       rows.push([
         column2,
         dataType === null ? null : String(dataType),
@@ -49079,8 +50121,8 @@ function describeViews(database, views) {
 import { SQLITE_ERROR as SQLITE_ERROR2, sqliteResultCode as sqliteResultCode3 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
-import { constants } from "node:sqlite";
-import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open11, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+import { constants as constants2 } from "node:sqlite";
+import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open13, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
 var argumentText = (value3) => ArrayBuffer.isView(value3) ? "a blob" : String(value3);
 var asOfFunctions = {
   _elt_unversioned(reason) {
@@ -49102,7 +50144,7 @@ var asOfFunctions = {
 };
 function reader(path) {
   try {
-    return open11(path, { readOnly: true, timeout: busyTimeout });
+    return open13(path, { readOnly: true, timeout: busyTimeout });
   } catch (error) {
     if (error instanceof UnavailableError2)
       return null;
@@ -49149,8 +50191,8 @@ function shadow(database, number3, past) {
     database.exec(sql.replace(/^CREATE VIEW /, "CREATE TEMP VIEW "));
   refuseQualified(database, views.map(({ name: name31 }) => name31), new Set(targets.map(({ target }) => identifiers.key(target))));
 }
-function selectAsOf(database, { target, history, reader: reader2 }, number3, schema3, guard) {
-  const columns2 = columnsOf(database, quoteIdentifier3(reader2 ?? target), schema3).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
+function selectAsOf(database, { target, history, reader: reader3 }, number3, schema3, guard) {
+  const columns2 = columnsOf(database, quoteIdentifier3(reader3 ?? target), schema3).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
   const kept = new Set(columnsOf(database, quoteIdentifier3(history), schema3).map((column2) => identifiers.key(column2)));
   const current = columns2.map((column2) => `"r".${quoteIdentifier3(column2)}`).join(", ");
   const replaced = columns2.map((column2) => kept.has(identifiers.key(column2)) ? `"r".${quoteIdentifier3(column2)}` : `NULL AS ${quoteIdentifier3(column2)}`).join(", ");
@@ -49158,7 +50200,7 @@ function selectAsOf(database, { target, history, reader: reader2 }, number3, sch
   const from = guard === void 0 ? (table) => `FROM ${file}.${quoteIdentifier3(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quoteIdentifier3(table)} AS "r" WHERE "_elt_readable"(${literal3(schema3)}, ${literal3(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
   return `SELECT ${current} ${from(target)} "r"."committed_in" <= ${number3} UNION ALL SELECT ${replaced} ${from(history)} "r"."committed_in" <= ${number3} AND "r"."replaced_in" > ${number3}`;
 }
-var literal3 = (text7) => `'${text7.replaceAll("'", "''")}'`;
+var literal3 = (text8) => `'${text8.replaceAll("'", "''")}'`;
 var syncHistoryTables = [
   attempts,
   coverage,
@@ -49180,9 +50222,9 @@ function storedViews(database, schema3) {
 function refuseQualified(database, views, targets) {
   let found;
   database.setAuthorizer((action, table, _column, schema3, view) => {
-    if (action === constants.SQLITE_READ && schema3 === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
+    if (action === constants2.SQLITE_READ && schema3 === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
       found ??= table;
-    return constants.SQLITE_OK;
+    return constants2.SQLITE_OK;
   });
   try {
     for (const view of views) {
@@ -49437,7 +50479,7 @@ var SQLiteWriter = class extends Writer {
     this.history.keep(database, replacedIn, `FROM ${this.table.quotedRaw} AS "_elt_old"`);
   }
   get hash() {
-    return hash8("sha256", this.table.location);
+    return hash10("sha256", this.table.location);
   }
   // What a reader sees of each row, its reader view's columns: the stream's
   // columns and loaded_at, none of the internal ones.
@@ -49503,7 +50545,7 @@ var SQLiteWriter = class extends Writer {
   // the copy's checkpoint, on the connection of that transaction (elt ADR
   // 0054).
   async clear({ writer, clock, connection, reset }, committed) {
-    using database = open12(this.destination.path, { timeout: busyTimeout });
+    using database = open14(this.destination.path, { timeout: busyTimeout });
     warehouse.check(database);
     await reset(({ connection: transaction2 }) => {
       const owner = transaction2.prepare(`SELECT "writer" FROM ${writersTable} WHERE "target" = ?`).get(this.table.location)?.writer;
@@ -49673,11 +50715,11 @@ var SQLiteWriter = class extends Writer {
       database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
     }
     database.exec(`CREATE TABLE ${this.table.definition(this.table.quotedRaw, stored2.filter(({ name: name31 }) => kept.includes(name31)))}`);
-    const copied2 = [
+    const copied3 = [
       rowid2,
       ...stored2.filter(({ name: name31 }) => !emptied.has(identifiers.key(name31))).map(({ name: name31 }) => quoteIdentifier3(name31))
     ].join(", ");
-    database.exec(`INSERT INTO ${this.table.quotedRaw} (${copied2}) SELECT ${copied2} FROM ${quoteIdentifier3(old)}`);
+    database.exec(`INSERT INTO ${this.table.quotedRaw} (${copied3}) SELECT ${copied3} FROM ${quoteIdentifier3(old)}`);
     database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
   // Changes the table with the reader view dropped, then installs the reader
@@ -49773,11 +50815,11 @@ var SQLiteWriter = class extends Writer {
     const stored2 = this.#shapes.stored(database, this.table.raw);
     const { kept, returning } = keptColumns(this.table.columns, stored2, this.#view.stored(database), identifiers);
     const reshaped = changedShapes(this.table.columns, stored2, identifiers);
-    const types = new Map(stored2.map(({ name: name31, type }) => [identifiers.key(name31), type]));
+    const types2 = new Map(stored2.map(({ name: name31, type }) => [identifiers.key(name31), type]));
     const recorded = describedTypes(database, this.table.raw);
     const retyped = ({ name: name31, storageType, dataType }) => {
       const key = identifiers.key(name31);
-      const type = types.get(key);
+      const type = types2.get(key);
       if (type === void 0)
         return false;
       return type !== storageType || returning.has(name31) && heldType(recorded.get(key) ?? type.toLowerCase()) !== heldType(dataType);
@@ -49891,9 +50933,9 @@ var SQLiteWriter = class extends Writer {
     const staging = (table) => `CREATE TEMP TABLE ${table} (${seq} INTEGER PRIMARY KEY, ${op} TEXT NOT NULL, ${this.table.columns.map((column2) => `${column2.quotedName} ${column2.storageType}`).join(", ")}, ${version} TEXT)`;
     let mode;
     let reloads = wholeStream;
-    const open27 = (at) => at === "reload" || at === "continue";
-    const into = () => open27(mode) ? hidden : this.table.quotedRaw;
-    const tables = () => [this.table.raw, ...open27(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
+    const open31 = (at) => at === "reload" || at === "continue";
+    const into = () => open31(mode) ? hidden : this.table.quotedRaw;
+    const tables = () => [this.table.raw, ...open31(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
       this.#view.refuse(database);
@@ -49932,7 +50974,7 @@ var SQLiteWriter = class extends Writer {
       resets = [];
     };
     const claimTarget = () => {
-      if (open27(mode)) {
+      if (open31(mode)) {
         this.own(database, writer);
         return false;
       }
@@ -49940,11 +50982,11 @@ var SQLiteWriter = class extends Writer {
       return this.replaces;
     };
     const claimed = () => false;
-    let claim3 = claimTarget;
+    let claim4 = claimTarget;
     return {
       fresh,
       get reloading() {
-        return open27(mode);
+        return open31(mode);
       },
       values: this.values(database, tables),
       apply: async (operation) => {
@@ -49964,7 +51006,7 @@ var SQLiteWriter = class extends Writer {
           if (mode === "load") {
             mode = "reload";
             reloads = new SomePartitions([partition]);
-          } else if (open27(mode) && reloads instanceof SomePartitions)
+          } else if (open31(mode) && reloads instanceof SomePartitions)
             reloads = reloads.with(partition);
           return;
         }
@@ -49987,10 +51029,10 @@ var SQLiteWriter = class extends Writer {
             this.#shapes.record(database, this.#hiddenName);
             this.build(database, hidden);
           }
-          if (open27(mode))
+          if (open31(mode))
             this.#reload(database, reloads);
-          const replacing = claim3();
-          const history = open27(mode) ? null : this.history;
+          const replacing = claim4();
+          const history = open31(mode) ? null : this.history;
           for (const partition of resets) {
             const [rows, values] = this.#scope(partition);
             history?.keep(database, committedIn, `FROM ${into()} AS "_elt_old"${rows}`, values);
@@ -49999,7 +51041,7 @@ var SQLiteWriter = class extends Writer {
           const stamp = { loadedAt, committedIn };
           if (replacing)
             this.#replace(database, stage, stamp);
-          else if (open27(mode) && reloads instanceof SomePartitions) {
+          else if (open31(mode) && reloads instanceof SomePartitions) {
             const [within, values] = this.#within(reloads.partitions);
             database.prepare(`INSERT INTO ${reloadStage} SELECT * FROM ${stage} WHERE (${within}) IS TRUE OR (${op} = 'D' AND (${within}) IS NULL)`).run(...values, ...values);
             database.prepare(`DELETE FROM ${stage} WHERE (${within}) IS TRUE`).run(...values);
@@ -50017,7 +51059,7 @@ var SQLiteWriter = class extends Writer {
             merge2();
             return void 0;
           });
-        claim3 = claimed;
+        claim4 = claimed;
         if (mode === "reload")
           mode = "continue";
         committed = { mode, reloads };
@@ -50025,7 +51067,7 @@ var SQLiteWriter = class extends Writer {
       // The swap is one transaction, the checkpoint's when one commits with
       // it.
       complete: async (checkpoint) => {
-        if (!open27(mode))
+        if (!open31(mode))
           return;
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
@@ -50116,7 +51158,7 @@ var plainKinds = /* @__PURE__ */ new Set([
 ]);
 var fraction = (precision) => precision === 0 ? "" : `.${"[0-9]".repeat(precision)}`;
 var realSecond = (name31) => `strftime('%Y-%m-%dT%H:%M:%S', substr(${name31}, 1, 19)) IS substr(${name31}, 1, 19)`;
-function canonical2(kind2, name31, format) {
+function canonical3(kind2, name31, format) {
   switch (kind2) {
     case "boolean":
       return ` CHECK (${name31} IN (0, 1))`;
@@ -50261,10 +51303,10 @@ var SQLiteColumn = class _SQLiteColumn {
   get #check() {
     const { type } = this;
     if (typeof type === "string")
-      return canonical2(type, this.quotedName);
+      return canonical3(type, this.quotedName);
     if (type instanceof FieldShape)
       return ` CHECK (json_valid(${this.quotedName}) AND json_type(${this.quotedName}) = '${type.kind === "list" ? "array" : "object"}')`;
-    return canonical2(this.kind, this.quotedName, type);
+    return canonical3(this.kind, this.quotedName, type);
   }
   get definition() {
     return `${this.quotedName} ${this.storageType}${this.isPrimaryKey ? " PRIMARY KEY NOT NULL" : ""}${this.#check}`;
@@ -50410,7 +51452,7 @@ var SQLiteColumns = class {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-deduplicating-writer.js
-import { hash as hash9 } from "node:crypto";
+import { hash as hash11 } from "node:crypto";
 var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   deduplication;
   keys;
@@ -50435,7 +51477,7 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   // Named after the table and its key, so a changed key builds a new index
   // and an unchanged one is never rebuilt.
   get #dedupIndex() {
-    return `_elt_dedup_${hash9("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
+    return `_elt_dedup_${hash11("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
   }
   // A stored table the load merges into must hold keys and cursors of the
   // stream's types, none null, and no key twice, which its index forbids once
@@ -50581,7 +51623,7 @@ function failureType(error) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
-import { open as open13 } from "@zukhruf/sqlite-open";
+import { open as open15 } from "@zukhruf/sqlite-open";
 var SQLiteFiles = class extends DatabaseFiles {
   identity = JSON.stringify({ type: "sqlite-files" });
   #path;
@@ -50594,7 +51636,7 @@ var SQLiteFiles = class extends DatabaseFiles {
   // connection checks it, and throws SchemaDriftError when an object is
   // missing or stale.
   async connect() {
-    const database = open13(this.#path, { timeout: busyTimeout });
+    const database = open15(this.#path, { timeout: busyTimeout });
     try {
       warehouse.check(database);
       return database;
@@ -50634,7 +51676,7 @@ var SQLiteFiles = class extends DatabaseFiles {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-lineage.js
-import { open as open14 } from "@zukhruf/sqlite-open";
+import { open as open16 } from "@zukhruf/sqlite-open";
 function lineageRows(database) {
   const key = (name31) => identifiers.key(name31);
   const stored2 = new Set(database.prepare('SELECT "name" FROM main.sqlite_schema').all().map(({ name: name31 }) => key(String(name31))));
@@ -50654,12 +51696,12 @@ var SQLiteLineage = class extends LineageStore {
     Object.freeze(this);
   }
   async read() {
-    using database = open14(this.#path, { timeout: busyTimeout });
+    using database = open16(this.#path, { timeout: busyTimeout });
     warehouse.check(database);
     return lineageRows(database);
   }
   async change(next) {
-    using database = open14(this.#path, { timeout: busyTimeout });
+    using database = open16(this.#path, { timeout: busyTimeout });
     transaction(database, () => {
       const write3 = database.prepare(`INSERT OR REPLACE INTO ${derivedLineage} ("dataset", "relations", "reads", "fingerprint") VALUES (?, ?, ?, ?)`);
       for (const { dataset, relations, reads, fingerprint } of next(lineageRows(database)))
@@ -50730,7 +51772,7 @@ var SQLiteTable = class _SQLiteTable extends Target {
       ...this.columns.map(({ name: name31, definition }) => [identifiers.key(name31), definition]),
       [
         "loaded_at",
-        `"loaded_at" TEXT NOT NULL${canonical2("timestamp", '"loaded_at"')}`
+        `"loaded_at" TEXT NOT NULL${canonical3("timestamp", '"loaded_at"')}`
       ],
       ["committed_in", '"committed_in" INTEGER NOT NULL'],
       ["_elt_row_hash", '"_elt_row_hash" TEXT']
@@ -50777,7 +51819,7 @@ var SQLiteDestination = class extends Destination {
       throw new TypeError("SQLite requires a database path");
     if (retention.sign < 0)
       throw new RangeError(`Retention ${retention.toString()} must not be negative`);
-    this.path = path === ":memory:" ? path : resolve4(path);
+    this.path = path === ":memory:" ? path : resolve5(path);
     this.retention = retention;
     Object.freeze(this);
   }
@@ -50795,7 +51837,7 @@ var SQLiteDestination = class extends Destination {
     };
   }
   async checkpoints() {
-    const database = open15(this.path, { timeout: busyTimeout });
+    const database = open17(this.path, { timeout: busyTimeout });
     return {
       store: new CheckpointStore(new SqliteDatabase(database)),
       [Symbol.asyncDispose]: async () => database.close()
@@ -51000,7 +52042,7 @@ var SQLitePartsTable = class {
   write(database, commit2, key, parts) {
     const table = quoteIdentifier3(this.name);
     const keyColumn = quoteIdentifier3(this.#key);
-    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash11 }) => [Number(seq2), String(hash11)]));
+    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash14 }) => [Number(seq2), String(hash14)]));
     const written = this.#written;
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
@@ -51011,14 +52053,14 @@ var SQLitePartsTable = class {
         seq2,
         ...ruleColumns.map((column2) => ruleValue(part[column2]))
       ];
-      const hash11 = rowHash(hashed2, row);
+      const hash14 = rowHash(hashed2, row);
       const before = stored2.get(seq2);
-      if (before === hash11)
+      if (before === hash14)
         continue;
       const number3 = commit2();
       if (before !== void 0)
         this.#history.keep(database, number3, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${keyColumn} = ? AND "_elt_old"."seq" = ?`, [key, seq2]);
-      upsert.run(...row, number3, hash11);
+      upsert.run(...row, number3, hash14);
     }
     if (!stored2.keys().some((seq2) => seq2 >= parts.length))
       return;
@@ -51033,14 +52075,14 @@ var SQLitePartsTable = class {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-skipped.js
-import { open as open16 } from "@zukhruf/sqlite-open";
+import { open as open18 } from "@zukhruf/sqlite-open";
 async function recordSkipped(into, { dataset, kind: kind2, by, clock }) {
-  using database = open16(into.path, { timeout: busyTimeout });
+  using database = open18(into.path, { timeout: busyTimeout });
   await new SQLiteDerivedStatus(database, dataset, kind2, clock).skipped(by);
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
-import { open as open17 } from "@zukhruf/sqlite-open";
+import { open as open19 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/reserved.js
 function isReserved(name31) {
@@ -51055,16 +52097,16 @@ function text4(value3, what) {
 var warehouseViews = new Set([catalogView, ...syncHistoryViews].map(({ name: name31 }) => name31.toLowerCase()));
 function madeText(view) {
   const element = viewDefinition(view);
-  using blank = open17(":memory:");
+  using blank = open19(":memory:");
   const statement = blank.prepare(element);
   statement.run();
   if (holds2(blank, element.slice(statement.sourceSQL.length)))
     throw new Error(`An element of a declaration holds one statement. This element holds more: ${element}`);
   return String(blank.prepare('SELECT "sql" FROM sqlite_schema').get()?.sql);
 }
-function holds2(database, text7) {
+function holds2(database, text8) {
   try {
-    return database.prepare(text7).sourceSQL !== "";
+    return database.prepare(text8).sourceSQL !== "";
   } catch (error) {
     return Error.isError(error) && "code" in error && error.code === "ERR_SQLITE_ERROR";
   }
@@ -51112,10 +52154,10 @@ function withdrawSQLiteView(database, name31) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
-import { UnavailableError as UnavailableError4, open as open18, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError4, open as open20, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
-import { constants as constants2 } from "node:sqlite";
+import { constants as constants3 } from "node:sqlite";
 import { SQLITE_ERROR as SQLITE_ERROR3, sqliteResultCode as sqliteResultCode6 } from "@zukhruf/sqlite-open";
 function standIn(database, name31, columns2) {
   try {
@@ -51130,10 +52172,10 @@ function standIn(database, name31, columns2) {
 }
 function directReads(database, { query, made }) {
   const names3 = /* @__PURE__ */ new Set();
-  database.setAuthorizer((action, table, _column, schema3, reader2) => {
-    if (action === constants2.SQLITE_READ && table !== null && (schema3 !== "main" || reader2 === null || !made(reader2)))
+  database.setAuthorizer((action, table, _column, schema3, reader3) => {
+    if (action === constants3.SQLITE_READ && table !== null && (schema3 !== "main" || reader3 === null || !made(reader3)))
       names3.add(table);
-    return constants2.SQLITE_OK;
+    return constants3.SQLITE_OK;
   });
   try {
     database.prepare(query);
@@ -51173,7 +52215,7 @@ var View = class _View extends DerivedDataset {
     const here = among.filter(({ into }) => sameFile(into, this.into));
     const makers = new Map(here.flatMap((dataset) => dataset.relations.map((name31) => [name31.toLowerCase(), dataset])));
     try {
-      using database = open18(this.into.path, {
+      using database = open20(this.into.path, {
         readOnly: true,
         timeout: busyTimeout
       });
@@ -51231,7 +52273,7 @@ var View = class _View extends DerivedDataset {
   async refresh({ copies, earlier, clock, signal, trigger }) {
     if (trigger.kind === "clear")
       return;
-    using database = open18(this.into.path, { timeout: busyTimeout });
+    using database = open20(this.into.path, { timeout: busyTimeout });
     await refreshView({
       publish: async () => {
         database.prepare(this.#view.query);
@@ -51325,7 +52367,7 @@ var ComputedDataset = class extends DerivedDataset {
       },
       ..."parts" in this.#compute ? [this.#compute.parts] : []
     ];
-    this.#declaration = hash10("sha256", JSON.stringify({
+    this.#declaration = hash12("sha256", JSON.stringify({
       tables: this.#tables.map(({ statement }) => statement),
       description,
       key: compute.key,
@@ -51578,13 +52620,13 @@ var ComputedDataset = class extends DerivedDataset {
         output.error,
         ...Object.keys(this.#ruleColumns).map((column2) => ruleValue("values" in output ? output.values[column2] : void 0))
       ];
-      const hash11 = rowHash(hashed2, row);
+      const hash14 = rowHash(hashed2, row);
       const before = version2.get(output.key)?.hash;
-      if (before !== hash11) {
+      if (before !== hash14) {
         const number3 = commit2();
         if (before !== void 0)
           this.#history.keep(database, number3, byKey2, [output.key]);
-        write3.run(...row, number3, hash11);
+        write3.run(...row, number3, hash14);
       }
       parts?.write(database, commit2, output.key, "parts" in output ? output.parts : []);
     };
@@ -51630,7 +52672,7 @@ var ComputedDataset = class extends DerivedDataset {
   #rows(relations, take) {
     const rule = this.#compute.rule;
     for (const relation of relations) {
-      using database = open19(relation.file, {
+      using database = open21(relation.file, {
         readOnly: true,
         timeout: busyTimeout
       });
@@ -51685,13 +52727,23 @@ var ComputedDataset = class extends DerivedDataset {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-catalog.js
-import { open as open20 } from "@zukhruf/sqlite-open";
+import { open as open22 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of-definitions.js
-import { open as open21 } from "@zukhruf/sqlite-open";
+import { open as open23 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError5, open as open22 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError5, open as open24 } from "@zukhruf/sqlite-open";
+function readDerivedStatus(path, options) {
+  using data = reader2(path);
+  const query = options === void 0 ? statusesAlone : statusesWithLineage;
+  const rows = data === null || syncHistory.drift(data).drift !== "fits" ? [] : data.prepare(query).all();
+  return options === void 0 ? recordedDerivedStatuses(rows.map(derivedStatusRow)) : tracedDerivedStatuses(rows.map((row) => ({
+    dataset: String(row.dataset),
+    status: row.kind === null ? null : derivedStatusRow(row),
+    lineage: storedLineage(row.reads, row.fingerprint)
+  })), options.of, (name31) => identifiers.key(name31));
+}
 var statusColumns = `d.kind, d.state, d.as_of, d.error, d.skipped_by, d.inputs, d.computed, d.empty, d.failed, d.pending, d.rule,
   EXISTS (SELECT 1 FROM sqlite_schema r
     WHERE r.type IN ('table', 'view') AND lower(r.name) = lower(d.dataset)) AS relation_exists`;
@@ -51700,9 +52752,40 @@ var statusesWithLineage = `SELECT coalesce(l."dataset", d.dataset) AS dataset, l
   FROM derived_status d FULL JOIN ${derivedLineage} l ON l."dataset" = d.dataset COLLATE BINARY
   WHERE l."dataset" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ${derivedLineage} k WHERE k."dataset" = d.dataset)
   ORDER BY coalesce(l."dataset", d.dataset) COLLATE BINARY`;
+function derivedStatusRow(row) {
+  return {
+    dataset: row.dataset,
+    kind: row.kind,
+    state: row.state,
+    asOf: text5(row.as_of),
+    error: row.error,
+    skippedBy: row.skipped_by,
+    inputs: row.inputs,
+    computed: row.computed,
+    empty: row.empty,
+    failed: row.failed,
+    pending: row.pending,
+    rule: row.rule,
+    relationExists: row.relation_exists === 1
+  };
+}
+function reader2(path) {
+  try {
+    return open24(path, { readOnly: true, timeout: busyTimeout });
+  } catch (error) {
+    if (error instanceof UnavailableError5)
+      return null;
+    throw error;
+  }
+}
+function text5(value3) {
+  if (value3 === void 0)
+    throw new TypeError("A sync history view lacks a column it declares");
+  return value3 === null ? null : String(value3);
+}
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
-import { open as open23 } from "@zukhruf/sqlite-open";
+import { open as open25 } from "@zukhruf/sqlite-open";
 var SQLiteSyncHistory = class extends SyncHistory {
   #soleWriter;
   // soleWriter: the caller knows that no other process runs a pass of its
@@ -51741,8 +52824,8 @@ var SQLiteSyncHistory = class extends SyncHistory {
         throw new Error("Sync attempt was not recorded");
       const id2 = Number(attempt2.id);
       const declare2 = database.prepare(`INSERT INTO ${coverage} ("attempt_id", "stream", "target_table", "sync_mode", "destination_sync_mode", "description", "selection") VALUES (?, ?, ?, ?, ?, ?, ?)`);
-      for (const declared of copies)
-        declare2.run(id2, declared.copy.from.name, declared.copy.to.name, declared.copy.modes.syncMode, declared.copy.modes.destinationSyncMode, "coverage" in declared ? declared.coverage.description : null, "coverage" in declared ? JSON.stringify(declared.coverage.selection) : null);
+      for (const declared2 of copies)
+        declare2.run(id2, declared2.copy.from.name, declared2.copy.to.name, declared2.copy.modes.syncMode, declared2.copy.modes.destinationSyncMode, "coverage" in declared2 ? declared2.coverage.description : null, "coverage" in declared2 ? JSON.stringify(declared2.coverage.selection) : null);
       return id2;
     });
     return {
@@ -51819,7 +52902,7 @@ function persistent({ path }) {
   return path;
 }
 function write2(path, work) {
-  using database = open23(path, { timeout: busyTimeout });
+  using database = open25(path, { timeout: busyTimeout });
   return transaction(database, () => work(database), { mode: "immediate" });
 }
 
@@ -51865,8 +52948,8 @@ var Embedding = class extends UniformRule {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text7 = rowText(row, this.#fields);
-    return text7 === null ? null : { key: String(key), input: text7 };
+    const text8 = rowText(row, this.#fields);
+    return text8 === null ? null : { key: String(key), input: text8 };
   }
   // The model and the dimensions make every vector, so they name them all:
   // one model can give vectors of several sizes, as OpenAI's
@@ -51949,7 +53032,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
   const stream = configured.find(({ copy }) => copy === loader.copy)?.configuration.stream;
   if (stream === void 0)
     return;
-  const declared = /* @__PURE__ */ new Set([
+  const declared2 = /* @__PURE__ */ new Set([
     ...Object.keys(stream.jsonSchema.properties ?? {}),
     ...from.columns.map(({ name: name31 }) => name31)
   ]);
@@ -51958,7 +53041,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
     ...metadata2,
     ..."columns" in loading2 ? loading2.columns : [loading2.file]
   ])
-    if (!declared.has(column2))
+    if (!declared2.has(column2))
       throw new TypeError(`Vectorizer ${vectorizer} reads the column ${column2} of ${from.name}, which the stream ${stream.name} does not declare`);
 }
 
@@ -52035,11 +53118,11 @@ var place = {
   }
 };
 var boundaries = [
-  (text7) => Array.from(text7.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
-  (text7) => Array.from(text7.matchAll(/\n/g), (match) => match.index + 1),
+  (text8) => Array.from(text8.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
+  (text8) => Array.from(text8.matchAll(/\n/g), (match) => match.index + 1),
   ...["sentence", "word", "grapheme"].map((granularity) => {
     const segmenter = new Intl.Segmenter("und", { granularity });
-    return (text7) => Array.from(segmenter.segment(text7), ({ index, segment }) => index + segment.length);
+    return (text8) => Array.from(segmenter.segment(text8), ({ index, segment }) => index + segment.length);
   })
 ];
 var Chunking = class extends UniformTableRule {
@@ -52083,8 +53166,8 @@ var Chunking = class extends UniformTableRule {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text7 = rowText(row, this.#fields);
-    return text7 === null ? null : { key: String(key), input: text7 };
+    const text8 = rowText(row, this.#fields);
+    return text8 === null ? null : { key: String(key), input: text8 };
   }
   // The code that cuts, the vocabulary and the sizes make every chunk, so
   // they name them all (ADR 0005).
@@ -52093,26 +53176,26 @@ var Chunking = class extends UniformTableRule {
   }
   async compute(texts) {
     try {
-      return texts.map((text7) => this.#cut(text7));
+      return texts.map((text8) => this.#cut(text8));
     } catch (failure) {
       const error = errorMessage(failure);
       return texts.map(() => ({ error }));
     }
   }
-  #cut(text7) {
-    const pieces = this.#split(text7, 0, text7.length, 0);
+  #cut(text8) {
+    const pieces = this.#split(text8, 0, text8.length, 0);
     if ("grapheme" in pieces)
       return {
-        error: `The grapheme at offset ${Array.from(text7.slice(0, pieces.grapheme)).length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
+        error: `The grapheme at offset ${Array.from(text8.slice(0, pieces.grapheme)).length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
       };
-    const [first, ...rest] = this.#pack(text7, pieces);
+    const [first, ...rest] = this.#pack(text8, pieces);
     return first === void 0 ? { empty: true } : { parts: [first, ...rest] };
   }
   // The pieces of the text between from and to that each fit, cut at the largest
   // boundary that makes them fit. A piece that fits at one boundary is not cut
   // at a smaller one.
-  #split(text7, from, to, level) {
-    const tokens2 = this.#tokenizer.count(text7.slice(from, to));
+  #split(text8, from, to, level) {
+    const tokens2 = this.#tokenizer.count(text8.slice(from, to));
     if (tokens2 <= this.#maxTokens)
       return [{ from, to }];
     const ends = boundaries[level];
@@ -52120,10 +53203,10 @@ var Chunking = class extends UniformTableRule {
       return { grapheme: from, tokens: tokens2 };
     const pieces = [];
     let start = from;
-    for (const end of [...ends(text7.slice(from, to)), to - from]) {
+    for (const end of [...ends(text8.slice(from, to)), to - from]) {
       if (from + end <= start)
         continue;
-      const split = this.#split(text7, start, from + end, level + 1);
+      const split = this.#split(text8, start, from + end, level + 1);
       if ("grapheme" in split)
         return split;
       pieces.push(...split);
@@ -52137,29 +53220,29 @@ var Chunking = class extends UniformTableRule {
   // never fits with it, so each chunk starts after the start of the chunk
   // before it. A chunk ends where the next piece starts, so the chunks tile
   // the text (ADR 0007).
-  #pack(text7, pieces) {
+  #pack(text8, pieces) {
     const chunks = [];
-    const offsets = new Offsets(text7);
+    const offsets = new Offsets(text8);
     let starts = [];
     for (const { from, to } of pieces) {
       const [start2] = starts;
-      if (start2 !== void 0 && !this.#fits(text7.slice(start2, to))) {
-        chunks.push(this.#chunk(text7, start2, from, offsets));
-        starts = this.#overlap(text7, starts, from, to);
+      if (start2 !== void 0 && !this.#fits(text8.slice(start2, to))) {
+        chunks.push(this.#chunk(text8, start2, from, offsets));
+        starts = this.#overlap(text8, starts, from, to);
       }
       starts.push(from);
     }
     const [start] = starts;
     if (start !== void 0)
-      chunks.push(this.#chunk(text7, start, text7.length, offsets));
+      chunks.push(this.#chunk(text8, start, text8.length, offsets));
     return chunks;
   }
   // The last of the starts whose text up to from counts at most overlapTokens,
   // and whose text with the next piece, up to to, fits.
-  #overlap(text7, starts, from, to) {
+  #overlap(text8, starts, from, to) {
     const kept = [];
     for (const start of starts.toReversed()) {
-      if (this.#tokenizer.count(text7.slice(start, from)) > this.#overlapTokens || !this.#fits(text7.slice(start, to)))
+      if (this.#tokenizer.count(text8.slice(start, from)) > this.#overlapTokens || !this.#fits(text8.slice(start, to)))
         break;
       kept.unshift(start);
     }
@@ -52168,8 +53251,8 @@ var Chunking = class extends UniformTableRule {
   // The chunk of text from start to end, in UTF-16 units, with all its white
   // space. A chunk of only white space between two others is a chunk too, so
   // no part of the text is left out (ADR 0007).
-  #chunk(text7, start, end, offsets) {
-    const slice = text7.slice(start, end);
+  #chunk(text8, start, end, offsets) {
+    const slice = text8.slice(start, end);
     const point = offsets.at(start);
     return {
       text: slice,
@@ -52178,16 +53261,16 @@ var Chunking = class extends UniformTableRule {
       end: point + Array.from(slice).length
     };
   }
-  #fits(text7) {
-    return this.#tokenizer.count(text7) <= this.#maxTokens;
+  #fits(text8) {
+    return this.#tokenizer.count(text8) <= this.#maxTokens;
   }
 };
 var Offsets = class {
   #text;
   #unit = 0;
   #point = 0;
-  constructor(text7) {
-    this.#text = text7;
+  constructor(text8) {
+    this.#text = text8;
   }
   at(unit) {
     this.#point += Array.from(this.#text.slice(this.#unit, unit)).length;
@@ -52405,8 +53488,8 @@ var OnePart = class extends UniformTableRule {
   }
   async compute(inputs) {
     return inputs.map((input) => {
-      const text7 = textOf(input);
-      return fitIds(input, { parts: [{ text: text7, start: 0, end: Array.from(text7).length }] }, this.#maxIdLength);
+      const text8 = textOf(input);
+      return fitIds(input, { parts: [{ text: text8, start: 0, end: Array.from(text8).length }] }, this.#maxIdLength);
     });
   }
 };
@@ -52414,12 +53497,12 @@ function readPassage(row, source2, fields, maxIdLength) {
   const key = source2(row);
   if (key === null)
     return null;
-  const text7 = rowText(row, fields);
-  if (text7 === null)
+  const text8 = rowText(row, fields);
+  if (text8 === null)
     return null;
   return {
     key,
-    input: maxIdLength === void 0 ? text7 : { source: key, text: text7 }
+    input: maxIdLength === void 0 ? text8 : { source: key, text: text8 }
   };
 }
 var textOf = (input) => typeof input === "object" ? input.text : String(input);
@@ -52433,7 +53516,7 @@ function fitIds(input, result, maxIdLength) {
 }
 
 // ../../../../node_modules/@eltjs/vectorizer/dist/sqlite/keyword-index.js
-import { open as open24 } from "@zukhruf/sqlite-open";
+import { open as open26 } from "@zukhruf/sqlite-open";
 var KeywordIndex = class extends DerivedDataset {
   name;
   // The FTS5 table, which the passages view joins by rowid.
@@ -52459,7 +53542,7 @@ var KeywordIndex = class extends DerivedDataset {
     const fts = quoteIdentifier3(index);
     const removal2 = `INSERT INTO ${fts} (${fts}, "rowid", "text") VALUES ('delete', old."rowid", old."text");`;
     const addition = `INSERT INTO ${fts} ("rowid", "text") VALUES (new."rowid", new."text");`;
-    const literal4 = (text7) => `'${text7.replaceAll("'", "''")}'`;
+    const literal4 = (text8) => `'${text8.replaceAll("'", "''")}'`;
     const tokenize = keywords === void 0 ? "" : `, tokenize = ${literal4(keywords.tokenize)}`;
     this.#objects = [
       {
@@ -52519,7 +53602,7 @@ var KeywordIndex = class extends DerivedDataset {
     return this.into.failureType(error);
   }
   async refresh({ clock, signal, trigger }) {
-    using database = open24(this.into.path, { timeout: 3e4 });
+    using database = open26(this.into.path, { timeout: 3e4 });
     const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
     const table = quoteIdentifier3(this.name);
     const index = quoteIdentifier3(this.index);
@@ -52557,9 +53640,9 @@ var KeywordIndex = class extends DerivedDataset {
   #make(database) {
     const stored2 = (name31) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name31);
     const tables = new Set(this.relations.map((name31) => name31.toLowerCase()));
-    const declared = new Set(this.#objects.map(({ name: name31 }) => name31.toLowerCase()));
+    const declared2 = new Set(this.#objects.map(({ name: name31 }) => name31.toLowerCase()));
     for (const { type, name: name31, tbl_name } of database.prepare(`SELECT "type", "name", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all())
-      if (tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name31).toLowerCase()))
+      if (tables.has(String(tbl_name).toLowerCase()) && !declared2.has(String(name31).toLowerCase()))
         database.exec(`DROP ${String(type).toUpperCase()} ${quoteIdentifier3(String(name31))}`);
     if (this.#objects.some(({ name: name31, statement }) => {
       const found = stored2(name31);
@@ -52647,7 +53730,7 @@ var Vectorizer = class extends CompositeDataset {
     let files = [];
     let input = options.from;
     if ("file" in loading2) {
-      const text8 = new ComputedDataset({
+      const text9 = new ComputedDataset({
         into,
         name: names3.text,
         description: `The text of each file of the vectorizer ${name31}. ${description}`,
@@ -52668,7 +53751,7 @@ var Vectorizer = class extends CompositeDataset {
         },
         sql: `SELECT ${columns2.map((column2) => `s.${quoteIdentifier3(column2)}`).join(", ")}, t."content" FROM ${source2} AS s JOIN ${quoteIdentifier3(names3.text)} AS t ON t."ref" = s.${quoteIdentifier3(loading2.file)} WHERE t."status" = 'computed'`
       });
-      files = [text8, input];
+      files = [text9, input];
     }
     const chunks = new ComputedDataset({
       into,
@@ -52688,7 +53771,7 @@ var Vectorizer = class extends CompositeDataset {
       parts: rawParts,
       keywords: options.keywords
     });
-    const join10 = typeof key === "string" ? `s.${quoteIdentifier3(key)} = p."source"` : columns2.map((column2, index) => `s.${quoteIdentifier3(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
+    const join14 = typeof key === "string" ? `s.${quoteIdentifier3(key)} = p."source"` : columns2.map((column2, index) => `s.${quoteIdentifier3(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
     const passages = new View({
       into,
       name: names3.passages,
@@ -52706,7 +53789,7 @@ var Vectorizer = class extends CompositeDataset {
           `The ${column2} column of the source row.`
         ]))
       },
-      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata2.map((column2) => `, s.${quoteIdentifier3(column2)} AS ${quoteIdentifier3(column2)}`).join("")} FROM ${quoteIdentifier3(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join10}`
+      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata2.map((column2) => `, s.${quoteIdentifier3(column2)} AS ${quoteIdentifier3(column2)}`).join("")} FROM ${quoteIdentifier3(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join14}`
     });
     const passageTexts = new View({
       into,
@@ -52745,9 +53828,9 @@ var Vectorizer = class extends CompositeDataset {
       embeddings,
       passageVectors
     ];
-    const literal4 = (text8) => `'${text8.replaceAll("'", "''")}'`;
-    const [text7] = files;
-    const fileText = text7 ? literal4(text7.name) : "NULL";
+    const literal4 = (text9) => `'${text9.replaceAll("'", "''")}'`;
+    const [text8] = files;
+    const fileText = text8 ? literal4(text8.name) : "NULL";
     const status2 = new View({
       into,
       name: names3.status,
@@ -52831,14 +53914,14 @@ function removeUndefinedEntries5(record3) {
 async function delay6(delayInMs, options) {
   if (delayInMs == null) return;
   const signal = options?.abortSignal;
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     if (signal?.aborted) {
       reject(createAbortError4());
       return;
     }
     const timeoutId = setTimeout(() => {
       cleanup();
-      resolve6();
+      resolve7();
     }, delayInMs);
     const cleanup = () => {
       clearTimeout(timeoutId);
@@ -52925,7 +54008,7 @@ function connectToWebSocket4({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes3(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText4(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes3(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText4(data)).then((text8) => onMessageText(text8))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -53279,31 +54362,31 @@ function validateDownloadUrl5(url2) {
     url: url2,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
-  const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!hostname) throw new DownloadError5({
+  const hostname2 = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!hostname2) throw new DownloadError5({
     url: url2,
     message: `URL must have a hostname`
   });
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError5({
+  if (hostname2 === "localhost" || hostname2.endsWith(".local") || hostname2.endsWith(".localhost") || hostname2.endsWith(".internal")) throw new DownloadError5({
     url: url2,
-    message: `URL with hostname ${hostname} is not allowed`
+    message: `URL with hostname ${hostname2} is not allowed`
   });
-  if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    if (isPrivateIPv64(hostname.slice(1, -1))) throw new DownloadError5({
+  if (hostname2.startsWith("[") && hostname2.endsWith("]")) {
+    if (isPrivateIPv64(hostname2.slice(1, -1))) throw new DownloadError5({
       url: url2,
-      message: `URL with IPv6 address ${hostname} is not allowed`
+      message: `URL with IPv6 address ${hostname2} is not allowed`
     });
     return;
   }
-  if (isIPv44(hostname)) {
-    if (isPrivateIPv44(hostname)) throw new DownloadError5({
+  if (isIPv44(hostname2)) {
+    if (isPrivateIPv44(hostname2)) throw new DownloadError5({
       url: url2,
-      message: `URL with IP address ${hostname} is not allowed`
+      message: `URL with IP address ${hostname2} is not allowed`
     });
   }
 }
-function isIPv44(hostname) {
-  const parts = hostname.split(".");
+function isIPv44(hostname2) {
+  const parts = hostname2.split(".");
   if (parts.length !== 4) return false;
   return parts.every((part) => {
     const num = Number(part);
@@ -53480,12 +54563,12 @@ async function readResponseWithSizeLimit5({ response, url: url2, maxBytes = DEFA
   }
   const body = response.body;
   if (body == null) return /* @__PURE__ */ new Uint8Array(0);
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) break;
       totalBytes += value3.length;
       if (totalBytes > maxBytes) throw new DownloadError5({
@@ -53500,10 +54583,10 @@ async function readResponseWithSizeLimit5({ response, url: url2, maxBytes = DEFA
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(onChunk != null ? 0 : totalBytes);
@@ -53622,10 +54705,10 @@ function isNonNegativeSafeInteger3(value3) {
 }
 var suspectProtoRx4 = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx4 = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse4(text7) {
-  const obj = JSON.parse(text7);
+function _parse4(text8) {
+  const obj = JSON.parse(text8);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx4.test(text7) === false && suspectConstructorRx4.test(text7) === false) return obj;
+  if (suspectProtoRx4.test(text8) === false && suspectConstructorRx4.test(text8) === false) return obj;
   return filter4(obj);
 }
 function filter4(obj) {
@@ -53644,15 +54727,15 @@ function filter4(obj) {
   }
   return obj;
 }
-function secureJsonParse5(text7) {
+function secureJsonParse5(text8) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse4(text7);
+    return _parse4(text8);
   }
   try {
-    return _parse4(text7);
+    return _parse4(text8);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -54172,31 +55255,31 @@ var primitiveMappings4 = {
 function parseUnionDef4(def, refs) {
   const options = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
   if (options.every((x) => x._def.typeName in primitiveMappings4 && (!x._def.checks || !x._def.checks.length))) {
-    const types = [];
+    const types2 = [];
     for (const x of options) {
       const type = primitiveMappings4[x._def.typeName];
-      if (type && !types.includes(type)) types.push(type);
+      if (type && !types2.includes(type)) types2.push(type);
     }
-    return { type: types.length > 1 ? types : types[0] };
+    return { type: types2.length > 1 ? types2 : types2[0] };
   } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = [];
+    const types2 = [];
     for (const x of options) {
       const type = typeof x._def.value;
       switch (type) {
         case "string":
         case "number":
         case "boolean":
-          types.push(type);
+          types2.push(type);
           break;
         case "bigint":
-          types.push("integer");
+          types2.push("integer");
           break;
         case "object":
-          if (x._def.value === null) types.push("null");
+          if (x._def.value === null) types2.push("null");
       }
     }
-    if (types.length === options.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+    if (types2.length === options.length) {
+      const uniqueTypes = types2.filter((x, i, a) => a.indexOf(x) === i);
       const values = [];
       for (const x of options) if (!values.includes(x._def.value)) values.push(x._def.value);
       return {
@@ -54730,9 +55813,9 @@ async function safeValidateTypes4({ value: value3, schema: schema3, context }) {
     };
   }
 }
-async function parseJSON4({ text: text7, schema: schema3 }) {
+async function parseJSON4({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse5(text7);
+    const value3 = secureJsonParse5(text8);
     if (schema3 == null) return value3;
     return await validateTypes4({
       value: value3,
@@ -54741,14 +55824,14 @@ async function parseJSON4({ text: text7, schema: schema3 }) {
   } catch (error) {
     if (JSONParseError3.isInstance(error) || TypeValidationError4.isInstance(error)) throw error;
     throw new JSONParseError3({
-      text: text7,
+      text: text8,
       cause: error
     });
   }
 }
-async function safeParseJSON4({ text: text7, schema: schema3 }) {
+async function safeParseJSON4({ text: text8, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse5(text7);
+    const value3 = secureJsonParse5(text8);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -54762,7 +55845,7 @@ async function safeParseJSON4({ text: text7, schema: schema3 }) {
     return {
       success: false,
       error: JSONParseError3.isInstance(error) ? error : new JSONParseError3({
-        text: text7,
+        text: text8,
         cause: error
       }),
       rawValue: void 0
@@ -54902,7 +55985,7 @@ function createProviderExecutedToolFactory4({ id, inputSchema, outputSchema: out
     supportsDeferredResults
   });
 }
-async function resolve5(value3) {
+async function resolve6(value3) {
   if (typeof value3 === "function") value3 = value3();
   return value3;
 }
@@ -55181,18 +56264,18 @@ function withBinaryFields3(schema3, binaries) {
 var textDecoder6 = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES3 = 67108864;
 function wrapResponseBodyStream4({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -55219,7 +56302,7 @@ function wrapResponseBodyStream4({ stream, url: url2, requestBodyValues, statusC
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -55362,14 +56445,14 @@ var createJsonLinesResponseHandler3 = (responseSchema, { maxLineBytes = DEFAULT_
   };
 };
 async function* parseJsonLines3({ stream, schema: schema3, url: url2, maxLineBytes }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let lineBytes = 0;
   let finished = false;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         finished = true;
         buffer += decoder.decode();
@@ -55403,9 +56486,9 @@ async function* parseJsonLines3({ stream, schema: schema3, url: url2, maxLineByt
       schema: schema3
     });
   } finally {
-    if (!finished) await reader2.cancel().catch(() => {
+    if (!finished) await reader3.cancel().catch(() => {
     });
-    reader2.releaseLock();
+    reader3.releaseLock();
   }
 }
 function isJSONSerializable3(value3) {
@@ -55453,10 +56536,10 @@ function resolveSync3(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE4 = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE4 = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE4 = "speech-stream.text-done";
-function parseSpeechStreamPart4(text7) {
+function parseSpeechStreamPart4(text8) {
   let value3;
   try {
-    value3 = secureJsonParse5(text7);
+    value3 = secureJsonParse5(text8);
   } catch {
     return;
   }
@@ -55538,10 +56621,10 @@ function isUsage3(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE4 = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE4 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart4(text7) {
+function parseTranscriptionStreamPart4(text8) {
   let value3;
   try {
-    value3 = secureJsonParse5(text7);
+    value3 = secureJsonParse5(text8);
   } catch {
     return;
   }
@@ -56163,7 +57246,7 @@ var GatewayFetchMetadata2 = class {
       const { value: value3 } = await getFromApi5({
         url: `${this.config.baseURL}/config`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler4(gatewayAvailableModelsResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
           errorSchema: z3.any(),
@@ -56179,7 +57262,7 @@ var GatewayFetchMetadata2 = class {
   async getCredits() {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const headers = this.config.headers ? await resolve5(this.config.headers) : void 0;
+      const headers = this.config.headers ? await resolve6(this.config.headers) : void 0;
       const url2 = new URL("/v1/credits", baseUrl.origin);
       const teamIdOrSlug = getTeamIdOrSlug2(headers);
       if (teamIdOrSlug) url2.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
@@ -56253,7 +57336,7 @@ var GatewaySpendReport2 = class {
       const { value: value3 } = await getFromApi5({
         url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler4(gatewaySpendReportResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
           errorSchema: z3.any(),
@@ -56305,7 +57388,7 @@ var GatewayGenerationInfoFetcher2 = class {
       const { value: value3 } = await getFromApi5({
         url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve5(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve6(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler4(gatewayGenerationInfoResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
           errorSchema: z3.any(),
@@ -56424,13 +57507,13 @@ var GatewayBatch2 = class {
   async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
     assertTextBatchRequests2(requests);
     const modelId = validateSingleModel2(requests);
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     const idempotencyKey = getGatewayBatchIdempotencyKey2(providerOptions);
     const forwardedProviderOptions = omitGatewayIdempotencyKey2(providerOptions);
     try {
       const { value: responseBody } = await postJsonToApi5({
         url: this.getBatchUrl("start"),
-        headers: combineHeaders5(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve5(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
+        headers: combineHeaders5(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve6(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
         body: withGatewayRequestTelemetryRedaction2({
           ...webhookUrl != null && { callbackUrl: webhookUrl },
           requests: requests.map((request) => ({
@@ -56464,11 +57547,11 @@ var GatewayBatch2 = class {
   * (`POST {baseURL}/batch/status`).
   */
   async doGetBatchStatus({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { value: responseBody } = await postJsonToApi5({
         url: this.getBatchUrl("status"),
-        headers: combineHeaders5(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler4(gatewayBatchStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -56492,11 +57575,11 @@ var GatewayBatch2 = class {
   * server-side. The route responds 400 while the batch is non-terminal.
   */
   async doGetBatchResults({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { value: lines } = await postJsonToApi5({
         url: this.getBatchUrl("results"),
-        headers: combineHeaders5(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonLinesResponseHandler3(gatewayBatchItemResultLineSchema2, { maxLineBytes: this.config.maxLineBytes }),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -56514,11 +57597,11 @@ var GatewayBatch2 = class {
   }
   /** Requests cancellation; status and partial results remain separate reads. */
   async doCancelBatch({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { value: responseBody } = await postJsonToApi5({
         url: this.getBatchUrl("cancel"),
-        headers: combineHeaders5(resolvedHeaders, headers, await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers, await resolve6(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler4(gatewayBatchStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -56704,11 +57787,11 @@ var GatewayLanguageModel3 = class GatewayLanguageModel4 {
   async doGenerate(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve6(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createJsonResponseHandler4(z3.any()),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -56734,11 +57817,11 @@ var GatewayLanguageModel3 = class GatewayLanguageModel4 {
   async doStream(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { value: response, responseHeaders } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve6(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createEventSourceResponseHandler4(z3.any()),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -56829,11 +57912,11 @@ var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
     return this.config.provider;
   }
   async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           values,
           dimensions,
@@ -56928,11 +58011,11 @@ var GatewayImageModel3 = class GatewayImageModel4 {
       else delete requestProviderOptions.gateway;
       if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
     }
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           prompt,
           n,
@@ -57039,11 +58122,11 @@ var GatewayVideoModel2 = class {
   }
   async doGenerate(options) {
     const { headers, abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders), { accept: "text/event-stream" }),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders), { accept: "text/event-stream" }),
         body: withGatewayRequestTelemetryRedaction2(this.buildRequestBody(options)),
         successfulResponseHandler: async ({ response, url: url2, requestBodyValues }) => {
           if (response.body == null) throw new APICallError3({
@@ -57052,13 +58135,13 @@ var GatewayVideoModel2 = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader2 = parseJsonEventStream4({
+          const reader3 = parseJsonEventStream4({
             stream: response.body,
             schema: gatewayVideoEventSchema2,
             maxEventSize: MAX_RESULT_EVENT_SIZE2
           }).getReader();
-          const { done, value: parseResult } = await reader2.read();
-          reader2.releaseLock();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
           if (done || !parseResult) throw new APICallError3({
             message: "SSE stream ended without a data event",
             url: url2,
@@ -57125,11 +58208,11 @@ var GatewayVideoModel2 = class {
   }
   async doStart(options) {
     const { headers, abortSignal, webhookUrl } = options;
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody } = await postJsonToApi5({
         url: this.getStartUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           ...this.buildRequestBody(options),
           ...webhookUrl && { callbackUrl: webhookUrl }
@@ -57157,11 +58240,11 @@ var GatewayVideoModel2 = class {
     }
   }
   async doStatus({ operation, abortSignal, headers }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody } = await postJsonToApi5({
         url: this.getStatusUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: { operation },
         successfulResponseHandler: createJsonResponseHandler4(gatewayVideoStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler4({
@@ -57451,11 +58534,11 @@ var GatewayDecisionModel2 = class {
       ...providerOptions,
       gateway: gatewayOptions
     };
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           stateParts,
           questions,
@@ -57552,11 +58635,11 @@ var GatewayExtractionModel2 = class {
       modelType: "extraction",
       allowReferences: true
     });
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           stateParts,
           fields,
@@ -57701,11 +58784,11 @@ var GatewayRerankingModel2 = class {
     return this.config.provider;
   }
   async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           documents,
           query,
@@ -57809,11 +58892,11 @@ var GatewayTranscriptionModel2 = class {
     return this.config.provider;
   }
   async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           audio: audio instanceof Uint8Array ? convertUint8ArrayToBase645(audio) : audio,
           mediaType,
@@ -57860,7 +58943,7 @@ var GatewayTranscriptionModel2 = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders5(await resolve5(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
+    const headers = combineHeaders5(await resolve6(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod2(headers);
     const startFrame = withGatewayRequestTelemetryRedaction2({
       type: TRANSCRIPTION_STREAM_START_FRAME_TYPE4,
@@ -57953,11 +59036,11 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
         errorControllerWithGatewayError2(controller, error, authMethod);
       };
       const sendAudio = async (socket) => {
-        const reader2 = audio.getReader();
-        audioReader = reader2;
+        const reader3 = audio.getReader();
+        audioReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
             const bytes = typeof value3 === "string" ? convertBase64ToUint8Array4(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES2) {
@@ -57967,8 +59050,8 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (audioReader === reader2) audioReader = void 0;
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
         }
         if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE4 }));
       };
@@ -57989,9 +59072,9 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text7) => {
+        onMessageText: (text8) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart4(text7);
+          const part = parseTranscriptionStreamPart4(text8);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -58076,14 +59159,14 @@ var GatewaySpeechModel2 = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text7, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
+  async doGenerate({ text: text8, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+    const resolvedHeaders = this.config.headers ? await resolve6(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi5({
         url: this.getUrl(),
-        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
+        headers: combineHeaders5(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
-          text: text7,
+          text: text8,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -58117,7 +59200,7 @@ var GatewaySpeechModel2 = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders5(await resolve5(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders));
+    const headers = combineHeaders5(await resolve6(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve6(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod2(headers);
     const startFrame = withGatewayRequestTelemetryRedaction2({
       type: SPEECH_STREAM_START_FRAME_TYPE4,
@@ -58178,7 +59261,7 @@ function splitTextDelta2(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text7, abortSignal, authMethod }) {
+function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text8, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -58194,7 +59277,7 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text7.cancel().catch(() => {
+        } else text8.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -58208,11 +59291,11 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
         errorControllerWithGatewayError2(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text7.getReader();
-        textReader = reader2;
+        const reader3 = text8.getReader();
+        textReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished || textStopped) break;
             let first = true;
             const pieces = splitTextDelta2(value3.text);
@@ -58231,8 +59314,8 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (textReader === reader2) textReader = void 0;
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
         }
         if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE4 }));
       };
@@ -59604,7 +60687,7 @@ function createGateway2(options = {}) {
 }
 var gateway2 = createGateway2();
 async function getGatewayAuthToken2(options) {
-  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve5(options.apiKey);
+  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve6(options.apiKey);
   if (options.apiKey != null && typeof options.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError3({ message: "AI Gateway API key must be a non-empty string." });
   const apiKey = loadOptionalSetting4({
     settingValue: resolvedApiKey,
@@ -60808,11 +61891,11 @@ var DefaultSteering2 = class {
       id,
       message: userMessage,
       reason: this.endReason
-    }) : new Promise((resolve6) => {
+    }) : new Promise((resolve7) => {
       target.push({
         id,
         message: userMessage,
-        resolve: resolve6
+        resolve: resolve7
       });
     });
     this.outcomes.set(id, outcome);
@@ -60858,7 +61941,7 @@ var DefaultSteering2 = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id, message, resolve: resolve6 } of taken) if (isSent2({
+        for (const { id, message, resolve: resolve7 } of taken) if (isSent2({
           message,
           sentMessages
         })) {
@@ -60866,13 +61949,13 @@ var DefaultSteering2 = class {
             id,
             message
           });
-          resolve6({
+          resolve7({
             type: "delivered",
             id,
             message,
             stepNumber
           });
-        } else resolve6({
+        } else resolve7({
           type: "not-delivered",
           id,
           message,
@@ -60894,7 +61977,7 @@ var DefaultSteering2 = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id, message, resolve: resolve6 } of notDelivered) resolve6({
+        for (const { id, message, resolve: resolve7 } of notDelivered) resolve7({
           type: "not-delivered",
           id,
           message,
@@ -64011,13 +65094,13 @@ var GatewayVideoModel3 = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader2 = parseJsonEventStream2({
+          const reader3 = parseJsonEventStream2({
             stream: response.body,
             schema: gatewayVideoEventSchema3,
             maxEventSize: MAX_RESULT_EVENT_SIZE3
           }).getReader();
-          const { done, value: parseResult } = await reader2.read();
-          reader2.releaseLock();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
           if (done || !parseResult) throw new APICallError2({
             message: "SSE stream ended without a data event",
             url: url2,
@@ -64912,11 +65995,11 @@ function createGatewayTranscriptionStream3({ webSocket, url: url2, protocols, he
         errorControllerWithGatewayError3(controller, error, authMethod);
       };
       const sendAudio = async (socket) => {
-        const reader2 = audio.getReader();
-        audioReader = reader2;
+        const reader3 = audio.getReader();
+        audioReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
             const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES3) {
@@ -64926,8 +66009,8 @@ function createGatewayTranscriptionStream3({ webSocket, url: url2, protocols, he
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (audioReader === reader2) audioReader = void 0;
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
         }
         if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
       };
@@ -64948,9 +66031,9 @@ function createGatewayTranscriptionStream3({ webSocket, url: url2, protocols, he
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text7) => {
+        onMessageText: (text8) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart2(text7);
+          const part = parseTranscriptionStreamPart2(text8);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -65035,14 +66118,14 @@ var GatewaySpeechModel3 = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text7, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text8, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
         headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction3({
-          text: text7,
+          text: text8,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -65137,7 +66220,7 @@ function splitTextDelta3(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream3({ webSocket, url: url2, protocols, headers, startFrame, text: text7, abortSignal, authMethod }) {
+function createGatewaySpeechStream3({ webSocket, url: url2, protocols, headers, startFrame, text: text8, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -65153,7 +66236,7 @@ function createGatewaySpeechStream3({ webSocket, url: url2, protocols, headers, 
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text7.cancel().catch(() => {
+        } else text8.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -65167,11 +66250,11 @@ function createGatewaySpeechStream3({ webSocket, url: url2, protocols, headers, 
         errorControllerWithGatewayError3(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text7.getReader();
-        textReader = reader2;
+        const reader3 = text8.getReader();
+        textReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished || textStopped) break;
             let first = true;
             const pieces = splitTextDelta3(value3.text);
@@ -65190,8 +66273,8 @@ function createGatewaySpeechStream3({ webSocket, url: url2, protocols, headers, 
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (textReader === reader2) textReader = void 0;
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
         }
         if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
       };
@@ -66860,8 +67943,8 @@ function withProviderWords(what, { message, data, responseBody }) {
 }
 var REASON_LIMIT = 200;
 function isShortReason(raw) {
-  const text7 = raw.trim();
-  return text7.length <= REASON_LIMIT && !/[\r\n<]|^[{[]/.test(text7);
+  const text8 = raw.trim();
+  return text8.length <= REASON_LIMIT && !/[\r\n<]|^[{[]/.test(text8);
 }
 function field(value3, key) {
   return typeof value3 === "object" && value3 !== null ? Reflect.get(value3, key) : void 0;
@@ -66941,7 +68024,7 @@ var embeddingsOf = (query) => {
   if (!isListOfStrings(texts)) {
     throw new RangeError(`The customEmbeddings of a query bundle are not a list of strings: got ${JSON.stringify(texts)}`);
   }
-  if (!texts.every((text7) => /\S/.test(text7))) {
+  if (!texts.every((text8) => /\S/.test(text8))) {
     throw new RangeError(`The customEmbeddings of a query bundle hold a text of no word: got ${JSON.stringify(texts)}`);
   }
   return texts;
@@ -67032,7 +68115,7 @@ var partsOf = (value3) => bridge4.partsOf(value3);
 function statementFragments() {
   let aliases = 0;
   return {
-    sql: (text7, ...holes) => fragment(text7.flatMap((part, index) => {
+    sql: (text8, ...holes) => fragment(text8.flatMap((part, index) => {
       const hole = holes[index];
       return hole === void 0 ? [part] : [part, ...partsOf(hole)];
     })),
@@ -67332,10 +68415,10 @@ var TOLERANCE = 2 ** -26;
 // ../../../../node_modules/@zukhruf/retrieval/dist/model-identity.js
 var describe7 = ({ provider, modelId, dimensions }) => `${provider}/${modelId} (${dimensions} dimensions)`;
 var storedForm = /^([^/]+)\/(.+) \((\d+) dimensions\)$/;
-function parseModelIdentity(text7) {
-  const [, provider, modelId, dimensions] = storedForm.exec(text7) ?? [];
+function parseModelIdentity(text8) {
+  const [, provider, modelId, dimensions] = storedForm.exec(text8) ?? [];
   if (provider === void 0 || modelId === void 0 || dimensions === void 0) {
-    throw new TypeError(`The stored model ${JSON.stringify(text7)} is not a model identity of the form "provider/model (n dimensions)"`);
+    throw new TypeError(`The stored model ${JSON.stringify(text8)} is not a model identity of the form "provider/model (n dimensions)"`);
   }
   return { provider, modelId, dimensions: Number(dimensions) };
 }
@@ -67449,24 +68532,24 @@ function sqliteGroupingSql(passages, scale) {
     innerHits: ({ total, hits }) => hits === void 0 ? sql`json_object('total', ${total})` : sql`json_object('total', ${total}, 'hits', json(coalesce(${hits}, '[]')))`
   };
 }
-var native = (text7, parameters = []) => fragment([{ native: text7, parameters }]);
+var native = (text8, parameters = []) => fragment([{ native: text8, parameters }]);
 function render(value3) {
   const parameters = [];
-  let text7 = "";
+  let text8 = "";
   for (const part of partsOf(value3)) {
     if (typeof part === "string") {
-      text7 += part;
+      text8 += part;
     } else if ("value" in part) {
-      text7 += "?";
+      text8 += "?";
       parameters.push(part.value);
     } else if ("native" in part) {
-      text7 += part.native;
+      text8 += part.native;
       parameters.push(...part.parameters);
     } else {
       throw new TypeError("A SQLite statement holds SQL that the package wrote for another engine");
     }
   }
-  return { text: text7, parameters };
+  return { text: text8, parameters };
 }
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/passage-rows.js
@@ -67705,7 +68788,7 @@ var MemoryExactSearch = class {
     const vectorOfCell = (vector) => options.includeVectors === true ? { vector: Array.from(fromSql(Vector, blob(vector)).values) } : {};
     if (grouping.innerHits !== void 0) {
       const top = sql.alias();
-      const { text: text8, parameters: parameters2 } = render(sql.sql`
+      const { text: text9, parameters: parameters2 } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -67721,7 +68804,7 @@ var MemoryExactSearch = class {
       FROM (${grouping.innerHits(sql.sql`SELECT * FROM ${hits}`, sql.sql`SELECT * FROM ${top}`, sql)}) x
       JOIN ${passages} p ON p."id" = x."id" JOIN ${stored2} v ON v."id" = x."id" AND v."model" = ${model}
       ORDER BY x."query", x."score" DESC, x."id"`);
-      return headsWithInnerHits(distances.length, passageRows(database.prepare(text8), 5, parameters2, metadata2).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
+      return headsWithInnerHits(distances.length, passageRows(database.prepare(text9), 5, parameters2, metadata2).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
         query: Number(query),
         passage,
         score: Number(score),
@@ -67730,7 +68813,7 @@ var MemoryExactSearch = class {
         extra: vectorOfCell(vector)
       })));
     }
-    const { text: text7, parameters } = render(sql.sql`
+    const { text: text8, parameters } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -67743,7 +68826,7 @@ var MemoryExactSearch = class {
       FROM ${ranked} r JOIN ${passages} p ON p."id" = r."id" JOIN ${stored2} v ON v."id" = r."id" AND v."model" = ${model}
       WHERE r."rank" <= ${sql.bind(options.topK)}
       ORDER BY r."query", r."rank"`);
-    const rows = passageRows(database.prepare(text7), 4, parameters, metadata2);
+    const rows = passageRows(database.prepare(text8), 4, parameters, metadata2);
     const lists = distances.map(() => []);
     for (const { cells: [query, score, collapse, vector], passage } of rows) {
       lists[Number(query)]?.push({
@@ -67937,7 +69020,7 @@ var SqliteBM25Retriever = class {
       `;
     if (grouping.innerHits !== void 0) {
       const top = sql.alias();
-      const { text: text8, parameters: parameters2 } = render(sql.sql`
+      const { text: text9, parameters: parameters2 } = render(sql.sql`
       WITH ${filtered} AS MATERIALIZED (${hitsOf}),
       ${top} AS MATERIALIZED (
         SELECT r.* FROM (${grouping.heads(sql.sql`SELECT * FROM ${filtered}`, sql)}) r
@@ -67947,7 +69030,7 @@ var SqliteBM25Retriever = class {
       SELECT x."query", x."score", x."collapse", x."innerHits", p.*
       FROM (${grouping.innerHits(sql.sql`SELECT * FROM ${filtered}`, sql.sql`SELECT * FROM ${top}`, sql)}) x JOIN ${native(passages)} p ON p."id" = x."id"
       ORDER BY x."score" DESC, p."id"`);
-      const rows2 = withScoring(database, () => passageRows(database.prepare(text8), 4, parameters2, metadata2));
+      const rows2 = withScoring(database, () => passageRows(database.prepare(text9), 4, parameters2, metadata2));
       return {
         passages: headsWithInnerHits(1, rows2.map(({ cells: [query2, score, collapse, innerHits], passage }) => ({
           query: Number(query2),
@@ -67960,13 +69043,13 @@ var SqliteBM25Retriever = class {
         failures: /* @__PURE__ */ new Map()
       };
     }
-    const { text: text7, parameters } = render(sql.sql`
+    const { text: text8, parameters } = render(sql.sql`
       WITH ${filtered} AS MATERIALIZED (${hitsOf})
       SELECT r."score", r."collapse", p.*
       FROM (${grouping.heads(sql.sql`SELECT * FROM ${filtered}`, sql)}) r JOIN ${native(passages)} p ON p."id" = r."id"
       ORDER BY r."score" DESC, p."id"
       LIMIT ${sql.bind(topK)}`);
-    const rows = withScoring(database, () => passageRows(database.prepare(text7), 2, parameters, metadata2));
+    const rows = withScoring(database, () => passageRows(database.prepare(text8), 2, parameters, metadata2));
     return {
       passages: rows.map(({ cells: [score, collapse], passage }) => ({
         passage,
@@ -68020,10 +69103,10 @@ var SqliteBM25Retriever = class {
     const count = (hits, atMost) => {
       const sql = sqliteGroupingSql(passages, "additive");
       const all2 = sql.alias();
-      const { text: text7, parameters } = render(sql.sql`
+      const { text: text8, parameters } = render(sql.sql`
         WITH ${all2} AS MATERIALIZED (${hits})
         SELECT count(*) AS "n" FROM (SELECT 1 FROM (${grouping.heads(sql.sql`SELECT * FROM ${all2}`, sql)})${atMost === void 0 ? sql.sql`` : sql.sql` LIMIT ${atMost}`})`);
-      return Number(database.prepare(text7).get(...parameters)?.["n"]);
+      return Number(database.prepare(text8).get(...parameters)?.["n"]);
     };
     return {
       holding: (match, atMost) => count(native(`SELECT 0 AS "query", p."id" AS "id", 0 AS "score" FROM ${index} JOIN ${passages} p ON p.rowid = ${index}.rowid WHERE ${index} MATCH ?`, [match]), native("?", [atMost])),
@@ -68042,19 +69125,19 @@ var IdentityCheckedSearch = class {
   }
   async retrieve(query, options) {
     const checked2 = { ...options, topK: callTopK(options.topK) };
-    const [text7, ...more] = embeddingsOf(query);
+    const [text8, ...more] = embeddingsOf(query);
     const [passages] = await this.#retrieve(1, checked2, async (signal) => {
       if (more.length === 0) {
         const { embedding } = await modelAnswer(embed({
           model: this.#engine.model,
-          value: text7,
+          value: text8,
           ...aiSignal(signal)
         }));
         return [embedding];
       }
       const { embeddings } = await modelAnswer(embedMany2({
         model: this.#engine.model,
-        values: [text7, ...more],
+        values: [text8, ...more],
         ...aiSignal(signal)
       }));
       return [meanVector(embeddings)];
@@ -68166,7 +69249,864 @@ var ftsPhrases = (terms) => terms.map((term) => `"${term.replaceAll('"', '""')}"
 var termsOf = (query) => query.kind === "keywords" ? query.keywords : query.text.split(/\s+/).filter((word) => word !== "");
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
-import { MissingError as MissingError2, open as open25 } from "@zukhruf/sqlite-open";
+import { open as open29 } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/index-files.ts
+import { hash as hash13 } from "node:crypto";
+import { readdir, rm as rm2, stat as stat2, utimes } from "node:fs/promises";
+import { join as join6 } from "node:path";
+import { MissingError as MissingError2, open as open27, sqliteResultCode as sqliteResultCode8 } from "@zukhruf/sqlite-open";
+var UNUSED_MS = 14 * 24 * 60 * 60 * 1e3;
+var entryName = /^search(-[0-9a-f]{16})?(?:\.|$)/;
+var IndexFileError = class extends Error {
+  name = "IndexFileError";
+  constructor(path, cause) {
+    super(
+      `The index ${path} failed again after it was built anew: ${Error.isError(cause) ? cause.message : String(cause)}`,
+      { cause }
+    );
+  }
+};
+var IndexFiles = class {
+  path;
+  lock;
+  #directory;
+  #suffix;
+  /** `declaration` is what the file must hold beside elt's own objects. */
+  constructor(directory, declaration2) {
+    const identity = JSON.stringify([warehouse.statements, declaration2]);
+    this.#suffix = `-${hash13("sha256", identity, "hex").slice(0, 16)}`;
+    this.#directory = directory;
+    this.path = join6(directory, `search${this.#suffix}.sqlite`);
+    this.lock = join6(directory, `search${this.#suffix}.lock`);
+  }
+  /**
+   * Runs `work`, which makes the file when it is missing. When it fails, the file is deleted and
+   * `work` runs once more, so `work` must not fail for a fault of anything else. Each other index
+   * that no process used for 14 days goes.
+   */
+  async build(work) {
+    await this.#markUsed();
+    let result;
+    try {
+      result = await work();
+    } catch {
+      await this.#remove();
+      try {
+        result = await work();
+      } catch (cause) {
+        throw new IndexFileError(this.path, cause);
+      }
+    }
+    await this.#removeUnused();
+    return result;
+  }
+  open() {
+    return open27(this.path, { readOnly: true, allowExtension: true });
+  }
+  /**
+   * Runs `work` on a connection to the index. A refresh does not read every page, so damage can
+   * show only here: the file is then deleted, `refresh` builds it and `work` runs once more.
+   */
+  async read(work, refresh) {
+    try {
+      using database = this.open();
+      return await work(database);
+    } catch (error) {
+      if (!isFileError(error)) throw error;
+    }
+    await this.#remove();
+    await refresh();
+    try {
+      using database = this.open();
+      return await work(database);
+    } catch (error) {
+      throw isFileError(error) ? new IndexFileError(this.path, error) : error;
+    }
+  }
+  async #remove() {
+    for (const suffix of ["", "-wal", "-shm", "-journal"])
+      await rm2(`${this.path}${suffix}`, { force: true });
+  }
+  /** The modification time marks a use, since a file system can be mounted without the access time. */
+  async #markUsed() {
+    const now2 = /* @__PURE__ */ new Date();
+    try {
+      await utimes(this.path, now2, now2);
+    } catch (error) {
+      if (!(Error.isError(error) && "code" in error && error.code === "ENOENT"))
+        throw error;
+    }
+  }
+  async #removeUnused() {
+    const names3 = (await readdir(this.#directory)).filter(
+      (name31) => entryName.test(name31)
+    );
+    const indexes = Map.groupBy(names3, (name31) => entryName.exec(name31)?.[1]);
+    indexes.delete(this.#suffix);
+    for (const entries of indexes.values()) {
+      const paths = entries.map((name31) => join6(this.#directory, name31));
+      const found = await Promise.all(
+        paths.map((path) => stat2(path, { throwIfNoEntry: false }))
+      );
+      const used = Math.max(...found.map((stats) => stats?.mtimeMs ?? 0));
+      if (Date.now() - used < UNUSED_MS) continue;
+      for (const path of paths)
+        await rm2(path, { recursive: true, force: true });
+    }
+  }
+};
+function isFileError(error) {
+  return error instanceof MissingError2 || sqliteResultCode8(error) !== void 0;
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/acquire-modes/wait-mode.js
+var WaitMode = class {
+  outcome = "always";
+  acquire(store, key, options) {
+    return store.acquire(key, options);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/key.js
+var Key = class {
+  name;
+  #mutex;
+  #mode;
+  constructor(mutex, name31, mode) {
+    this.#mutex = mutex;
+    this.name = name31;
+    this.#mode = mode;
+  }
+  /** Whether the key has a holder now, learned without acquiring it. The holder can change before the answer arrives. */
+  isHeld() {
+    return this.#mutex.isHeld(this.name);
+  }
+  run(task3, { mode, signal } = {}) {
+    return mode === void 0 ? this.#mutex.acquire(this.name, task3, { mode: this.#mode, signal }) : this.#mutex.acquire(this.name, task3, { mode, signal });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/mutex-warning.js
+var MutexWarning = class extends Error {
+  code = "ZUKHRUF_MUTEX_GIVE_BACK_FAILED";
+  detail;
+  constructor(failure, { key }) {
+    super(`The give-back of a lease that a cancelled acquire got failed, and its caller already rejected: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.name = "MutexWarning";
+    this.detail = `key: ${key}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/mutex.js
+var wait2 = new WaitMode();
+var ran = (value3) => ({
+  always: value3,
+  maybe: { acquired: true, value: value3 }
+});
+var gaveUp = (key) => ({
+  get always() {
+    throw new Error(`An acquire mode whose outcome is 'always' gave up on key ${quote(key)}.`);
+  },
+  maybe: { acquired: false }
+});
+var Mutex = class {
+  #store;
+  constructor(store) {
+    this.#store = store;
+  }
+  acquire(key, task3, { mode, signal } = {}) {
+    return mode === void 0 ? this.#run(key, task3, wait2, signal) : this.#run(key, task3, mode, signal);
+  }
+  /** Whether `key` has a holder now, learned without acquiring it. The holder can change before the answer arrives. */
+  isHeld(key) {
+    return this.#store.isHeld(key);
+  }
+  /**
+   * How many callers wait for `key` behind its holder now, asked of a
+   * first-come store without joining the line (ADR 0045). The line can change
+   * before the answer arrives.
+   */
+  waiting(key) {
+    return this.#store.waiting(key);
+  }
+  key(name31, { mode } = {}) {
+    return mode === void 0 ? new Key(this, name31, wait2) : new Key(this, name31, mode);
+  }
+  // `mode.outcome` has the type O, so TypeScript checks each result below
+  // against OutcomeResults<T>[O] and needs no type assertion.
+  async #run(key, task3, mode, signal) {
+    const handle = await this.#acquire(key, mode, signal);
+    if (!handle)
+      return gaveUp(key)[mode.outcome];
+    await using held2 = handle;
+    const { token, signal: lost } = held2;
+    let value3;
+    try {
+      value3 = await task3({ token, signal: lost });
+    } catch (error) {
+      if (!lost.aborted || error === lost.reason)
+        throw error;
+      throw new LeaseLostError(key, { cause: error });
+    }
+    if (lost.aborted)
+      throw lost.reason;
+    return ran(value3)[mode.outcome];
+  }
+  // A cancelled caller never takes a key, even a free one. A mode that does
+  // not pass the signal on still rejects at once, and gives its late lease back.
+  async #acquire(key, mode, signal) {
+    signal?.throwIfAborted();
+    const acquiring = mode.acquire(this.#store, key, { signal });
+    try {
+      return await untilAborted(acquiring, signal);
+    } catch (error) {
+      if (signal?.aborted)
+        void giveBack(key, acquiring, signal.reason);
+      throw error;
+    }
+  }
+};
+async function giveBack(key, acquiring, reason) {
+  try {
+    const handle = await acquiring.catch((error) => {
+      if (error !== reason)
+        throw error;
+    });
+    await handle?.[Symbol.asyncDispose]();
+  } catch (error) {
+    process.emitWarning(new MutexWarning(error, { key }));
+  }
+}
+
+// ../../../../node_modules/@zukhruf/election/dist/leader-selector.js
+var Queued2 = class {
+};
+var QUEUED = new Queued2();
+var Ended = class {
+};
+var ENDED = new Ended();
+
+// ../../../../node_modules/@zukhruf/pipes/dist/pipe-server.js
+var bridge8 = {
+  own: () => {
+    throw new Error("pipes: the PipeServer class has not loaded");
+  }
+};
+var PipeServer = class _PipeServer {
+  endpoint;
+  #server;
+  static {
+    bridge8.own = (endpoint, server) => new _PipeServer(endpoint, server);
+  }
+  constructor(endpoint, server) {
+    this.endpoint = endpoint;
+    this.#server = server;
+  }
+  /** Where clients connect, as Go's `Listener.Addr()`: the address of its endpoint. */
+  get address() {
+    return this.endpoint.address;
+  }
+  /** Lets the program exit while the server listens, as net.Server#unref. */
+  unref() {
+    this.#server.unref();
+    return this;
+  }
+  /**
+   * Stops listening; Node removes the socket file at the path. Resolves when
+   * closed. Connections that are open stay open (Node's rule); the caller ends
+   * them. A call after the first closes nothing more, as .NET's Dispose
+   * ignores the calls after the first: it waits for the same close and
+   * resolves. Node calls back at the `close` event, with
+   * `ERR_SERVER_NOT_RUNNING` only when an earlier call already closed the
+   * server.
+   */
+  close() {
+    return new Promise((resolve7, reject) => {
+      this.#server.close((error) => error && Reflect.get(error, "code") !== "ERR_SERVER_NOT_RUNNING" ? reject(error) : resolve7());
+    });
+  }
+  [Symbol.asyncDispose]() {
+    return this.close();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/pipes/dist/pipe-endpoint.js
+var SOCKET_PATH_LIMIT = process.platform === "linux" ? 107 : 103;
+
+// ../../../../node_modules/@zukhruf/election/dist/sqlite/leader-pipe.js
+var HEARTBEAT = Buffer.of(0);
+
+// ../../../../node_modules/@zukhruf/election/dist/sqlite/sqlite-election.js
+var backoff = new Backoff({
+  initial: 25,
+  multiplier: 1.6,
+  max: 1e3,
+  jitter: { kind: "ratio", ratio: 0.2 }
+});
+var EPOCH_LIMIT2 = 1n << 31n;
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/acquire-modes/skip-if-busy-mode.js
+var SkipIfBusyMode = class {
+  outcome = "maybe";
+  #wait;
+  constructor(options) {
+    if (options && (!(options.waitAtMost >= 0) || !Number.isFinite(options.waitAtMost))) {
+      throw new RangeError(`waitAtMost must be a finite number of milliseconds >= 0, got ${options.waitAtMost}.`);
+    }
+    this.#wait = options;
+  }
+  async acquire(store, key, { signal }) {
+    const lease = await store.tryAcquire(key);
+    if (lease || !this.#wait || this.#wait.waitAtMost === 0)
+      return lease;
+    using limit2 = timeout(this.#wait.waitAtMost, { clock: this.#wait.clock });
+    try {
+      return await store.acquire(key, {
+        signal: signal ? AbortSignal.any([signal, limit2.signal]) : limit2.signal
+      });
+    } catch (error) {
+      if (limit2.signal.aborted && error === limit2.signal.reason)
+        return void 0;
+      throw error;
+    }
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex-election/key-attempt.js
+var Ungranted = class {
+};
+var UNGRANTED = new Ungranted();
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex-election/mutex-election.js
+var tryOnce = new SkipIfBusyMode();
+var wait3 = new WaitMode();
+
+// ../../../../node_modules/@zukhruf/mutex/dist/semaphore/semaphore.js
+var wait4 = new WaitMode();
+var tryOnce2 = new SkipIfBusyMode();
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/lease.js
+async function leaseFor(key, held2, tokens2) {
+  await using minting = new AsyncDisposableStack();
+  minting.use(held2);
+  const token = await tokens2.next(key);
+  minting.move();
+  const lease = new LeaseController(key);
+  return {
+    token,
+    signal: lease.signal,
+    // Not a disposable stack: it would release the lock a turn later, and a
+    // coordinator that reads a release and then a look in one turn would
+    // answer that look from the lock it still holds.
+    [Symbol.asyncDispose]: () => {
+      lease.end();
+      return held2[Symbol.asyncDispose]();
+    }
+  };
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/mutex/acquire-modes/modes.js
+var Modes = {
+  /** Wait until the key is granted. The task always runs. */
+  wait: () => new WaitMode(),
+  /** Give up when the key stays busy, at once or after `waitAtMost` ms. The task may not run. */
+  skipIfBusy: (options) => new SkipIfBusyMode(options)
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/memory/memory-store.js
+var MemoryStore2 = class {
+  /** A caller joins the line of its key in the turn of its call, so waiters are served first come (ADR 0041). */
+  order = "first-come";
+  /** The line of each key that a caller holds or waits for. */
+  #lines = /* @__PURE__ */ new Map();
+  #tokens;
+  constructor({ tokens: tokens2 = new CounterTokenSource() } = {}) {
+    this.#tokens = tokens2;
+  }
+  /** A cancel of `signal` takes the caller out of the line, so the caller behind it moves up. */
+  async acquire(key, { signal } = {}) {
+    const { lock, place: place2 } = this.#join(key);
+    using joined2 = place2;
+    joined2.use(await lock.acquire({ signal }));
+    return await this.#lease(key, joined2.move());
+  }
+  async tryAcquire(key) {
+    const { lock, place: place2 } = this.#join(key);
+    using joined2 = place2;
+    const held2 = lock.tryAcquire();
+    if (!held2)
+      return void 0;
+    joined2.use(held2);
+    return await this.#lease(key, joined2.move());
+  }
+  /** The first caller in a key's line holds it, so a key with a line is held. */
+  async isHeld(key) {
+    return this.#lines.has(key);
+  }
+  /** A key's line counts its holder and its waiters, so the callers behind the holder are one fewer. */
+  async waiting(key) {
+    const line = this.#lines.get(key);
+    return line ? line.callers - 1 : 0;
+  }
+  /** True while a caller holds a key. A caller waits only behind a holder, so `false` also means that nobody waits. */
+  get holdsAnyKey() {
+    return this.#lines.size > 0;
+  }
+  /** Joining is synchronous, so the order of the line is the order of the calls. Dispose the place to leave the line. */
+  #join(key) {
+    const line = this.#lines.getOrInsertComputed(key, () => ({
+      lock: new Lock(),
+      callers: 0
+    }));
+    line.callers++;
+    const place2 = new DisposableStack();
+    place2.defer(() => {
+      if (--line.callers === 0)
+        this.#lines.delete(key);
+    });
+    return { lock: line.lock, place: place2 };
+  }
+  /** The release frees the lock and leaves the line in the same turn, so a look right after it sees the key free. */
+  #lease(key, held2) {
+    return leaseFor(key, { [Symbol.asyncDispose]: async () => held2.dispose() }, this.#tokens);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/shared/in-process-turns.js
+var InProcessTurns = class {
+  #lines = new MemoryStore2();
+  /** Waits for the turn of `key`, then calls `take`. A cancel of `options.signal` also ends the wait for the turn. */
+  async acquire(key, options, take) {
+    await using turn = new AsyncDisposableStack();
+    turn.use(await this.#lines.acquire(key, options));
+    return withTurn(await take(), turn);
+  }
+  /** Calls `take` only when no caller in this process has the turn of `key`. */
+  async tryAcquire(key, take) {
+    await using turn = new AsyncDisposableStack();
+    const inProcess = await this.#lines.tryAcquire(key);
+    if (!inProcess)
+      return void 0;
+    turn.use(inProcess);
+    const handle = await take();
+    return handle && withTurn(handle, turn);
+  }
+};
+function withTurn(handle, turn) {
+  turn.use(handle);
+  const release = turn.move();
+  return {
+    token: handle.token,
+    signal: handle.signal,
+    [Symbol.asyncDispose]: () => release.disposeAsync()
+  };
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/file-lock-store.js
+import { mkdir as mkdir3 } from "node:fs/promises";
+import { join as join8 } from "node:path";
+
+// ../../../../node_modules/@zukhruf/fencing/dist/file/file-token-source.js
+import { mkdir as mkdir2, readFile as readFile2 } from "node:fs/promises";
+import { join as join7 } from "node:path";
+var FileTokenSource = class {
+  #directory;
+  #clock;
+  /** `clock` runs the waits of the write of a counter: `globalThis` in production. */
+  constructor(directory, { clock }) {
+    this.#directory = directory;
+    this.#clock = clock;
+  }
+  async next(key) {
+    await mkdir2(this.#directory, { recursive: true });
+    const name31 = safeFileName(key, ".fence".length + draftSuffixLength);
+    const path = join7(this.#directory, `${name31}.fence`);
+    const token = await readCounter(path) + 1n;
+    await durableWrite(path, token.toString(), { clock: this.#clock });
+    return new FencingToken(token);
+  }
+};
+async function readCounter(path) {
+  let text8;
+  try {
+    text8 = await readFile2(path, "utf8");
+  } catch (error) {
+    if (isErrno(error, "ENOENT"))
+      return 0n;
+    throw error;
+  }
+  const counter = FencingToken.parse(text8);
+  if (counter === null)
+    throw new SyntaxError(`The fencing counter ${path} holds ${JSON.stringify(text8)}, not decimal digits.`);
+  return counter.value;
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/file-lock-store.js
+import { SQLITE_NOTADB, sqliteResultCode as sqliteResultCode9 } from "@zukhruf/sqlite-open";
+var FileLockStore = class {
+  #directory;
+  #pollInterval;
+  #tokens;
+  /** The clock of every wait of the store: `globalThis` in production, a fake clock in a test. */
+  clock;
+  constructor(directory, { clock, pollInterval = 10, tokens: tokens2 = new FileTokenSource(directory, { clock }) }) {
+    this.#directory = directory;
+    this.#pollInterval = pollInterval;
+    this.#tokens = tokens2;
+    this.clock = clock;
+  }
+  async acquire(key, { signal } = {}) {
+    signal?.throwIfAborted();
+    const held2 = await this.lock(await this.#prepare(key), signal);
+    return leaseFor(key, held2, this.#tokens);
+  }
+  async tryAcquire(key) {
+    const held2 = await this.tryLock(await this.#prepare(key));
+    return held2 && leaseFor(key, held2, this.#tokens);
+  }
+  /** Makes no directory: a key in a directory that does not exist has no holder. */
+  async isHeld(key) {
+    return this.isHeldAt(await this.lookAt(key));
+  }
+  /** Stops between attempts once `signal` aborts, and then rejects with `signal.reason`. */
+  poll(attempt2, signal) {
+    return poll(attempt2, {
+      interval: this.#pollInterval,
+      signal,
+      clock: this.clock
+    });
+  }
+  /**
+   * Serializes evicting a dead holder. Without it, two waiters that saw the
+   * same dead holder could each remove a lock the other had just taken. The
+   * kernel holds this lock, so a waiter that dies while it evicts frees it at
+   * once. Its file stays for the next eviction: deleting it while waiters use
+   * it would let two of them lock two different files.
+   */
+  async withReclaimLock(path, task3) {
+    const reclaimPath = `${path}.reclaim`;
+    using reclaim = FileLock.open(reclaimPath);
+    if (!claim3(reclaim, reclaimPath))
+      return;
+    await task3();
+  }
+  /** The lock path of `key`, for a look that makes no directory. */
+  async lookAt(key) {
+    await assertLocalDirectory(this.#directory);
+    return this.#pathFor(key);
+  }
+  async #prepare(key) {
+    await assertLocalDirectory(this.#directory);
+    await mkdir3(this.#directory, { recursive: true });
+    return this.#pathFor(key);
+  }
+  #pathFor(key) {
+    const name31 = safeFileName(key, ".lock".length + this.longestSuffix);
+    return join8(this.#directory, `${name31}.lock`);
+  }
+};
+function claim3(reclaim, path) {
+  try {
+    return reclaim.tryLock();
+  } catch (error) {
+    if (sqliteResultCode9(error)?.code === SQLITE_NOTADB) {
+      throw new Error(`The reclaim file ${JSON.stringify(path)} was left by an older version of @zukhruf/mutex. Stop the processes that run that version, then delete the file.`, { cause: error });
+    }
+    throw error;
+  }
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/sqlite/holder-record.js
+import { mkdir as mkdir4, readdir as readdir2, unlink as unlink3 } from "node:fs/promises";
+import { basename as basename3, join as join9 } from "node:path";
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/caller.js
+import { randomUUID as randomUUID6 } from "node:crypto";
+import { hostname } from "node:os";
+
+// ../../../../node_modules/@zukhruf/mutex/dist/shared/is-record.js
+var isRecord8 = (value3) => typeof value3 === "object" && value3 !== null;
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/caller.js
+var Caller = class _Caller {
+  pid;
+  host;
+  id;
+  constructor(pid, host, id) {
+    this.pid = pid;
+    this.host = host;
+    this.id = id;
+  }
+  static current() {
+    return new _Caller(process.pid, hostname(), randomUUID6());
+  }
+  static parse(serialized) {
+    const parsed = JSON.parse(serialized);
+    if (!isRecord8(parsed) || typeof parsed.pid !== "number" || typeof parsed.host !== "string" || typeof parsed.id !== "string") {
+      throw new SyntaxError(`Not a lock caller: ${serialized}`);
+    }
+    return new _Caller(parsed.pid, parsed.host, parsed.id);
+  }
+  serialize() {
+    return JSON.stringify({ pid: this.pid, host: this.host, id: this.id });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/caller-presence.js
+var CallerPresence = class _CallerPresence {
+  #presence;
+  #clock;
+  constructor(presence, clock) {
+    this.#presence = presence;
+    this.#clock = clock;
+  }
+  /** The length of what `pathOf` adds to a record's path. */
+  static suffixLength = _CallerPresence.pathOf("", Caller.current()).length;
+  /** The presence file of `caller`, whose record is at `record`. */
+  static pathOf(record3, caller) {
+    return `${record3}.${caller.id}.presence`;
+  }
+  /**
+   * Claims the presence of `caller`, whose record is at `record`. Its id is
+   * new, but a deleter can hold the file's lock for a moment, and a read of
+   * the file can stay open, which `Presence.open` waits out on `clock`. A lock
+   * that an owner holds fails the claim.
+   */
+  static async claim(record3, caller, clock) {
+    const path = _CallerPresence.pathOf(record3, caller);
+    const presence = await Presence.open(path, { clock });
+    if (!presence) {
+      throw new Error(`The presence file ${JSON.stringify(path)} is locked already, but it belongs to one caller only. Another program opened it.`);
+    }
+    return new _CallerPresence(presence, clock);
+  }
+  /**
+   * Whether `caller`, whom the record at `record` named, still runs. A caller's
+   * record goes before its presence file, so a missing presence file is a
+   * fault while `readNamed` still reads the caller from the record, and means
+   * the caller `moved` on when it does not.
+   */
+  static async judge(record3, caller, readNamed) {
+    const path = _CallerPresence.pathOf(record3, caller);
+    const state = Presence.check(path);
+    if (state === "present")
+      return "present";
+    if (state === "ended")
+      return "gone";
+    if ((await readNamed())?.id === caller.id) {
+      throw _CallerPresence.missing(record3, path);
+    }
+    return "moved";
+  }
+  /** Whether the caller that `readNamed` reads from the record at `record` still runs. Writes nothing. */
+  static async isNamedCallerPresent(record3, readNamed) {
+    for (; ; ) {
+      const caller = await readNamed();
+      if (!caller)
+        return false;
+      const state = await _CallerPresence.judge(record3, caller, readNamed);
+      if (state !== "moved")
+        return state === "present";
+    }
+  }
+  /** Deletes the file of a presence that has ended, while it holds its lock (`Presence.removeIfEnded`). */
+  static async delete(path, clock) {
+    try {
+      await Presence.removeIfEnded(path, { clock });
+    } catch (error) {
+      throw _CallerPresence.#undeletable(path, error);
+    }
+  }
+  /** A record names a caller whose presence file does not exist, so nobody can tell whether it runs. */
+  static missing(record3, path) {
+    return new Error(`The lock record ${JSON.stringify(record3)} names a caller with no presence file ${JSON.stringify(path)}. An older version of @zukhruf/mutex wrote the record, or someone deleted the file. Stop every process that uses this lock directory, then delete the record.`);
+  }
+  static #undeletable(path, cause) {
+    return new Error(`The presence ${JSON.stringify(path)} has ended, but its file could not be deleted. The file locks nothing; delete it by hand.`, { cause });
+  }
+  /** Lets the kernel lock go. The file stays for whoever removes the caller's record. */
+  end() {
+    this.#presence[Symbol.dispose]();
+  }
+  /**
+   * Removes the caller's record, then ends this presence and deletes its file.
+   * A record that cannot be removed stays, but this presence ends anyway, so
+   * the record reads as gone and a waiter evicts it.
+   */
+  async releaseAfter(removeRecord) {
+    try {
+      await removeRecord();
+    } catch (error) {
+      this.end();
+      throw error;
+    }
+    await this.withdraw();
+  }
+  /** Ends a presence whose record never appeared, or is gone already. */
+  async withdraw() {
+    try {
+      await this.#presence.remove({ clock: this.#clock });
+    } catch (error) {
+      throw _CallerPresence.#undeletable(this.#presence.path, error);
+    }
+  }
+};
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/file-system/record-file.js
+import { readFileSync } from "node:fs";
+async function readRecord(path, clock) {
+  try {
+    return await patiently(async () => readFileSync(path, "utf8"), { clock });
+  } catch (error) {
+    if (isErrno(error, "ENOENT"))
+      return void 0;
+    throw error;
+  }
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/sqlite/holder-record.js
+var HolderRecord = class {
+  #folder;
+  #path;
+  #clock;
+  constructor(lockPath, clock) {
+    this.#folder = `${lockPath}.holder`;
+    this.#path = join9(this.#folder, "caller");
+    this.#clock = clock;
+  }
+  /**
+   * Names this caller as the holder: its presence first, then the record that
+   * names it, so a look never finds a record whose presence is still to come.
+   */
+  async announce() {
+    const me = Caller.current();
+    await mkdir4(this.#folder, { recursive: true });
+    await using announcing = new AsyncDisposableStack();
+    const presence = announcing.adopt(await CallerPresence.claim(this.#path, me, this.#clock), (claimed) => claimed.withdraw());
+    await atomicWrite(this.#path, me.serialize(), { clock: this.#clock });
+    announcing.move();
+    await using announced = new AsyncDisposableStack();
+    announced.defer(() => presence.releaseAfter(() => patiently(() => unlink3(this.#path), { clock: this.#clock })));
+    await this.#clearEarlierHolders(me);
+    return announced.move();
+  }
+  /** Whether the holder that the record names still runs. Writes nothing. */
+  isPresent() {
+    return CallerPresence.isNamedCallerPresent(this.#path, () => this.#read());
+  }
+  /**
+   * Every other file in the folder was left by an earlier holder that stopped
+   * before it removed its own. Such a file locks nothing, so a delete that
+   * Windows refuses (ADR 0011), for example while a virus scanner holds the
+   * file, leaves it for the next holder and never fails this grant.
+   */
+  async #clearEarlierHolders(me) {
+    const mine = /* @__PURE__ */ new Set([
+      basename3(this.#path),
+      basename3(CallerPresence.pathOf(this.#path, me))
+    ]);
+    const names3 = await readdir2(this.#folder).catch((error) => {
+      if (isErrno(error, "ENOENT"))
+        return [];
+      throw error;
+    });
+    await Promise.all(names3.filter((name31) => !mine.has(name31)).map(async (name31) => {
+      try {
+        await unlink3(join9(this.#folder, name31));
+      } catch (error) {
+        if (!isRefusedByWindows2(error))
+          throw error;
+      }
+    }));
+  }
+  async #read() {
+    const content2 = await readRecord(this.#path, this.#clock);
+    if (content2 === void 0)
+      return void 0;
+    try {
+      return Caller.parse(content2);
+    } catch (error) {
+      if (error instanceof SyntaxError)
+        return void 0;
+      throw error;
+    }
+  }
+};
+function isRefusedByWindows2(error) {
+  return process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].some((code) => isErrno(error, code));
+}
+
+// ../../../../node_modules/@zukhruf/mutex/dist/lock-stores/sqlite/sqlite-store.js
+var SqliteStore = class extends FileLockStore {
+  /**
+   * Published versions keep the rollback journal of a key's database at
+   * `<path>-journal`. New versions keep it in memory, but a key keeps the file
+   * name that those versions gave it, so both versions share its lock. The
+   * holder folder `<path>.holder` is shorter.
+   */
+  longestSuffix = "-journal".length;
+  #turns = new InProcessTurns();
+  acquire(key, options) {
+    return this.#turns.acquire(key, options, () => super.acquire(key, options));
+  }
+  tryAcquire(key) {
+    return this.#turns.tryAcquire(key, () => super.tryAcquire(key));
+  }
+  async lock(path, signal) {
+    await using held2 = new AsyncDisposableStack();
+    const lock = held2.use(FileLock.open(path));
+    await this.poll(async () => lock.tryLock() ? true : void 0, signal);
+    held2.use(await new HolderRecord(path, this.clock).announce());
+    return held2.move();
+  }
+  async tryLock(path) {
+    await using held2 = new AsyncDisposableStack();
+    const lock = held2.use(FileLock.open(path));
+    if (!lock.tryLock())
+      return void 0;
+    held2.use(await new HolderRecord(path, this.clock).announce());
+    return held2.move();
+  }
+  isHeldAt(path) {
+    return new HolderRecord(path, this.clock).isPresent();
+  }
+};
+
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/index-lock.ts
+var LOCK_LIMIT_MS = 12e4;
+var KEY4 = "index";
+var SearchIndexBusyError = class extends Error {
+  name = "SearchIndexBusyError";
+  constructor() {
+    super(
+      `Another google-tasks process has worked on the search index for more than ${LOCK_LIMIT_MS / 1e3} seconds. Try again when it ends.`
+    );
+  }
+};
+var IndexLock = class {
+  #mutex;
+  constructor(path) {
+    this.#mutex = new Mutex(new SqliteStore(path, { clock: globalThis }));
+  }
+  /** Runs `work`, unless another process works on the index. */
+  async tryRun(work) {
+    return await this.#mutex.acquire(KEY4, work, { mode: Modes.skipIfBusy() });
+  }
+  /** Runs `work` when no other process works on the index. `onWait` runs before a wait. */
+  async run(work, onWait) {
+    const tried = await this.tryRun(work);
+    if (tried.acquired) return tried.value;
+    onWait();
+    using deadline = timeout(LOCK_LIMIT_MS, { clock: globalThis, ref: true });
+    try {
+      return await this.#mutex.acquire(KEY4, work, { signal: deadline.signal });
+    } catch (error) {
+      if (error === deadline.signal.reason) throw new SearchIndexBusyError();
+      throw error;
+    }
+  }
+};
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/keywords-only-warning.ts
 var KeywordsOnlyWarning = class extends Error {
@@ -68174,87 +70114,155 @@ var KeywordsOnlyWarning = class extends Error {
   code = "GOOGLE_TASKS_SIMILAR_BY_WORDS_ONLY";
 };
 
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/vector-cache.ts
+import { open as open28 } from "@zukhruf/sqlite-open";
+var BUSY_TIMEOUT_MS = 1e4;
+var VectorCacheError = class extends Error {
+  name = "VectorCacheError";
+  constructor(path, cause) {
+    super(
+      `The vector cache ${path} cannot be used: ${Error.isError(cause) ? cause.message : String(cause)}. When the file is damaged, delete it: the index keeps the vectors that it holds, and only the others are paid for again.`,
+      { cause }
+    );
+  }
+};
+var NamedCacheStore = class extends ModelCacheStore {
+  #path;
+  #failures = [];
+  constructor(path, ...args) {
+    super(...args);
+    this.#path = path;
+  }
+  async get(...args) {
+    return await this.#named(super.get(...args), args[1]?.signal);
+  }
+  async set(...args) {
+    await this.#named(super.set(...args), args[1]?.signal);
+  }
+  throwIfFailed() {
+    const [first] = this.#failures;
+    if (first !== void 0) throw first;
+  }
+  async #named(operation, signal) {
+    try {
+      return await operation;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const failure = new VectorCacheError(this.#path, error);
+      this.#failures.push(failure);
+      throw failure;
+    }
+  }
+};
+function vectorChecks(dimensions) {
+  return [
+    {
+      specificationVersion: "v4",
+      // The validation reads the width from the call. The dimensions are in the key of the
+      // cache, so they go in below it.
+      transformParams: async ({ params }) => ({ ...params, dimensions })
+    },
+    // Refuses a vector of zeros.
+    embeddingNormalizationMiddleware(),
+    embeddingValidationMiddleware()
+  ];
+}
+async function openVectorCache(path, dimensions) {
+  using scope = new DisposableStack();
+  const store = new NamedCacheStore(path, databaseAt(path, scope), {
+    // The model id does not name the dimensions, so the table does.
+    table: `model_cache_${dimensions}`
+  });
+  await store.get([]);
+  const opened = scope.move();
+  return {
+    middleware: [
+      embeddingCacheMiddleware({ store }),
+      ...vectorChecks(dimensions)
+    ],
+    throwIfFailed: () => {
+      store.throwIfFailed();
+    },
+    [Symbol.dispose]: () => {
+      opened.dispose();
+    }
+  };
+}
+function databaseAt(path, scope) {
+  try {
+    return new SqliteDatabase(
+      scope.use(open28(path, { timeout: BUSY_TIMEOUT_MS }))
+    );
+  } catch (error) {
+    throw new VectorCacheError(path, error);
+  }
+}
+
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
 var EMBEDDING_DIMENSIONS = 1024;
 var SEARCH_LIMIT = 50;
-var VECTORIZER = "tasks";
+var SOURCE = "google-tasks";
+var copied2 = {
+  description: "Every task of tasks.db. Each pass reads them all and replaces the copy, so a task that a sync removed is gone.",
+  jsonSchema: {
+    type: "object",
+    description: "A task.",
+    properties: {
+      id: { type: "string", description: "The Google task id." },
+      title: { type: "string", description: "The title." },
+      notes: {
+        type: ["string", "null"],
+        description: "The notes."
+      },
+      list_title: {
+        type: "string",
+        description: "The title of its task list."
+      }
+    },
+    required: ["id", "title", "notes", "list_title"]
+  },
+  primaryKey: ["id"]
+};
+var declared = {
+  name: "tasks",
+  description: "Tasks as passages, their vectors and keywords.",
+  key: "id",
+  loading: { columns: ["title", "notes", "list_title"] },
+  chunking: "none"
+};
 var QUERY_INSTRUCTION = "Instruct: Given a task search query, retrieve tasks that describe the same work\nQuery:";
 var SearchIndexMissingError = class extends Error {
   name = "SearchIndexMissingError";
-  constructor(path, options) {
-    super(`No search index at ${path}. Run "sync" first.`, options);
+  constructor() {
+    super('There is no task to search yet. Run "sync" first.');
   }
 };
 var TaskSearch = class {
-  #pipeline;
-  #path;
+  /** The SQLite file of the index. */
+  path;
+  #files;
+  #lock;
+  #onBusy;
+  #vectors;
+  #tasks;
   #contract;
   #model;
   constructor(options) {
-    const { directory, tasks, model } = options;
-    const destination = new SQLiteDestination({
-      path: join6(directory, "search.sqlite")
+    const { directory, tasks, model, onBusy } = options;
+    this.#files = new IndexFiles(directory, {
+      source: SOURCE,
+      copied: copied2,
+      declared,
+      model: [model.provider, model.modelId],
+      dimensions: EMBEDDING_DIMENSIONS
     });
-    const indexed = destination.table("tasks");
-    const source2 = new IterableSource({
-      identity: "google-tasks",
-      streams: {
-        tasks: {
-          description: "Every task of tasks.db. Each pass reads them all and replaces the copy, so a task that a sync removed is gone.",
-          jsonSchema: {
-            type: "object",
-            description: "A task.",
-            properties: {
-              id: { type: "string", description: "The Google task id." },
-              title: { type: "string", description: "The title." },
-              notes: {
-                type: ["string", "null"],
-                description: "The notes."
-              },
-              list_title: {
-                type: "string",
-                description: "The title of its task list."
-              }
-            },
-            required: ["id", "title", "notes", "list_title"]
-          },
-          primaryKey: ["id"],
-          snapshot: () => tasks.indexed()
-        }
-      }
-    });
-    const vectorizer = new Vectorizer({
-      into: destination,
-      from: indexed,
-      name: VECTORIZER,
-      description: "Tasks as passages, their vectors and keywords.",
-      key: "id",
-      loading: { columns: ["title", "notes", "list_title"] },
-      chunking: "none",
-      embedding: { model, dimensions: EMBEDDING_DIMENSIONS, clock: globalThis }
-    });
-    this.#pipeline = new Pipeline({
-      clock: globalThis,
-      history: new SQLiteSyncHistory(),
-      connections: [
-        new Connection({
-          name: "tasks",
-          source: source2,
-          destination,
-          steps: [
-            new Copy(source2.streams.tasks, indexed, {
-              syncMode: "full_refresh",
-              destinationSyncMode: "overwrite_dedup"
-            })
-          ]
-        })
-      ],
-      derived: [vectorizer],
-      admission: new SemaphoreSlim(1)
-    });
+    this.#lock = new IndexLock(this.#files.lock);
+    this.#onBusy = onBusy;
+    this.path = this.#files.path;
+    this.#vectors = join10(directory, "vectors.sqlite");
+    this.#tasks = tasks;
     this.#model = model;
-    this.#path = destination.path;
-    this.#contract = vectorizer.contract;
+    this.#contract = this.#indexed(model).vectorizer.contract;
   }
   /**
    * Brings the index in step with `tasks.db`. The keyword index refreshes
@@ -68263,17 +70271,43 @@ var TaskSearch = class {
    * count of the tasks with no vector.
    */
   async refresh() {
-    {
-      using database2 = open25(this.#path);
-      warehouse.apply(database2, { rows: "keep" });
-    }
-    await this.#pipeline.run();
-    using database = this.#open();
-    return { withoutVectors: this.#withoutVectors(database) };
+    return await this.#withVectors(async (database) => ({
+      withoutVectors: this.#withoutVectors(database)
+    }));
   }
-  /** The ids of the tasks that hold every word, best match first. */
+  /**
+   * The ids of the tasks that hold every word, best match first. elt refreshes
+   * the keywords before the vectors, so the pass stops at the first text that
+   * it would embed, and no text leaves the machine. While another process works
+   * on the index, it reads what the last refresh left; only when there is none,
+   * it waits.
+   */
   async keywords(words) {
-    using database = this.#open();
+    if (!this.#tasks.isSynced()) throw new SearchIndexMissingError();
+    const read = (database) => this.#holdingEvery(words, database);
+    const work = () => this.#inStep(() => this.#refreshKeywords(), read);
+    const tried = await this.#lock.tryRun(work);
+    if (tried.acquired) return tried.value;
+    const found = await this.#asItIs(read);
+    if (found === void 0) return await this.#alone(work);
+    this.#onBusy?.("reads the index as it is");
+    return found;
+  }
+  /** Reads the index without its lock; undefined when no refresh has filled its keywords. */
+  async #asItIs(read) {
+    try {
+      const filled = readDerivedStatus(this.path).datasets.some(
+        ({ dataset, asOf }) => dataset === this.#contract.passages && asOf !== null
+      );
+      if (!filled) return void 0;
+      using database = this.#files.open();
+      return await read(database);
+    } catch (error) {
+      if (!isFileError(error)) throw error;
+      return void 0;
+    }
+  }
+  async #holdingEvery(words, database) {
     const store = new SqlitePassageStore({
       database,
       passages: this.#contract.passages,
@@ -68292,8 +70326,39 @@ var TaskSearch = class {
    * first. When the model cannot embed the text, or a task has no vector,
    * the tasks that hold any of its words, with the warning that says so.
    */
-  async similar(text7, limit2) {
-    using database = this.#open();
+  async similar(text8, limit2) {
+    if (!this.#tasks.isSynced()) throw new SearchIndexMissingError();
+    const query = this.#queryModel();
+    return await this.#withVectors(
+      (database) => this.#mostLike(text8, limit2, database, query)
+    );
+  }
+  /**
+   * Qwen3-Embedding embeds a query after an instruction and a document with
+   * none (its model card), so only the query side wraps the model; the wrapper
+   * keeps the provider and model id of the stored vectors. It serves one query:
+   * the index can fail after the answer, and is then read again.
+   */
+  #queryModel() {
+    let answer;
+    return wrapEmbeddingModel({
+      model: this.#model,
+      middleware: [
+        {
+          specificationVersion: "v4",
+          transformParams: async ({ params }) => ({
+            ...params,
+            values: params.values.map(
+              (value3) => `${QUERY_INSTRUCTION}${value3}`
+            )
+          }),
+          wrapEmbed: async ({ doEmbed }) => answer ??= await doEmbed()
+        },
+        ...vectorChecks(EMBEDDING_DIMENSIONS)
+      ]
+    });
+  }
+  async #mostLike(text8, limit2, database, query) {
     const store = new SqlitePassageStore({
       database,
       passages: this.#contract.passages,
@@ -68309,26 +70374,12 @@ var TaskSearch = class {
       search: new MemoryExactSearch(
         new SqlitePassageVectors({ store, table: this.#contract.vectors })
       ),
-      // Qwen3-Embedding embeds a query after an instruction and a document
-      // with none (its model card), so only the query side wraps the model;
-      // the wrapper keeps the provider and model id of the stored vectors.
-      model: wrapEmbeddingModel({
-        model: this.#model,
-        middleware: {
-          specificationVersion: "v4",
-          transformParams: async ({ params }) => ({
-            ...params,
-            values: params.values.map(
-              (value3) => `${QUERY_INSTRUCTION}${value3}`
-            )
-          })
-        }
-      })
+      model: query
     });
     const options = { topK: limit2 };
     const missing = this.#withoutVectors(database);
     if (missing > 0) {
-      const found = await anyWord.retrieve(text7, options);
+      const found = await anyWord.retrieve(text8, options);
       return {
         found: "by words",
         ids: idsOf(found.passages),
@@ -68344,7 +70395,7 @@ var TaskSearch = class {
           meaning: { retriever: meaning },
           words: { retriever: anyWord }
         }
-      }).retrieve(text7, options);
+      }).retrieve(text8, options);
       const unavailable = failures.get("meaning");
       if (unavailable === void 0) {
         return { found: "by meaning and words", ids: idsOf(passages2) };
@@ -68356,7 +70407,7 @@ var TaskSearch = class {
       }
       failed = error;
     }
-    const { passages } = await anyWord.retrieve(text7, options);
+    const { passages } = await anyWord.retrieve(text8, options);
     return {
       found: "by words",
       ids: idsOf(passages),
@@ -68366,15 +70417,94 @@ var TaskSearch = class {
       )
     };
   }
-  #open() {
-    try {
-      return open25(this.#path, { readOnly: true, allowExtension: true });
-    } catch (error) {
-      if (error instanceof MissingError2) {
-        throw new SearchIndexMissingError(this.#path, { cause: error });
+  /** Reads the index in step with `tasks.db`, with the vector of each task that the model answers for. */
+  async #withVectors(read) {
+    using cache = await openVectorCache(this.#vectors, EMBEDDING_DIMENSIONS);
+    const model = wrapEmbeddingModel({
+      model: this.#model,
+      middleware: cache.middleware
+    });
+    const refresh = async () => {
+      await this.#refreshIndex(() => model);
+      cache.throwIfFailed();
+    };
+    return await this.#alone(() => this.#inStep(refresh, read));
+  }
+  /** Runs `work` when no other process works on the index. */
+  async #alone(work) {
+    return await this.#lock.run(work, () => this.#onBusy?.("waits"));
+  }
+  async #inStep(refresh, read) {
+    await refresh();
+    return await this.#files.read(read, refresh);
+  }
+  async #refreshKeywords() {
+    await this.#refreshIndex(
+      (pass) => wrapEmbeddingModel({
+        model: this.#model,
+        middleware: {
+          specificationVersion: "v4",
+          wrapEmbed: async () => {
+            pass.abort();
+            throw pass.signal.reason;
+          }
+        }
+      })
+    );
+  }
+  /** `modelOf` gives the model of one pass, which can stop that pass. */
+  async #refreshIndex(modelOf) {
+    const tasks = [...this.#tasks.indexed()];
+    await this.#files.build(() => this.#pass(modelOf, tasks));
+  }
+  async #pass(modelOf, tasks) {
+    const pass = new AbortController();
+    const { into, from, vectorizer } = this.#indexed(modelOf(pass));
+    const source2 = new IterableSource({
+      identity: SOURCE,
+      streams: {
+        tasks: { ...copied2, snapshot: () => tasks }
       }
-      throw error;
+    });
+    const pipeline = new Pipeline({
+      clock: globalThis,
+      history: new SQLiteSyncHistory(),
+      connections: [
+        new Connection({
+          name: "tasks",
+          source: source2,
+          destination: into,
+          steps: [
+            new Copy(source2.streams.tasks, from, {
+              syncMode: "full_refresh",
+              destinationSyncMode: "overwrite_dedup"
+            })
+          ]
+        })
+      ],
+      derived: [vectorizer],
+      admission: new SemaphoreSlim(1)
+    });
+    {
+      using database = open29(this.path);
+      warehouse.apply(database, { rows: "keep" });
     }
+    try {
+      await pipeline.run({ signal: pass.signal });
+    } catch (error) {
+      if (error !== pass.signal.reason) throw error;
+    }
+  }
+  #indexed(model) {
+    const into = new SQLiteDestination({ path: this.path });
+    const from = into.table("tasks");
+    const vectorizer = new Vectorizer({
+      ...declared,
+      into,
+      from,
+      embedding: { model, dimensions: EMBEDDING_DIMENSIONS, clock: globalThis }
+    });
+    return { into, from, vectorizer };
   }
   /** The passages that no vector of the current model answers for. */
   #withoutVectors(database) {
@@ -68514,14 +70644,18 @@ var TasksDatabase = class {
       { mode: "immediate" }
     );
   }
+  /** Whether a `sync` has stored a list yet. */
+  isSynced() {
+    return this.#database.prepare("SELECT 1 FROM task_lists LIMIT 1").get() !== void 0;
+  }
   /** Every task, with the text that the search index reads. */
   *indexed() {
     for (const row of this.#database.prepare(`SELECT id, title, notes, list_title FROM tasks`).iterate()) {
       yield {
-        id: text5(row, "id"),
-        title: text5(row, "title"),
+        id: text6(row, "id"),
+        title: text6(row, "title"),
         notes: nullableText2(row, "notes"),
-        list_title: text5(row, "list_title")
+        list_title: text6(row, "list_title")
       };
     }
   }
@@ -68534,18 +70668,18 @@ var TasksDatabase = class {
       const row = select.get(id);
       return row === void 0 ? [] : [
         {
-          id: text5(row, "id"),
-          title: text5(row, "title"),
+          id: text6(row, "id"),
+          title: text6(row, "title"),
           notes: nullableText2(row, "notes"),
-          list_title: text5(row, "list_title"),
-          status: text5(row, "status"),
+          list_title: text6(row, "list_title"),
+          status: text6(row, "status"),
           due: nullableText2(row, "due")
         }
       ];
     });
   }
 };
-function text5(row, column2) {
+function text6(row, column2) {
   const value3 = row[column2];
   if (typeof value3 !== "string") {
     throw new TypeError(`tasks.${column2} is not text: ${String(value3)}`);
@@ -68553,26 +70687,26 @@ function text5(row, column2) {
   return value3;
 }
 function nullableText2(row, column2) {
-  return row[column2] === null ? null : text5(row, column2);
+  return row[column2] === null ? null : text6(row, column2);
 }
 
 // src/config/google-tasks-directory.ts
 import { homedir } from "node:os";
-import { join as join7 } from "node:path";
+import { join as join11 } from "node:path";
 function getGoogleTasksDirectory() {
-  return join7(homedir(), ".google-tasks");
+  return join11(homedir(), ".google-tasks");
 }
 
 // src/explorer-server.ts
-import { readFileSync } from "node:fs";
+import { readFileSync as readFileSync2 } from "node:fs";
 import {
   createServer
 } from "node:http";
-import { text as text6 } from "node:stream/consumers";
+import { text as text7 } from "node:stream/consumers";
 
 // src/google-api.ts
 import { execFileSync } from "node:child_process";
-import { join as join8 } from "node:path";
+import { join as join12 } from "node:path";
 var API_BASE = "https://tasks.googleapis.com/tasks/v1";
 var taskList = external_exports.object({
   id: external_exports.string(),
@@ -68608,7 +70742,7 @@ function accessToken(directory) {
     ).trim();
   } catch (error) {
     throw new Error(
-      `Not authenticated. Run: gcloud auth application-default login --client-id-file="${join8(directory, "credentials.json")}" --scopes="https://www.googleapis.com/auth/tasks,https://www.googleapis.com/auth/cloud-platform"`,
+      `Not authenticated. Run: gcloud auth application-default login --client-id-file="${join12(directory, "credentials.json")}" --scopes="https://www.googleapis.com/auth/tasks,https://www.googleapis.com/auth/cloud-platform"`,
       { cause: error }
     );
   }
@@ -68642,7 +70776,7 @@ function serve(options) {
         let body;
         if (method === "PATCH" || method === "POST") {
           headers["Content-Type"] = "application/json";
-          body = await text6(req);
+          body = await text7(req);
         }
         const apiRes = await fetch(apiUrl, {
           method,
@@ -68663,7 +70797,7 @@ function serve(options) {
       }
       return;
     }
-    const html = readFileSync(EXPLORER_PATH, "utf8");
+    const html = readFileSync2(EXPLORER_PATH, "utf8");
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(html);
   };
@@ -68689,8 +70823,10 @@ Usage:
   google-tasks serve                  Start the web explorer with ADC and print its URL
 
 Storage:
-  The tasks at ~/.google-tasks/tasks.db, the search index at
-  ~/.google-tasks/search.sqlite, the OAuth client at ~/.google-tasks/credentials.json
+  In ~/.google-tasks: the tasks in tasks.db, the search indexes in search-*.sqlite
+  (made again when deleted), the vectors that the model gave in vectors.sqlite (paid
+  for: delete it only when an error says that it is damaged), the OAuth client in
+  credentials.json
 
 Search by meaning (similar):
   An OpenRouter API key in OPENROUTER_API_KEY, or in the OS keyring:
@@ -68716,11 +70852,18 @@ var subtaskRow = external_exports.object({
   status: external_exports.string().nullable(),
   notes: external_exports.string().nullable()
 });
-async function taskSearch(context) {
+var whileBusy = {
+  waits: "Another google-tasks process works on the search index. Waiting for it.",
+  "reads the index as it is": "Another google-tasks process, such as a sync, works on the search index. The newest tasks can be missing."
+};
+function taskSearch(context, apiKey) {
   return new TaskSearch({
     directory: context.directory,
     tasks: context.tasks,
-    model: openRouterEmbeddingModel(await openRouterApiKey(process.env))
+    model: openRouterEmbeddingModel(apiKey),
+    onBusy: (does) => {
+      console.error(whileBusy[does]);
+    }
   });
 }
 async function sync(context, listNames) {
@@ -68761,14 +70904,15 @@ async function sync(context, listNames) {
   }
   console.log(`
 Sync complete: ${lists.length} lists, ${totalTasks} tasks`);
-  const { withoutVectors } = await (await taskSearch(context)).refresh();
+  const apiKey = await openRouterApiKey(process.env);
+  const { withoutVectors } = await taskSearch(context, apiKey).refresh();
   console.log(
     withoutVectors === 0 ? "Search index current" : `Search index current; ${withoutVectors} tasks have no vector yet, so similar finds by words until a sync embeds them`
   );
 }
 async function search(context, query) {
   const results = context.tasks.found(
-    await (await taskSearch(context)).keywords(query)
+    await taskSearch(context, void 0).keywords(query)
   );
   if (results.length === 0) {
     console.log("No tasks found matching:", query);
@@ -68778,14 +70922,15 @@ async function search(context, query) {
 `);
   printTasks(results);
 }
-async function similar(context, text7) {
-  const found = await (await taskSearch(context)).similar(text7, 10);
+async function similar(context, text8) {
+  const apiKey = await openRouterApiKey(process.env);
+  const found = await taskSearch(context, apiKey).similar(text8, 10);
   if (found.found === "by words") {
     console.error(`warning ${found.warning.code}: ${found.warning.message}`);
   }
   const results = context.tasks.found(found.ids);
   if (results.length === 0) {
-    console.log("No tasks found like:", text7);
+    console.log("No tasks found like:", text8);
     return;
   }
   console.log(`Found ${results.length} tasks:
@@ -68895,7 +71040,7 @@ async function main() {
     return;
   }
   mkdirSync2(directory, { recursive: true });
-  using database = open26(join9(directory, "tasks.db"));
+  using database = open30(join13(directory, "tasks.db"));
   const context = {
     directory,
     database,

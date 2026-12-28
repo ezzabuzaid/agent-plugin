@@ -106,7 +106,7 @@ test('the stored vectors name the provider that made them', async () => {
   // The model column of the passage vectors is the model identity of the
   // vectorizer's contract; a new identity makes every vector again, so a
   // change of provider never mixes two providers' vectors.
-  using index = open(join(folder.path, 'search.sqlite'), {
+  using index = open(search.path, {
     readOnly: true,
   });
   assert.deepEqual(
@@ -135,7 +135,7 @@ test('with no key, a sync sends no request to OpenRouter and a keyword search wo
 
   assert.deepEqual(await search.keywords('week'), ['plan']);
   assert.deepEqual(server.requests, []);
-  using index = open(join(folder.path, 'search.sqlite'), {
+  using index = open(search.path, {
     readOnly: true,
   });
   assert.deepEqual(
@@ -193,8 +193,8 @@ function boundedEmbeddings(limitBytes: number) {
 
 // Each passage with the position of the one in its stored vector, and the
 // position that the length of its text gives.
-function storedVectors(directory: string) {
-  using database = open(join(directory, 'search.sqlite'), {
+function storedVectors(path: string) {
+  using database = open(path, {
     readOnly: true,
   });
   return database
@@ -297,7 +297,7 @@ test('a batch goes out in requests that each hold at most 32,000 bytes of text, 
     bytes.every((size) => size <= 32_000),
     `requests of ${bytes.join(', ')} bytes`,
   );
-  const vectors = storedVectors(folder.path);
+  const vectors = storedVectors(search.path);
   assert.deepEqual(
     vectors.map(({ id, actual }) => [id, actual]),
     vectors.map(({ id, expected }) => [id, expected]),
@@ -325,7 +325,7 @@ test('one task longer than the context goes alone, and its refusal fails every t
       .map((input) => input.length),
     [1],
   );
-  using index = open(join(folder.path, 'search.sqlite'), {
+  using index = open(search.path, {
     readOnly: true,
   });
   assert.deepEqual(

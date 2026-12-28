@@ -28,8 +28,9 @@ const ctx: CommandContext = {
     root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
   }),
   cache: {
-    // Every copy of the skill shares the models and the index; recall processes share a refresh.
-    index: join(CACHE_HOME, 'memory-curator', 'index', 'recall.sqlite'),
+    // Every copy of the skill shares the models, the vectors and the folder of the index files.
+    index: join(CACHE_HOME, 'memory-curator', 'index'),
+    vectors: join(CACHE_HOME, 'memory-curator', 'vectors.sqlite'),
     transformers: MODEL_CACHE_DIR,
   },
 };

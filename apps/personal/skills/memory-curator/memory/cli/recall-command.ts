@@ -27,6 +27,9 @@ interface RecallCliOptions extends GlobalCliOptions {
   json?: boolean;
 }
 
+/** From how many texts on a refresh reports its progress: 64 take about 5 seconds. */
+const LONG_REFRESH = 64;
+
 export class RecallCommand implements MemoryCommand {
   register(cli: CAC, ctx: CommandContext): void {
     cli
@@ -83,13 +86,20 @@ export class RecallCommand implements MemoryCommand {
       : { kind: 'off' };
     const settings = { ...RECALL_DEFAULTS, reranker };
     const index = await MemoryIndex.create({
-      path: ctx.cache.index,
+      directory: ctx.cache.index,
+      vectors: ctx.cache.vectors,
       memories,
       text: settings.text,
       dense: settings.search.dense,
       models: ctx.cache.transformers,
     });
-    const { embedded } = await index.refresh();
+    const { embedded } = await index.refresh((texts) => {
+      // Said with --json too: the first recall of a machine takes minutes.
+      if (texts >= LONG_REFRESH)
+        process.stderr.write(
+          `Computing vectors: ${texts} of at most ${memories.length} memories. Later recalls reuse them.\n`,
+        );
+    });
     log(
       `Embedded ${embedded} new/changed (reused ${memories.length - embedded} cached).`,
     );

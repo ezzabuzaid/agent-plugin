@@ -128,7 +128,8 @@ async function recallSearch(
     };
   const key = denseKey(settings.text, search.dense);
   const index = await MemoryIndex.create({
-    path: paths.index(smoke ? `smoke-${key}` : key),
+    directory: paths.index(smoke ? `smoke-${key}` : key),
+    vectors: paths.vectors,
     memories,
     text: settings.text,
     dense: search.dense,
