@@ -3382,10 +3382,10 @@ var require_lib76 = __commonJS({
 var require_codegen = __commonJS({
   "../../../../node_modules/@stdlib/utils-global/lib/codegen.js"(exports, module) {
     "use strict";
-    function getGlobal() {
+    function getGlobal2() {
       return new Function("return this;")();
     }
-    module.exports = getGlobal;
+    module.exports = getGlobal2;
   }
 });
 
@@ -3436,7 +3436,7 @@ var require_main62 = __commonJS({
     var Win = require_window();
     var Global = require_global();
     var GlobalThis = require_global_this();
-    function getGlobal(codegen) {
+    function getGlobal2(codegen) {
       if (arguments.length) {
         if (!isBoolean(codegen)) {
           throw new TypeError(format("invalid argument. Must provide a boolean. Value: `%s`.", codegen));
@@ -3459,7 +3459,7 @@ var require_main62 = __commonJS({
       }
       throw new Error("unexpected error. Unable to resolve global object.");
     }
-    module.exports = getGlobal;
+    module.exports = getGlobal2;
   }
 });
 
@@ -3476,8 +3476,8 @@ var require_lib77 = __commonJS({
 var require_nodelist = __commonJS({
   "../../../../node_modules/@stdlib/utils-type-of/lib/fixtures/nodelist.js"(exports, module) {
     "use strict";
-    var getGlobal = require_lib77();
-    var root = getGlobal();
+    var getGlobal2 = require_lib77();
+    var root = getGlobal2();
     var nodeList = root.document && root.document.childNodes;
     module.exports = nodeList;
   }
@@ -4529,7 +4529,7 @@ var require_main80 = __commonJS({
       var buf;
       var len;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -4570,11 +4570,11 @@ var require_main80 = __commonJS({
         start = 0;
         end = len;
       }
-      re = realf(value3);
+      re2 = realf(value3);
       im = imagf(value3);
       for (i = start; i < end; i++) {
         idx = 2 * i;
-        buf[idx] = re;
+        buf[idx] = re2;
         buf[idx + 1] = im;
       }
       return this;
@@ -4705,7 +4705,7 @@ var require_main80 = __commonJS({
     setReadOnly(Complex64Array.prototype, "includes", function includes(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -4727,12 +4727,12 @@ var require_main80 = __commonJS({
       } else {
         fromIndex = 0;
       }
-      re = realf(searchElement);
+      re2 = realf(searchElement);
       im = imagf(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i < this._length; i++) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return true;
         }
       }
@@ -4741,7 +4741,7 @@ var require_main80 = __commonJS({
     setReadOnly(Complex64Array.prototype, "indexOf", function indexOf2(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -4763,12 +4763,12 @@ var require_main80 = __commonJS({
       } else {
         fromIndex = 0;
       }
-      re = realf(searchElement);
+      re2 = realf(searchElement);
       im = imagf(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i < this._length; i++) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return i;
         }
       }
@@ -4846,7 +4846,7 @@ var require_main80 = __commonJS({
     setReadOnly(Complex64Array.prototype, "lastIndexOf", function lastIndexOf(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -4867,12 +4867,12 @@ var require_main80 = __commonJS({
       } else {
         fromIndex = this._length - 1;
       }
-      re = realf(searchElement);
+      re2 = realf(searchElement);
       im = imagf(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i >= 0; i--) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return i;
         }
       }
@@ -5961,7 +5961,7 @@ var require_main83 = __commonJS({
       var buf;
       var len;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -6002,11 +6002,11 @@ var require_main83 = __commonJS({
         start = 0;
         end = len;
       }
-      re = real(value3);
+      re2 = real(value3);
       im = imag(value3);
       for (i = start; i < end; i++) {
         idx = 2 * i;
-        buf[idx] = re;
+        buf[idx] = re2;
         buf[idx + 1] = im;
       }
       return this;
@@ -6140,7 +6140,7 @@ var require_main83 = __commonJS({
     setReadOnly(Complex128Array.prototype, "includes", function includes(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -6162,12 +6162,12 @@ var require_main83 = __commonJS({
       } else {
         fromIndex = 0;
       }
-      re = real(searchElement);
+      re2 = real(searchElement);
       im = imag(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i < this._length; i++) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return true;
         }
       }
@@ -6176,7 +6176,7 @@ var require_main83 = __commonJS({
     setReadOnly(Complex128Array.prototype, "indexOf", function indexOf2(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -6198,12 +6198,12 @@ var require_main83 = __commonJS({
       } else {
         fromIndex = 0;
       }
-      re = real(searchElement);
+      re2 = real(searchElement);
       im = imag(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i < this._length; i++) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return i;
         }
       }
@@ -6281,7 +6281,7 @@ var require_main83 = __commonJS({
     setReadOnly(Complex128Array.prototype, "lastIndexOf", function lastIndexOf(searchElement, fromIndex) {
       var buf;
       var idx;
-      var re;
+      var re2;
       var im;
       var i;
       if (!isComplexArray(this)) {
@@ -6302,12 +6302,12 @@ var require_main83 = __commonJS({
       } else {
         fromIndex = this._length - 1;
       }
-      re = real(searchElement);
+      re2 = real(searchElement);
       im = imag(searchElement);
       buf = this._buffer;
       for (i = fromIndex; i >= 0; i--) {
         idx = 2 * i;
-        if (re === buf[idx] && im === buf[idx + 1]) {
+        if (re2 === buf[idx] && im === buf[idx + 1]) {
           return i;
         }
       }
@@ -24542,8 +24542,8 @@ var OpenRouterEvaluationModel = class {
       providerOptions,
       schema: OpenRouterDecisionsProviderOptionsSchema
     });
-    const { user, provider, session_id, trace, extraBody } = this.settings;
-    const body = __spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues({}, this.config.extraBody), extraBody), removeUndefinedEntries2({ user, provider, session_id, trace })), openrouterOptions), {
+    const { user, provider, session_id, trace: trace2, extraBody } = this.settings;
+    const body = __spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues({}, this.config.extraBody), extraBody), removeUndefinedEntries2({ user, provider, session_id, trace: trace2 })), openrouterOptions), {
       model: this.modelId,
       state,
       questions: decisionsQuestions
@@ -42997,6 +42997,694 @@ function assertInPartition(stream, partition, value3) {
 // ../../../../node_modules/@eltjs/elt/dist/core/pipeline.js
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 
+// ../../../../node_modules/@opentelemetry/api/dist/version.mjs
+var VERSION7 = "1.10.0";
+
+// ../../../../node_modules/@opentelemetry/api/dist/internal/semver.mjs
+var re = /^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;
+function _makeCompatibilityCheck(ownVersion) {
+  const acceptedVersions = /* @__PURE__ */ new Set([ownVersion]);
+  const rejectedVersions = /* @__PURE__ */ new Set();
+  const myVersionMatch = ownVersion.match(re);
+  if (!myVersionMatch) return () => false;
+  const ownVersionParsed = {
+    major: +myVersionMatch[1],
+    minor: +myVersionMatch[2],
+    patch: +myVersionMatch[3],
+    prerelease: myVersionMatch[4]
+  };
+  if (ownVersionParsed.prerelease != null) return function isExactmatch(globalVersion) {
+    return globalVersion === ownVersion;
+  };
+  function _reject(v) {
+    rejectedVersions.add(v);
+    return false;
+  }
+  function _accept(v) {
+    acceptedVersions.add(v);
+    return true;
+  }
+  return function isCompatible2(globalVersion) {
+    if (acceptedVersions.has(globalVersion)) return true;
+    if (rejectedVersions.has(globalVersion)) return false;
+    const globalVersionMatch = globalVersion.match(re);
+    if (!globalVersionMatch) return _reject(globalVersion);
+    const globalVersionParsed = {
+      major: +globalVersionMatch[1],
+      minor: +globalVersionMatch[2],
+      patch: +globalVersionMatch[3],
+      prerelease: globalVersionMatch[4]
+    };
+    if (globalVersionParsed.prerelease != null) return _reject(globalVersion);
+    if (ownVersionParsed.major !== globalVersionParsed.major) return _reject(globalVersion);
+    if (ownVersionParsed.major === 0) {
+      if (ownVersionParsed.minor === globalVersionParsed.minor && ownVersionParsed.patch <= globalVersionParsed.patch) return _accept(globalVersion);
+      return _reject(globalVersion);
+    }
+    if (ownVersionParsed.minor <= globalVersionParsed.minor) return _accept(globalVersion);
+    return _reject(globalVersion);
+  };
+}
+var isCompatible = _makeCompatibilityCheck(VERSION7);
+
+// ../../../../node_modules/@opentelemetry/api/dist/internal/global-utils.mjs
+var major = VERSION7.split(".")[0];
+var GLOBAL_OPENTELEMETRY_API_KEY = /* @__PURE__ */ Symbol.for(`opentelemetry.js.api.${major}`);
+var _global = typeof globalThis === "object" ? globalThis : typeof self === "object" ? self : typeof window === "object" ? window : typeof global === "object" ? global : {};
+function _makeGlobalApi() {
+  return Object.defineProperty({}, "version", {
+    value: VERSION7,
+    enumerable: true,
+    writable: false,
+    configurable: false
+  });
+}
+function registerGlobal(type, instance, diag, allowOverride = false) {
+  var _global$GLOBAL_OPENTE;
+  const api = _global[GLOBAL_OPENTELEMETRY_API_KEY] = (_global$GLOBAL_OPENTE = _global[GLOBAL_OPENTELEMETRY_API_KEY]) !== null && _global$GLOBAL_OPENTE !== void 0 ? _global$GLOBAL_OPENTE : _makeGlobalApi();
+  if (!allowOverride && api[type]) {
+    const err = /* @__PURE__ */ new Error(`@opentelemetry/api: Attempted duplicate registration of API: ${type}`);
+    diag.error(err.stack || err.message);
+    return false;
+  }
+  if (api.version !== "1.10.0") {
+    const err = /* @__PURE__ */ new Error(`@opentelemetry/api: Registration of version v${api.version} for ${type} does not match previously registered API v${VERSION7}`);
+    diag.error(err.stack || err.message);
+    return false;
+  }
+  api[type] = instance;
+  diag.debug(`@opentelemetry/api: Registered a global for ${type} v${VERSION7}.`);
+  return true;
+}
+var _compatibleGlobalApi;
+function getGlobal(type) {
+  const api = _global[GLOBAL_OPENTELEMETRY_API_KEY];
+  if (api == null) return;
+  if (api !== _compatibleGlobalApi) {
+    if (!api.version || !isCompatible(api.version)) return;
+    _compatibleGlobalApi = api;
+  }
+  return api[type];
+}
+function unregisterGlobal(type, diag) {
+  diag.debug(`@opentelemetry/api: Unregistering a global for ${type} v${VERSION7}.`);
+  const api = _global[GLOBAL_OPENTELEMETRY_API_KEY];
+  if (api) delete api[type];
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/diag/ComponentLogger.mjs
+var DiagComponentLogger = class {
+  constructor(props) {
+    this._namespace = props.namespace || "DiagComponentLogger";
+  }
+  debug(...args) {
+    return logProxy("debug", this._namespace, args);
+  }
+  error(...args) {
+    return logProxy("error", this._namespace, args);
+  }
+  info(...args) {
+    return logProxy("info", this._namespace, args);
+  }
+  warn(...args) {
+    return logProxy("warn", this._namespace, args);
+  }
+  verbose(...args) {
+    return logProxy("verbose", this._namespace, args);
+  }
+};
+function logProxy(funcName, namespace, args) {
+  const logger = getGlobal("diag");
+  if (!logger) return;
+  return logger[funcName](namespace, ...args);
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/diag/internal/logLevelLogger.mjs
+function createLogLevelDiagLogger(maxLevel, logger) {
+  if (maxLevel < 0) maxLevel = 0;
+  else if (maxLevel > 9999) maxLevel = 9999;
+  logger = logger || {};
+  function _filterFunc(funcName, theLevel) {
+    const theFunc = logger[funcName];
+    if (typeof theFunc === "function" && maxLevel >= theLevel) return theFunc.bind(logger);
+    return function() {
+    };
+  }
+  return {
+    error: _filterFunc("error", 30),
+    warn: _filterFunc("warn", 50),
+    info: _filterFunc("info", 60),
+    debug: _filterFunc("debug", 70),
+    verbose: _filterFunc("verbose", 80)
+  };
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/api/diag.mjs
+var API_NAME = "diag";
+var DiagAPI = class DiagAPI2 {
+  /** Get the singleton instance of the DiagAPI API */
+  static instance() {
+    if (!this._instance) this._instance = new DiagAPI2();
+    return this._instance;
+  }
+  /**
+  * Private internal constructor
+  * @private
+  */
+  constructor() {
+    function _logProxy(funcName) {
+      return function(...args) {
+        const logger = getGlobal("diag");
+        if (!logger) return;
+        return logger[funcName](...args);
+      };
+    }
+    const self2 = this;
+    const setLogger = (logger, optionsOrLogLevel = { logLevel: 60 }) => {
+      var _optionsOrLogLevel$lo;
+      if (logger === self2) {
+        var _err$stack;
+        const err = /* @__PURE__ */ new Error("Cannot use diag as the logger for itself. Please use a DiagLogger implementation like ConsoleDiagLogger or a custom implementation");
+        self2.error((_err$stack = err.stack) !== null && _err$stack !== void 0 ? _err$stack : err.message);
+        return false;
+      }
+      if (typeof optionsOrLogLevel === "number") optionsOrLogLevel = { logLevel: optionsOrLogLevel };
+      const oldLogger = getGlobal("diag");
+      const newLogger = createLogLevelDiagLogger((_optionsOrLogLevel$lo = optionsOrLogLevel.logLevel) !== null && _optionsOrLogLevel$lo !== void 0 ? _optionsOrLogLevel$lo : 60, logger);
+      if (oldLogger && !optionsOrLogLevel.suppressOverrideMessage) {
+        var _Error$stack;
+        const stack = (_Error$stack = (/* @__PURE__ */ new Error()).stack) !== null && _Error$stack !== void 0 ? _Error$stack : "<failed to generate stacktrace>";
+        oldLogger.warn(`Current logger will be overwritten from ${stack}`);
+        newLogger.warn(`Current logger will overwrite one already registered from ${stack}`);
+      }
+      return registerGlobal("diag", newLogger, self2, true);
+    };
+    self2.setLogger = setLogger;
+    self2.disable = () => {
+      unregisterGlobal(API_NAME, self2);
+    };
+    self2.createComponentLogger = (options) => {
+      return new DiagComponentLogger(options);
+    };
+    self2.verbose = _logProxy("verbose");
+    self2.debug = _logProxy("debug");
+    self2.info = _logProxy("info");
+    self2.warn = _logProxy("warn");
+    self2.error = _logProxy("error");
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/context/context.mjs
+function createContextKey(description) {
+  return Symbol.for(description);
+}
+var ROOT_CONTEXT = new class BaseContext {
+  /**
+  * Construct a new context which inherits values from an optional parent context.
+  *
+  * @param parentContext a context from which to inherit values
+  */
+  constructor(parentContext) {
+    const self2 = this;
+    self2._currentContext = parentContext ? new Map(parentContext) : /* @__PURE__ */ new Map();
+    self2.getValue = (key) => self2._currentContext.get(key);
+    self2.setValue = (key, value3) => {
+      const context = new BaseContext(self2._currentContext);
+      context._currentContext.set(key, value3);
+      return context;
+    };
+    self2.deleteValue = (key) => {
+      const context = new BaseContext(self2._currentContext);
+      context._currentContext.delete(key);
+      return context;
+    };
+  }
+}();
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/invalid-span-constants.mjs
+var INVALID_SPANID = "0000000000000000";
+var INVALID_TRACEID = "00000000000000000000000000000000";
+var INVALID_SPAN_CONTEXT = {
+  traceId: INVALID_TRACEID,
+  spanId: INVALID_SPANID,
+  traceFlags: 0
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/NonRecordingSpan.mjs
+var NonRecordingSpan = class {
+  constructor(spanContext = INVALID_SPAN_CONTEXT) {
+    this._spanContext = spanContext;
+  }
+  spanContext() {
+    return this._spanContext;
+  }
+  setAttribute(_key, _value) {
+    return this;
+  }
+  setAttributes(_attributes) {
+    return this;
+  }
+  addEvent(_name, _attributes) {
+    return this;
+  }
+  addLink(_link) {
+    return this;
+  }
+  addLinks(_links) {
+    return this;
+  }
+  setStatus(_status) {
+    return this;
+  }
+  updateName(_name) {
+    return this;
+  }
+  end(_endTime) {
+  }
+  isRecording() {
+    return false;
+  }
+  recordException(_exception, _time) {
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/spancontext-utils.mjs
+var isHex = new Uint8Array([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1
+]);
+function isValidHex(id, length) {
+  if (typeof id !== "string" || id.length !== length) return false;
+  let r = 0;
+  for (let i = 0; i < id.length; i += 4) r += (isHex[id.charCodeAt(i)] | 0) + (isHex[id.charCodeAt(i + 1)] | 0) + (isHex[id.charCodeAt(i + 2)] | 0) + (isHex[id.charCodeAt(i + 3)] | 0);
+  return r === length;
+}
+function isValidTraceId(traceId) {
+  return isValidHex(traceId, 32) && traceId !== "00000000000000000000000000000000";
+}
+function isValidSpanId(spanId) {
+  return isValidHex(spanId, 16) && spanId !== "0000000000000000";
+}
+function isSpanContextValid(spanContext) {
+  return isValidTraceId(spanContext.traceId) && isValidSpanId(spanContext.spanId);
+}
+function wrapSpanContext(spanContext) {
+  return new NonRecordingSpan(spanContext);
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/context/NoopContextManager.mjs
+var NoopContextManager = class {
+  active() {
+    return ROOT_CONTEXT;
+  }
+  with(_context, fn, thisArg, ...args) {
+    return fn.call(thisArg, ...args);
+  }
+  bind(_context, target) {
+    return target;
+  }
+  enable() {
+    return this;
+  }
+  disable() {
+    return this;
+  }
+  /** @experimental This API is experimental and may change in minor releases without prior notice. */
+  attach(_context) {
+    return { dispose() {
+    } };
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/api/context.mjs
+var API_NAME2 = "context";
+var NOOP_CONTEXT_MANAGER = new NoopContextManager();
+var NOOP_TOKEN = Object.freeze({ dispose: () => {
+} });
+var ContextAPI = class ContextAPI2 {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+    this._attachUnsupportedWarned = false;
+  }
+  /** Get the singleton instance of the Context API */
+  static getInstance() {
+    if (!this._instance) this._instance = new ContextAPI2();
+    return this._instance;
+  }
+  /**
+  * Set the current context manager.
+  *
+  * @returns true if the context manager was successfully registered, else false
+  */
+  setGlobalContextManager(contextManager) {
+    return registerGlobal(API_NAME2, contextManager, DiagAPI.instance());
+  }
+  /**
+  * Get the currently active context
+  */
+  active() {
+    return this._getContextManager().active();
+  }
+  /**
+  * Execute a function with an active context
+  *
+  * @param context context to be active during function execution
+  * @param fn function to execute in a context
+  * @param thisArg optional receiver to be used for calling fn
+  * @param args optional arguments forwarded to fn
+  */
+  with(context, fn, thisArg, ...args) {
+    return this._getContextManager().with(context, fn, thisArg, ...args);
+  }
+  /**
+  * Bind a context to a target function or event emitter
+  *
+  * @param context context to bind to the event emitter or function. Defaults to the currently active context
+  * @param target function or event emitter to bind
+  */
+  bind(context, target) {
+    return this._getContextManager().bind(context, target);
+  }
+  /**
+  * Imperatively sets `context` as active, returning a {@link ContextManagementToken} whose
+  * {@link ContextManagementToken.dispose} restores the previous context.
+  *
+  * This is a delicate, low-level API - prefer {@link with}/{@link bind}, which
+  * restore context automatically. Use `attach` only to bridge callback
+  * boundaries that `with` cannot wrap. Call `token.dispose()` when the
+  * operation is done.
+  *
+  * **Caveat for async functions:** If called inside an async function before
+  * the first `await`, the context change may leak into the caller's context
+  * and remain active there. Prefer {@link with} for async code.
+  *
+  * Support is best-effort and varies by the active ContextManager (see
+  * {@link ContextManager.attach}); if it does not implement `attach`, this logs
+  * a warning and returns a no-op token.
+  *
+  * @param context The Context to attach
+  * @returns A {@link ContextManagementToken} whose dispose() restores the previous Context
+  * @since 1.10.0
+  * @experimental This API is experimental and may change in minor releases without prior notice.
+  */
+  attach(context) {
+    const contextManager = this._getContextManager();
+    if (contextManager.attach) return contextManager.attach(context);
+    if (!this._attachUnsupportedWarned) {
+      this._attachUnsupportedWarned = true;
+      DiagAPI.instance().warn("The current ContextManager does not implement attach(). The context will not be attached. Use a ContextManager that supports attach() (e.g. AsyncLocalStorageContextManager) or use with()/bind() instead.");
+    }
+    return NOOP_TOKEN;
+  }
+  _getContextManager() {
+    return getGlobal(API_NAME2) || NOOP_CONTEXT_MANAGER;
+  }
+  /** Disable and remove the global context manager */
+  disable() {
+    this._getContextManager().disable();
+    unregisterGlobal(API_NAME2, DiagAPI.instance());
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/context-utils.mjs
+var SPAN_KEY = createContextKey("OpenTelemetry Context Key SPAN");
+function getSpan(context) {
+  return context.getValue(SPAN_KEY) || void 0;
+}
+function getActiveSpan() {
+  return getSpan(ContextAPI.getInstance().active());
+}
+function setSpan(context, span2) {
+  return context.setValue(SPAN_KEY, span2);
+}
+function deleteSpan(context) {
+  return context.deleteValue(SPAN_KEY);
+}
+function setSpanContext(context, spanContext) {
+  return setSpan(context, new NonRecordingSpan(spanContext));
+}
+function getSpanContext(context) {
+  var _getSpan;
+  return (_getSpan = getSpan(context)) === null || _getSpan === void 0 ? void 0 : _getSpan.spanContext();
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/NoopTracer.mjs
+var contextApi = ContextAPI.getInstance();
+var NoopTracer = class {
+  startSpan(name31, options, context = contextApi.active()) {
+    if (Boolean(options === null || options === void 0 ? void 0 : options.root)) return new NonRecordingSpan();
+    const parentFromContext = context && getSpanContext(context);
+    if (isSpanContext(parentFromContext) && isSpanContextValid(parentFromContext)) return new NonRecordingSpan(parentFromContext);
+    else return new NonRecordingSpan();
+  }
+  startActiveSpan(name31, arg2, arg3, arg4) {
+    var _ctx;
+    let opts;
+    let ctx;
+    let fn;
+    if (arguments.length < 2) return;
+    else if (arguments.length === 2) fn = arg2;
+    else if (arguments.length === 3) {
+      opts = arg2;
+      fn = arg3;
+    } else {
+      opts = arg2;
+      ctx = arg3;
+      fn = arg4;
+    }
+    const parentContext = (_ctx = ctx) !== null && _ctx !== void 0 ? _ctx : contextApi.active();
+    const span2 = this.startSpan(name31, opts, parentContext);
+    const contextWithSpanSet = setSpan(parentContext, span2);
+    return contextApi.with(contextWithSpanSet, fn, void 0, span2);
+  }
+};
+function isSpanContext(spanContext) {
+  return spanContext !== null && typeof spanContext === "object" && "spanId" in spanContext && typeof spanContext["spanId"] === "string" && "traceId" in spanContext && typeof spanContext["traceId"] === "string" && "traceFlags" in spanContext && typeof spanContext["traceFlags"] === "number";
+}
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/ProxyTracer.mjs
+var NOOP_TRACER = new NoopTracer();
+var ProxyTracer = class {
+  constructor(provider, name31, version2, options) {
+    this._provider = provider;
+    this.name = name31;
+    this.version = version2;
+    this.options = options;
+  }
+  startSpan(name31, options, context) {
+    return this._getTracer().startSpan(name31, options, context);
+  }
+  startActiveSpan(_name, _options, _context, _fn) {
+    const tracer2 = this._getTracer();
+    return Reflect.apply(tracer2.startActiveSpan, tracer2, arguments);
+  }
+  /**
+  * Try to get a tracer from the proxy tracer provider.
+  * If the proxy tracer provider has no delegate, return a noop tracer.
+  */
+  _getTracer() {
+    if (this._delegate) return this._delegate;
+    const tracer2 = this._provider.getDelegateTracer(this.name, this.version, this.options);
+    if (!tracer2) return NOOP_TRACER;
+    this._delegate = tracer2;
+    return this._delegate;
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/status.mjs
+var SpanStatusCode = /* @__PURE__ */ (function(SpanStatusCode2) {
+  SpanStatusCode2[SpanStatusCode2["UNSET"] = 0] = "UNSET";
+  SpanStatusCode2[SpanStatusCode2["OK"] = 1] = "OK";
+  SpanStatusCode2[SpanStatusCode2["ERROR"] = 2] = "ERROR";
+  return SpanStatusCode2;
+})({});
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/NoopTracerProvider.mjs
+var NoopTracerProvider = class {
+  getTracer(_name, _version, _options) {
+    return new NoopTracer();
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace/ProxyTracerProvider.mjs
+var NOOP_TRACER_PROVIDER = new NoopTracerProvider();
+var ProxyTracerProvider = class {
+  /**
+  * Get a {@link ProxyTracer}
+  */
+  getTracer(name31, version2, options) {
+    var _this$getDelegateTrac;
+    return (_this$getDelegateTrac = this.getDelegateTracer(name31, version2, options)) !== null && _this$getDelegateTrac !== void 0 ? _this$getDelegateTrac : new ProxyTracer(this, name31, version2, options);
+  }
+  getDelegate() {
+    var _this$_delegate;
+    return (_this$_delegate = this._delegate) !== null && _this$_delegate !== void 0 ? _this$_delegate : NOOP_TRACER_PROVIDER;
+  }
+  /**
+  * Set the delegate tracer provider
+  */
+  setDelegate(delegate) {
+    this._delegate = delegate;
+  }
+  getDelegateTracer(name31, version2, options) {
+    var _this$_delegate2;
+    return (_this$_delegate2 = this._delegate) === null || _this$_delegate2 === void 0 ? void 0 : _this$_delegate2.getTracer(name31, version2, options);
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/api/trace.mjs
+var API_NAME3 = "trace";
+var TraceAPI = class TraceAPI2 {
+  /** Empty private constructor prevents end users from constructing a new instance of the API */
+  constructor() {
+    this._proxyTracerProvider = new ProxyTracerProvider();
+    this.wrapSpanContext = wrapSpanContext;
+    this.isSpanContextValid = isSpanContextValid;
+    this.deleteSpan = deleteSpan;
+    this.getSpan = getSpan;
+    this.getActiveSpan = getActiveSpan;
+    this.getSpanContext = getSpanContext;
+    this.setSpan = setSpan;
+    this.setSpanContext = setSpanContext;
+  }
+  /** Get the singleton instance of the Trace API */
+  static getInstance() {
+    if (!this._instance) this._instance = new TraceAPI2();
+    return this._instance;
+  }
+  /**
+  * Set the current global tracer.
+  *
+  * @returns true if the tracer provider was successfully registered, else false
+  */
+  setGlobalTracerProvider(provider) {
+    const success = registerGlobal(API_NAME3, this._proxyTracerProvider, DiagAPI.instance());
+    if (success) this._proxyTracerProvider.setDelegate(provider);
+    return success;
+  }
+  /**
+  * Returns the global tracer provider.
+  */
+  getTracerProvider() {
+    return getGlobal(API_NAME3) || this._proxyTracerProvider;
+  }
+  /**
+  * Returns a tracer from the global tracer provider.
+  */
+  getTracer(name31, version2) {
+    return this.getTracerProvider().getTracer(name31, version2);
+  }
+  /** Remove the global tracer provider */
+  disable() {
+    unregisterGlobal(API_NAME3, DiagAPI.instance());
+    this._proxyTracerProvider = new ProxyTracerProvider();
+  }
+};
+
+// ../../../../node_modules/@opentelemetry/api/dist/trace-api.mjs
+var trace = TraceAPI.getInstance();
+
 // ../../../../node_modules/@eltjs/elt/dist/core/raised-failure.js
 var RaisedFailure = class extends Error {
   name = "RaisedFailure";
@@ -46287,6 +46975,7 @@ var ClaimedStates = class {
 };
 
 // ../../../../node_modules/@eltjs/elt/dist/core/pipeline.js
+var tracer = trace.getTracer("@eltjs/elt");
 var stopGraceMs = 1e3;
 var discoveryLimitMs = 10 * 6e4;
 var retryLimit = 5;
@@ -46895,23 +47584,46 @@ var Pipeline = class {
       begun = { error };
     }
     await using _record = "record" in begun ? begun.record : void 0;
-    return await passChannels.start.runStores(new PassStarted(connection), async () => {
-      let ended;
+    return await tracer.startActiveSpan("elt.pass", { attributes: { "elt.connection": connection.name } }, async (span2) => {
       try {
-        ended = "error" in begun ? this.#unread(connection, declared, begun.error) : await this.#read(connection, begun.record, asked, unread, signal, committed, snapshots);
-      } catch (error) {
-        passChannels.unrecorded.publish(new PassUnrecorded(connection, { kind: "broken", error }));
-        throw error;
+        return await passChannels.start.runStores(new PassStarted(connection), async () => {
+          let ended;
+          try {
+            ended = "error" in begun ? this.#unread(connection, declared, begun.error) : await this.#read(connection, begun.record, asked, unread, signal, committed, snapshots);
+          } catch (error) {
+            span2.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: errorMessage(error)
+            });
+            passChannels.unrecorded.publish(new PassUnrecorded(connection, { kind: "broken", error }));
+            throw error;
+          }
+          if ("upstreams" in ended) {
+            const failed = ended.heard.outcomes.flatMap(({ copy, failures }) => failures.length > 0 ? [copy.id ?? copy.from.name] : []);
+            if (failed.length > 0)
+              span2.setStatus({
+                code: SpanStatusCode.ERROR,
+                message: `${failed.join(", ")} did not load completely`
+              });
+            passChannels.finish.publish(ended.heard);
+            this.#recorded(connection, ended.upstreams);
+          } else {
+            const { end } = ended.heard;
+            if (end.kind !== "broken")
+              span2.setAttribute("elt.failure_type", end.failureType);
+            span2.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: errorMessage(end.error)
+            });
+            passChannels.unrecorded.publish(ended.heard);
+          }
+          if (ended.escalated !== void 0)
+            throw ended.escalated;
+          return ended.result;
+        });
+      } finally {
+        span2.end();
       }
-      const { heard, result, escalated } = ended;
-      if ("upstreams" in ended) {
-        passChannels.finish.publish(heard);
-        this.#recorded(connection, ended.upstreams);
-      } else
-        passChannels.unrecorded.publish(heard);
-      if (escalated !== void 0)
-        throw escalated;
-      return result;
     });
   }
   // A pass whose start the history could not record: it reads nothing, so
@@ -47067,7 +47779,21 @@ var Pipeline = class {
       await using record3 = await this.history.begin(connection, stopped2, this.#now(), { signal, clock: this.#clock });
       await record3.fail(error, failureType2, this.#now());
     }
-    passChannels.failure.publish(new PassFailed(connection, error, failureType2));
+    const at = this.#now();
+    tracer.startActiveSpan("elt.pass", {
+      startTime: at,
+      attributes: {
+        "elt.connection": connection.name,
+        "elt.failure_type": failureType2
+      }
+    }, (span2) => {
+      span2.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: errorMessage(error)
+      });
+      passChannels.failure.publish(new PassFailed(connection, error, failureType2));
+      span2.end(at);
+    });
   }
   // The streams of a source as it describes them now, within
   // discoveryLimitMs on the pipeline's clock. A discovery that the limit
@@ -51965,7 +52691,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.106",
+  version: "0.24.107",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -52003,10 +52729,10 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.106"
+    "@eltjs/elt": "^0.24.107"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.106",
+    "@eltjs/elt-sqlite": "^0.24.107",
     "@zukhruf/fs": "^0.8.859",
     "@zukhruf/sqlite-open": "^0.8.859",
     "gpt-tokenizer": "^4.1.2"
@@ -52199,7 +52925,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.106",
+  version: "0.24.107",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -52249,9 +52975,9 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.106",
-    "@eltjs/elt": "^0.24.106",
-    "@eltjs/embedding": "^0.24.106",
+    "@eltjs/chunking": "^0.24.107",
+    "@eltjs/elt": "^0.24.107",
+    "@eltjs/embedding": "^0.24.107",
     "@zukhruf/async": "^0.8.859",
     "@zukhruf/schema-drift": "^0.8.859",
     "@zukhruf/sql": "^0.8.859",
@@ -52260,9 +52986,9 @@ var package_default2 = {
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.106",
-    "@eltjs/elt-sqlite": "^0.24.106",
-    "@eltjs/elt-sqlserver": "^0.24.106",
+    "@eltjs/elt-postgresql": "^0.24.107",
+    "@eltjs/elt-sqlite": "^0.24.107",
+    "@eltjs/elt-sqlserver": "^0.24.107",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -52281,9 +53007,9 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.106",
-    "@eltjs/elt-sqlite": "^0.24.106",
-    "@eltjs/elt-sqlserver": "^0.24.106",
+    "@eltjs/elt-postgresql": "^0.24.107",
+    "@eltjs/elt-sqlite": "^0.24.107",
+    "@eltjs/elt-sqlserver": "^0.24.107",
     "@types/mssql": "^12.3.2",
     "@zukhruf/fs": "^0.8.859",
     "@zukhruf/parameterized-test": "^0.8.859",
@@ -53075,7 +53801,7 @@ function handleFetchError4({ error, url: url2, requestBodyValues }) {
   }
   return error;
 }
-var VERSION7 = "5.0.92";
+var VERSION8 = "5.0.92";
 function normalizeHeaders5(headers) {
   if (headers == null) return {};
   const normalized = {};
@@ -53535,7 +54261,7 @@ var getOriginalFetch$23 = () => globalThis.fetch;
 var getFromApi5 = async ({ url: url2, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
   try {
     const requestFetch = fetch2 ?? getOriginalFetch$23();
-    const requestHeaders = withUserAgentSuffix5(credentialedOrigin !== void 0 && !isSameOrigin5(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION7}`, getRuntimeEnvironmentUserAgent5());
+    const requestHeaders = withUserAgentSuffix5(credentialedOrigin !== void 0 && !isSameOrigin5(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION8}`, getRuntimeEnvironmentUserAgent5());
     const response = validateUrl ? await fetchWithValidatedRedirects5({
       url: url2,
       headers: requestHeaders,
@@ -54812,7 +55538,7 @@ var postToApi5 = async ({ url: url2, headers = {}, body, successfulResponseHandl
   try {
     const response = await fetch2(url2, {
       method: "POST",
-      headers: withUserAgentSuffix5(headers, `ai-sdk-provider-utils/${VERSION7}`, getRuntimeEnvironmentUserAgent5()),
+      headers: withUserAgentSuffix5(headers, `ai-sdk-provider-utils/${VERSION8}`, getRuntimeEnvironmentUserAgent5()),
       body: body.content,
       signal: abortSignal
     });
@@ -59275,7 +60001,7 @@ var gatewayTools2 = {
 async function getVercelRequestId2() {
   return (0, import_oidc2.getContext)().headers?.["x-vercel-id"];
 }
-var VERSION8 = "4.0.167";
+var VERSION9 = "4.0.167";
 var AI_GATEWAY_PROTOCOL_VERSION2 = "0.0.1";
 var gatewayClientSecretResponseSchema2 = lazySchema3(() => zodSchema4(z3.object({
   token: z3.string(),
@@ -59293,7 +60019,7 @@ function createGateway2(options = {}) {
     [GATEWAY_AUTH_METHOD_HEADER2]: auth.authMethod,
     ...options.teamIdOrSlug != null ? { [VERCEL_AI_GATEWAY_TEAM_HEADER2]: options.teamIdOrSlug } : {},
     ...options.headers
-  }, `ai-sdk-gateway/${VERSION8}`);
+  }, `ai-sdk-gateway/${VERSION9}`);
   const getHeaders = async (onResolved) => {
     try {
       const headers = createAuthHeaders(await getGatewayAuthToken2(options));
@@ -60162,11 +60888,11 @@ function resolveEmbeddingModel2(model) {
 function getGlobalProvider2() {
   return asProviderV42(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway2);
 }
-var VERSION9 = "7.1.5";
+var VERSION10 = "7.1.5";
 var download2 = async ({ url: url2, maxBytes, abortSignal, fetch: fetch2 }) => {
   const urlText = url2.toString();
   try {
-    const headers = withUserAgentSuffix5({}, `ai-sdk/${VERSION9}`, getRuntimeEnvironmentUserAgent5());
+    const headers = withUserAgentSuffix5({}, `ai-sdk/${VERSION10}`, getRuntimeEnvironmentUserAgent5());
     const response = await fetchUntrustedUrl4({
       url: urlText,
       headers,
@@ -60574,7 +61300,7 @@ function augmentEvent2(event, telemetry, filterContext = false) {
     recordInputs: telemetry.recordInputs,
     recordOutputs: telemetry.recordOutputs,
     functionId: telemetry.functionId,
-    aiVersion: VERSION9
+    aiVersion: VERSION10
   });
   if (filterContext && event != null && typeof event === "object" && "runtimeContext" in event) augmentedEvent.runtimeContext = filterIncludedContext2({
     context: event.runtimeContext,
@@ -61740,7 +62466,7 @@ async function embed({ model: modelArg, value: value3, dimensions, providerOptio
   });
   const resolvedOnStart = onStart ?? experimental_onStart;
   const resolvedOnEnd = onEnd ?? experimental_onEnd;
-  const headersWithUserAgent = withUserAgentSuffix5(headers ?? {}, `ai/${VERSION9}`);
+  const headersWithUserAgent = withUserAgentSuffix5(headers ?? {}, `ai/${VERSION10}`);
   const callId = generateCallId();
   const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
   const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
@@ -61891,7 +62617,7 @@ async function embedMany2({ model: modelArg, values, dimensions, maxParallelCall
   });
   const resolvedOnStart = onStart ?? experimental_onStart;
   const resolvedOnEnd = onEnd ?? experimental_onEnd;
-  const headersWithUserAgent = withUserAgentSuffix5(headers ?? {}, `ai/${VERSION9}`);
+  const headersWithUserAgent = withUserAgentSuffix5(headers ?? {}, `ai/${VERSION10}`);
   const callId = generateCallId();
   const telemetryDispatcher = createRestrictedTelemetryDispatcher$32({ telemetry });
   const runInTracingChannelSpan = telemetryDispatcher.runInTracingChannelSpan ?? (async ({ execute }) => await execute());
@@ -66262,7 +66988,7 @@ function getVercelRuntimeOidcToken() {
     environmentVariableName: "VERCEL_OIDC_TOKEN"
   })?.trim() || void 0;
 }
-var VERSION10 = "4.0.180";
+var VERSION11 = "4.0.180";
 var AI_GATEWAY_PROTOCOL_VERSION3 = "0.0.1";
 var DEFAULT_GATEWAY_ORIGIN = "https://ai-gateway.vercel.sh";
 var DEFAULT_GATEWAY_BASE_URL = `${DEFAULT_GATEWAY_ORIGIN}/v4/ai`;
@@ -66293,7 +67019,7 @@ function createGateway3(options = {}) {
       ...oidcToken != null ? { [VERCEL_OIDC_TOKEN_HEADER]: oidcToken } : {},
       ...options.teamIdOrSlug != null ? { [VERCEL_AI_GATEWAY_TEAM_HEADER3]: options.teamIdOrSlug } : {},
       ...options.headers
-    }, `ai-sdk-gateway/${VERSION10}`);
+    }, `ai-sdk-gateway/${VERSION11}`);
   };
   const getHeaders = async (onResolved) => {
     try {
