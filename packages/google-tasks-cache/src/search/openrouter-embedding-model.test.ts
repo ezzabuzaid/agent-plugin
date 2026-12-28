@@ -5,6 +5,7 @@ import { type TestContext, test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
+import { waitFor } from '@zukhruf/testing/async';
 import { Msw } from '@zukhruf/testing/msw';
 import { HttpResponse, http } from 'msw';
 
@@ -230,8 +231,8 @@ async function everyTextAsked(
   inputs: readonly string[][],
   texts: number,
 ) {
-  await t.waitFor(() => assert.equal(inputs.flat().length, texts), {
-    timeout: 10_000,
+  await waitFor(() => assert.equal(inputs.flat().length, texts), {
+    signal: t.signal,
   });
 }
 
