@@ -336,3 +336,239 @@ test('a bundle file that starts with a hashbang is written executable', async ()
 
   assert.equal((await stat(outfile)).mode & 0o111, 0o111);
 });
+
+/** A project whose build file splits two entries, the first a program with a #! line, each with its own banner. */
+async function bannerProject() {
+  const folder = await new TemporaryFiles().directory('bundle-', {
+    files: {
+      'shared.ts': 'export const shared = 1;\n',
+      'cli.ts':
+        "#!/usr/bin/env node\nimport { shared } from './shared.ts';\nconsole.log('cli ' + shared);\n",
+      'plain.ts':
+        "import { shared } from './shared.ts';\nconsole.log('plain', shared);\n",
+      'build.mjs': `import { bundleCommand, bundleOptions } from ${JSON.stringify(bundleModule)};
+const root = import.meta.dirname;
+await bundleCommand({
+  ...bundleOptions(
+    {
+      root,
+      entries: [root + '/cli.ts', root + '/plain.ts'],
+      outdir: root + '/bundle',
+      entryBanners: {
+        [root + '/cli.ts']: ['// cli: line one', '// cli: line two'],
+        [root + '/plain.ts']: ['// plain: its contract'],
+      },
+    },
+    ['// every file'],
+  ),
+  loader: { '.wasm': 'file' },
+});
+`,
+    },
+  });
+  return {
+    path: folder.path,
+    build: (...args: string[]) => {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        ['build.mjs', ...args],
+        { cwd: folder.path, encoding: 'utf8' },
+      );
+      return { status, stdout, stderr };
+    },
+    [Symbol.asyncDispose]: () => folder[Symbol.asyncDispose](),
+  };
+}
+
+// Breaks when an entry's banner reaches another output, as esbuild's own banner
+// does, when the every-file banner is lost, or when a #! line leaves line 1.
+test('each entry file of a split bundle starts with its own banner, and a chunk has only the every-file banner', async () => {
+  await using probe = await bannerProject();
+
+  const written = probe.build();
+
+  assert.deepEqual(written, passed);
+  const bundle = join(probe.path, 'bundle');
+  const lines = async (path: string) =>
+    (await readFile(join(bundle, path), 'utf8')).split('\n');
+  const cli = await lines('cli.mjs');
+  const plain = await lines('plain.mjs');
+  assert.deepEqual(cli.slice(0, 4), [
+    '#!/usr/bin/env node',
+    '// cli: line one',
+    '// cli: line two',
+    '// every file',
+  ]);
+  assert.deepEqual(plain.slice(0, 2), [
+    '// plain: its contract',
+    '// every file',
+  ]);
+  assert.doesNotMatch(cli.join('\n'), /\/\/ plain:/);
+  assert.doesNotMatch(plain.join('\n'), /\/\/ cli:/);
+  const names = await readdir(join(bundle, 'chunks'));
+  const chunks = await Promise.all(
+    names.map((name) => lines(join('chunks', name))),
+  );
+  assert.deepEqual(
+    chunks.map(([first]) => first),
+    ['// every file'],
+  );
+  assert.doesNotMatch(chunks.flat().join('\n'), /\/\/ (cli|plain):/);
+});
+
+// Breaks when the banner goes above the #! line or the mode is read from bytes
+// that no longer start with it: the shell then cannot run the file.
+test('an entry with a #! line and its own banner runs as a program', async () => {
+  await using probe = await bannerProject();
+  probe.build();
+
+  const stdout = execFileSync(join(probe.path, 'bundle/cli.mjs'), {
+    encoding: 'utf8',
+  });
+
+  assert.equal(stdout, 'cli 1\n');
+});
+
+// Breaks when the check compares with esbuild's bytes instead of the written
+// ones: every entry is then stale, or a changed banner is not seen.
+test('--check passes on the entry banners it wrote and names the one entry whose banner changed on disk', async () => {
+  await using probe = await bannerProject();
+  probe.build();
+  const fresh = probe.build('--check');
+  const plain = join(probe.path, 'bundle/plain.mjs');
+  const text = await readFile(plain, 'utf8');
+  await writeFile(plain, text.replace('its contract', 'an old contract'));
+
+  const changed = probe.build('--check');
+
+  assert.deepEqual(fresh, passed);
+  assert.deepEqual(changed, staleReport('bundle/plain.mjs'));
+});
+
+// Breaks when the check ignores the banners of the options it is given: a new
+// banner in the build file would then never reach the committed bundle.
+test('a changed entry banner in the options makes that entry alone stale until it is written', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-', {
+    files: { 'a.ts': "console.log('a');\n", 'b.ts': "console.log('b');\n" },
+  });
+  const outdir = join(folder.path, 'bundle');
+  const options = (contract: string) =>
+    bundleOptions({
+      root: folder.path,
+      entries: ['./a.ts', './b.ts'],
+      outdir,
+      entryBanners: { './a.ts': [contract], './b.ts': ['// b'] },
+    });
+  await writeBundle(options('// old'));
+
+  const before = await staleFiles(options('// new'));
+  await writeBundle(options('// new'));
+  const after = await staleFiles(options('// new'));
+
+  assert.deepEqual(before, [join(outdir, 'a.mjs')]);
+  assert.deepEqual(after, []);
+});
+
+// Breaks when an entry is found by its path under the link while esbuild names
+// it from the real folder: the entry then has no banner.
+test('an entry of a root reached through a link gets its banner', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-', {
+    files: { 'deep/real/a.ts': "console.log('a');\n" },
+  });
+  const root = join(folder.path, 'link');
+  await symlink(join(folder.path, 'deep/real'), root);
+  const entry = join(root, 'a.ts');
+
+  await writeBundle(
+    bundleOptions({
+      root,
+      entries: [entry],
+      outdir: join(root, 'bundle'),
+      entryBanners: { [entry]: ['// a'] },
+    }),
+  );
+
+  const text = await readFile(join(root, 'bundle/a.mjs'), 'utf8');
+  assert.ok(text.startsWith('// a\n'));
+});
+
+// Breaks when a mistyped key is dropped: its entry would ship with no banner.
+test('an entry banner for a file that is not an entry is refused by name', () => {
+  assert.throws(
+    () =>
+      bundleOptions({
+        root: '/project',
+        entries: ['/project/a.ts'],
+        outdir: '/project/bundle',
+        entryBanners: { 'a.ts': ['// a'] },
+      }),
+    { name: 'TypeError', message: /the key "a\.ts", which is not one of/ },
+  );
+});
+
+// Breaks when an entry that esbuild resolves to another path loses its banner in silence.
+test('a banner whose entry is written without its extension is refused, and nothing is written', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-', {
+    files: { 'a.ts': "console.log('a');\n" },
+  });
+  const outdir = join(folder.path, 'bundle');
+  const options = bundleOptions({
+    root: folder.path,
+    entries: ['./a'],
+    outdir,
+    entryBanners: { './a': ['// a'] },
+  });
+
+  await assert.rejects(writeBundle(options), /No output file .* "\.\/a"/);
+
+  assert.equal(existsSync(outdir), false);
+});
+
+// Breaks when a build file that is not type-checked loses its header in silence.
+test('a build file that gives entryBanners to a single-file bundle is refused, and nothing is written', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-', {
+    files: {
+      'main.js': "console.log('one');\n",
+      'build.mjs': `import { bundleCommand, bundleOptions } from ${JSON.stringify(bundleModule)};
+const root = import.meta.dirname;
+await bundleCommand(
+  bundleOptions({ root, entry: root + '/main.js', outfile: root + '/main.mjs', entryBanners: { [root + '/main.js']: ['// main'] } }),
+);
+`,
+    },
+  });
+
+  const { status, stderr } = spawnSync(process.execPath, ['build.mjs'], {
+    cwd: folder.path,
+    encoding: 'utf8',
+  });
+
+  assert.equal(status, 1);
+  assert.match(stderr, /TypeError: entryBanners is for a split bundle/);
+  assert.equal(existsSync(join(folder.path, 'main.mjs')), false);
+});
+
+// Breaks when a source map is written for a file whose lines the banner moved.
+test('a source map beside an entry banner is refused, and nothing is written', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-', {
+    files: { 'a.ts': "console.log('a');\n" },
+  });
+  const entry = join(folder.path, 'a.ts');
+  const outdir = join(folder.path, 'bundle');
+  const options = {
+    ...bundleOptions({
+      root: folder.path,
+      entries: [entry],
+      outdir,
+      entryBanners: { [entry]: ['// a'] },
+    }),
+    sourcemap: true,
+  };
+
+  await assert.rejects(
+    writeBundle(options),
+    /with entryBanners or with sourcemap, not both/,
+  );
+
+  assert.equal(existsSync(outdir), false);
+});
