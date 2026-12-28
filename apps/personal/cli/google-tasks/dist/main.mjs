@@ -16633,12 +16633,12 @@ var require_debug = __commonJS({
     exports.formatters = {};
     var prevTime;
     function selectColor(namespace) {
-      var hash10 = 0, i;
+      var hash11 = 0, i;
       for (i in namespace) {
-        hash10 = (hash10 << 5) - hash10 + namespace.charCodeAt(i);
-        hash10 |= 0;
+        hash11 = (hash11 << 5) - hash11 + namespace.charCodeAt(i);
+        hash11 |= 0;
       }
-      return exports.colors[Math.abs(hash10) % exports.colors.length];
+      return exports.colors[Math.abs(hash11) % exports.colors.length];
     }
     function createDebug(namespace) {
       function debug() {
@@ -18620,7 +18620,7 @@ var require_lib203 = __commonJS({
 import { mkdirSync as mkdirSync2 } from "node:fs";
 import { join as join9 } from "node:path";
 import { parseArgs } from "node:util";
-import { open as open25 } from "@zukhruf/sqlite-open";
+import { open as open26 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
 var textDecoder = new TextDecoder();
@@ -41797,14 +41797,15 @@ function decode2(key, format, stored2) {
 
 // ../../../../node_modules/@eltjs/elt/dist/core/computed-position.js
 var computedPosition = {
-  version: 2,
+  version: 3,
   encode: (position) => position,
   decode(version2, json3) {
-    if (version2 !== 2)
+    if (version2 !== 2 && version2 !== 3)
       throw new TypeError(`A computed position of version ${version2} is unknown`);
-    if (jsonObject(json3) && typeof json3.fingerprint === "string" && Array.isArray(json3.inputs) && json3.inputs.every(isInput) && isIdentities(json3.outputs))
+    if (jsonObject(json3) && typeof json3.fingerprint === "string" && Array.isArray(json3.inputs) && json3.inputs.every(isInput) && isIdentities(json3.outputs) && (version2 === 2 || isNames(json3.reads)))
       return {
         fingerprint: json3.fingerprint,
+        reads: isNames(json3.reads) ? json3.reads : null,
         inputs: json3.inputs,
         outputs: json3.outputs
       };
@@ -41813,6 +41814,9 @@ var computedPosition = {
 };
 function isInput(json3) {
   return jsonObject(json3) && typeof json3.identity === "string" && typeof json3.epoch === "string" && typeof json3.mark === "number";
+}
+function isNames(json3) {
+  return Array.isArray(json3) && json3.every((name31) => typeof name31 === "string");
 }
 function isIdentities(json3) {
   return jsonObject(json3) && Object.values(json3).every((identity) => typeof identity === "string");
@@ -41828,7 +41832,7 @@ async function fromPosition({ log, rule, status: status2, trigger, signal }, com
     throw error;
   });
   const position = claimed.checkpoint?.position;
-  const kept = position === void 0 || inputs === null || position.fingerprint !== fingerprint || !isDeepStrictEqual(position.outputs, outputs) ? null : still(position.inputs, inputs);
+  const kept = position === void 0 || inputs === null || position.fingerprint !== fingerprint || !isDeepStrictEqual(position.reads, rule.reads) || !isDeepStrictEqual(position.outputs, outputs) ? null : still(position.inputs, inputs);
   if (kept !== null && !await changed(log, kept, trigger)) {
     await status2.current();
     return;
@@ -41843,7 +41847,12 @@ async function fromPosition({ log, rule, status: status2, trigger, signal }, com
   if (written === null)
     return;
   try {
-    await claimed.commit({ fingerprint, inputs: marked, outputs: written });
+    await claimed.commit({
+      fingerprint,
+      reads: rule.reads,
+      inputs: marked,
+      outputs: written
+    });
   } catch (error) {
     if (!(error instanceof CheckpointFencedError))
       throw error;
@@ -42354,13 +42363,15 @@ var DerivedDatasetsError = class extends AggregateError {
     super(errors4, sentences(copies, errors4.map(({ message }) => message).join("; ")), { cause: errors4[0] });
   }
 };
-function knownReads({ inputs, among, sameStore, key }) {
+function knownReads({ into: own2, inputs, tables = [], among, sameStore, key }) {
+  const datasets = among.filter((dataset) => {
+    const made = new Set(dataset.relations.map((name31) => key(name31)));
+    return inputs.some(({ into, relations }) => sameStore(dataset.into, into) && relations.some((name31) => made.has(key(name31))));
+  });
   return {
     kind: "known",
-    datasets: among.filter((dataset) => {
-      const made = new Set(dataset.relations.map((name31) => key(name31)));
-      return inputs.some(({ into, relations }) => sameStore(dataset.into, into) && relations.some((name31) => made.has(key(name31))));
-    })
+    datasets,
+    names: inputs.every(({ into }) => sameStore(own2, into)) ? [...inputs.flatMap(({ relations }) => relations), ...tables] : null
   };
 }
 var DerivedDataset = class {
@@ -42371,6 +42382,79 @@ var DerivedDataset = class {
   validate(_options) {
   }
 };
+
+// ../../../../node_modules/@eltjs/elt/dist/core/computed-definition.js
+async function computedDefinition({ from, rule }) {
+  return JSON.stringify([
+    from,
+    rule.key.name,
+    rule.reads,
+    [rule.output, rule instanceof TableRule ? rule.place : {}].map((columns2) => Object.entries(columns2).map(([name31, column2]) => [
+      name31,
+      column2.type,
+      ...column2.type === "vector" ? [column2.dimensions] : []
+    ])),
+    await rule.fingerprint()
+  ]);
+}
+
+// ../../../../node_modules/@eltjs/elt/dist/core/derived-lineage.js
+import { hash as hash3 } from "node:crypto";
+var notKnown = { reads: null, fingerprint: null };
+var LineageStore = class {
+};
+function lineageRow(row, { raw, key, stored: stored2 }) {
+  const dataset = String(row.dataset);
+  if (row.relations !== null)
+    return {
+      dataset,
+      relations: storedNames(row.relations),
+      ...storedLineage(row.reads, row.fingerprint)
+    };
+  if (row.kind === "view")
+    return { dataset, relations: [dataset], ...notKnown };
+  const told2 = stored2.has(key(raw(dataset))) || !stored2.has(key(dataset));
+  const parts = `${dataset}_parts`;
+  return {
+    dataset,
+    relations: told2 ? [dataset, raw(dataset), parts, raw(parts)] : null,
+    ...notKnown
+  };
+}
+function storedLineage(reads, fingerprint) {
+  if (reads === null)
+    return notKnown;
+  if (fingerprint !== null && typeof fingerprint !== "string")
+    throw new TypeError("derived_lineage gave a fingerprint that is not text");
+  return { reads: storedNames(reads), fingerprint };
+}
+function storedNames(value3) {
+  const names3 = typeof value3 === "string" ? JSON.parse(value3) : value3;
+  if (!Array.isArray(names3) || !names3.every((name31) => typeof name31 === "string"))
+    throw new TypeError("derived_lineage gave names that are not a list");
+  return names3;
+}
+function withAllBelow(rows, names3, key) {
+  const found = /* @__PURE__ */ new Set();
+  const left = [...names3];
+  for (let name31 = left.pop(); name31 !== void 0; name31 = left.pop()) {
+    const at = key(name31);
+    const row = rows.get(at);
+    if (row === void 0 || found.has(at))
+      continue;
+    found.add(at);
+    left.push(...row.reads ?? []);
+  }
+  return found;
+}
+function lineageFingerprint(definition, reads) {
+  if (reads.some(({ fingerprint }) => fingerprint === null))
+    return null;
+  return hash3("sha256", JSON.stringify([
+    definition,
+    reads.map(({ name: name31, fingerprint }) => fingerprint === void 0 ? [name31] : [name31, fingerprint])
+  ]));
+}
 
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-status.js
 var DerivedStatus = class {
@@ -42687,7 +42771,7 @@ function freeName(name31, isTaken) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/identifiers.js
-import { hash as hash3 } from "node:crypto";
+import { hash as hash4 } from "node:crypto";
 
 // ../../../../node_modules/@eltjs/elt/dist/state/sync-history-relations.js
 var attempt = {
@@ -42785,6 +42869,16 @@ var syncHistoryRelations = {
     }
   }
 };
+var derivedLineageRelation = {
+  name: "derived_lineage",
+  description: "One row per derived dataset, a view or a computed dataset, and what it was made from when its last refresh ended. Compare two values of fingerprint to learn whether the definition of the dataset, or of anything below it, changed between them. It does not tell whether the refreshes succeeded; read derived_status for that, of the dataset and of each one below it.",
+  columns: {
+    dataset: "Name of the dataset, as in derived_status.",
+    relations: "Names of the relations that the dataset makes, its own name first, by each of which another dataset can read it.",
+    reads: "Names of the relations that the dataset reads itself: a derived dataset by its name in this relation, and any other name is a table or view that a copy or the host made. NULL while that is not known: a refresh runs or failed since the dataset changed, or the store cannot tell. An empty list is a dataset that reads nothing.",
+    fingerprint: "SHA-256 of the definition of the dataset, its SQL or its rule with what the rule reads, and of each name in reads with its own fingerprint, so it covers all that is below. NULL while something below is not known."
+  }
+};
 
 // ../../../../node_modules/@eltjs/elt/dist/core/reader-relation.js
 var readerCatalog = Object.freeze({
@@ -42799,9 +42893,13 @@ var readerCatalog = Object.freeze({
 });
 
 // ../../../../node_modules/@eltjs/elt/dist/core/identifiers.js
-var published = [readerCatalog, ...Object.values(syncHistoryRelations)];
+var published = [
+  readerCatalog,
+  ...Object.values(syncHistoryRelations),
+  derivedLineageRelation
+];
 function shortHash(name31) {
-  return hash3("sha256", name31).slice(0, 8);
+  return hash4("sha256", name31).slice(0, 8);
 }
 function sanitize(name31) {
   const clean = name31.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\s+/gu, "_").replace(/\W/gu, "_").replace(/^_(?=elt_)/i, "");
@@ -42897,7 +42995,7 @@ function assertInPartition(stream, partition, value3) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/pipeline.js
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 
 // ../../../../node_modules/@eltjs/elt/dist/core/raised-failure.js
 var RaisedFailure = class extends Error {
@@ -43085,8 +43183,24 @@ var DerivedGraph = class {
         if (next === void 0 || signal?.aborted === true)
           return;
         left.delete(next.dataset);
-        yield next;
-        progress.refreshed.push(next.dataset);
+        yield {
+          ...next,
+          members: this.#members(next.dataset, progress, signal)
+        };
+      }
+    } catch (error) {
+      if (signal?.aborted !== true)
+        throw error;
+    }
+  }
+  async *#members(dataset, progress, signal) {
+    try {
+      for (const member of declaredMembers(dataset)) {
+        yield {
+          member,
+          reads: await this.#answer(member, progress, "turn", signal)
+        };
+        progress.refreshed.push(member);
       }
     } catch (error) {
       if (signal?.aborted !== true)
@@ -43104,41 +43218,39 @@ var DerivedGraph = class {
       for (const dataset2 of left) {
         const reads = await this.#reads(dataset2, progress, again, signal);
         if (reads.complete && reads.datasets.isDisjointFrom(left))
-          return { dataset: dataset2, members: reads.members, circle: void 0 };
+          return { dataset: dataset2, circle: void 0 };
         answers.set(dataset2, reads);
       }
     const [first] = answers;
     if (first === void 0)
       return void 0;
-    const [dataset, { members }] = first;
+    const [dataset] = first;
     const waiting = new Map([...answers].map(([reader2, { datasets }]) => [reader2, datasets]).filter(([, datasets]) => !datasets.isDisjointFrom(left)));
-    return { dataset, members, circle: circle(dataset, waiting) };
+    return { dataset, circle: circle(dataset, waiting) };
   }
   // What a member of a composite reads of the composite is no input of it:
   // its members refresh in their own order (ADR 0034).
   async #reads(dataset, progress, again, signal) {
     const datasets = /* @__PURE__ */ new Set();
-    const members = [];
     let complete = true;
     for (const member of declaredMembers(dataset)) {
       const reads = await this.#answer(member, progress, again, signal);
       if (reads.kind !== "known")
         complete = false;
-      members.push({ member, reads: told(reads) });
       for (const read of told(reads)) {
         const node = this.#nodes.get(read);
         if (node !== void 0 && !(node === dataset && node instanceof CompositeDataset))
           datasets.add(node);
       }
     }
-    return { datasets, members, complete };
+    return { datasets, complete };
   }
   // The answer that dataset gave, or a new one when it gave none or when a
   // refresh since then can have changed it: for missing the one of its maker,
-  // for unknown any. An unknown one is asked again once in an order, so the
-  // questions grow with the datasets and not with their square. The turn of the
-  // event loop before each question lets a stop in, since a store such as
-  // SQLite answers in the turn that asks it.
+  // for unknown any. An unknown one is asked again once in an order, and once
+  // more at its turn, so the questions grow with the datasets and not with
+  // their square. The turn of the event loop before each question lets a stop
+  // in, since a store such as SQLite answers in the turn that asks it.
   async #answer(dataset, progress, again, signal) {
     const known = this.#known.get(dataset);
     if (known !== void 0)
@@ -43147,7 +43259,7 @@ var DerivedGraph = class {
     const given = answers.get(dataset);
     if (given !== void 0) {
       const since = refreshed.slice(given.after);
-      const changed2 = given.reads.kind === "missing" ? told(given.reads).some((maker) => since.some((done) => done === this.#nodes.get(maker))) : again === "unknown" && since.length > 0 && !given.twice;
+      const changed2 = given.reads.kind === "missing" ? told(given.reads).some((maker) => since.includes(maker)) : since.length > 0 && (again === "turn" || again === "unknown" && !given.twice);
       if (!changed2)
         return given.reads;
     }
@@ -43191,6 +43303,82 @@ function circle(first, waiting) {
   return [...names3, next.name];
 }
 
+// ../../../../node_modules/@eltjs/elt/dist/core/lineage-recorder.js
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
+var LineageRecorder = class {
+  #datasets;
+  #signal;
+  constructor({ datasets, signal }) {
+    this.#datasets = datasets;
+    this.#signal = signal;
+  }
+  // Runs refresh, which refreshes dataset. When dataset is made from something
+  // else than its row says, the row and those of the datasets above it are not
+  // known from before the refresh until each one ended, so a process that stops
+  // in between leaves no row that is wrong. Each change regards the rows of its
+  // own transaction, since another pipeline can write them during a round.
+  async refresh(dataset, answer, refresh) {
+    const [name31] = dataset.relations;
+    if (name31 === void 0) {
+      await refresh();
+      return;
+    }
+    const store = dataset.into.lineage();
+    const key = (relation) => store.key(relation);
+    const recorded = { dataset: name31, relations: dataset.relations };
+    const names3 = answer.kind === "known" ? answer.names : null;
+    const [read, defined] = await Promise.allSettled([
+      store.read(this.#signal),
+      names3 === null ? null : dataset.definition()
+    ]);
+    if (read.status === "rejected")
+      throw read.reason;
+    const definition = defined.status === "fulfilled" ? defined.value : null;
+    const declared = this.#datasets.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1).map((first) => ({ dataset: first, relations })));
+    const made = (now2) => ({
+      ...recorded,
+      ...names3 === null ? notKnown : lineage({ name: name31, names: names3, definition, declared, rows: now2, key })
+    });
+    const before = made(read.value);
+    if (read.value.some((row) => isDeepStrictEqual3(row, before))) {
+      await refresh();
+      return;
+    }
+    await store.change((now2) => [{ ...recorded, ...notKnown }, ...outdated(recorded, now2, key)], this.#signal);
+    await refresh();
+    if (this.#signal?.aborted === true)
+      return;
+    await store.change((now2) => {
+      const after = made(now2);
+      return [
+        after.reads === null || after.fingerprint === before.fingerprint ? after : { ...after, fingerprint: null }
+      ];
+    }, this.#signal);
+  }
+};
+var byKey = (rows, key) => new Map(rows.map((row) => [key(row.dataset), row]));
+function outdated(made, rows, key) {
+  const own2 = new Set(made.relations.map(key));
+  const known = new Map([
+    ...byKey(rows, key),
+    ...own2.values().map((relation) => [relation, notKnown])
+  ]);
+  return rows.flatMap((row) => row.reads === null || key(row.dataset) === key(made.dataset) || withAllBelow(known, row.reads, key).isDisjointFrom(own2) ? [] : [{ ...row, fingerprint: null }]);
+}
+function lineage({ name: name31, names: names3, definition, declared, rows, key }) {
+  const makers = new Map([...rows, ...declared].flatMap(({ dataset, relations }) => [dataset, ...relations ?? []].map((relation) => [key(relation), dataset])));
+  const below = new Map(names3.map((relation) => makers.get(key(relation)) ?? relation).map((read) => [key(read), read]).toSorted(([one], [other]) => one < other ? -1 : 1));
+  const reads = [...below.values()];
+  const known = byKey(rows, key);
+  const told2 = new Set(declared.map(({ dataset }) => key(dataset)));
+  const hidden = rows.some(({ dataset, relations }) => relations === null && !told2.has(key(dataset)));
+  const hashed2 = below.keys().map((read) => makers.has(read) ? { name: read, fingerprint: known.get(read)?.fingerprint ?? null } : { name: read }).toArray();
+  return {
+    reads,
+    fingerprint: definition === null || withAllBelow(known, reads, key).has(key(name31)) || hidden && hashed2.some((read) => !("fingerprint" in read)) ? null : lineageFingerprint(definition, hashed2)
+  };
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-refreshes.js
 var Idle = class {
 };
@@ -43218,6 +43406,7 @@ var DerivedRefreshes = class {
   #copies;
   #clock;
   #signal;
+  #lineage;
   #retry;
   #escalate;
   #state = new Idle();
@@ -43258,6 +43447,10 @@ var DerivedRefreshes = class {
     this.#copies = copies;
     this.#clock = clock;
     this.#signal = signal;
+    this.#lineage = new LineageRecorder({
+      datasets: graph.datasets.flatMap(declaredMembers),
+      signal
+    });
     this.#retry = retry;
     this.#escalate = escalate;
   }
@@ -43325,14 +43518,14 @@ var DerivedRefreshes = class {
     for await (const { dataset, members, circle: circle2 } of this.#graph.order(this.#signal)) {
       const turn = this.#turn(dataset, kind2);
       let failed;
-      for (const { member, reads } of members) {
+      for await (const { member, reads } of members) {
         const before = [...earlier];
         earlier.push(member);
         if (turn === void 0 && this.#broken.has(member)) {
           failed = member;
           continue;
         }
-        const by = this.#cause(reads, before) ?? failed?.name;
+        const by = this.#cause(told(reads), before) ?? failed?.name;
         if (by !== void 0) {
           await this.#skip(dataset, member, by, turn ?? kind2);
           if (this.#signal?.aborted === true)
@@ -43346,13 +43539,13 @@ var DerivedRefreshes = class {
         const tried = this.#tried.get(member) ?? /* @__PURE__ */ new Set();
         this.#tried.set(member, tried);
         try {
-          await member.refresh({
+          await this.#lineage.refresh(member, reads, () => member.refresh({
             copies: this.#copies,
             clock: this.#clock,
             earlier: before,
             signal: this.#signal,
             trigger: { kind: as, tried }
-          });
+          }));
         } catch (error) {
           if (this.#signal?.aborted === true)
             return;
@@ -43370,11 +43563,13 @@ var DerivedRefreshes = class {
         if (as === "pass")
           this.#tried.delete(member);
       }
+      if (this.#signal?.aborted === true)
+        return;
       if (failed !== void 0 || turn === void 0)
         continue;
       this.#failing.delete(dataset);
       this.#retryAt.delete(dataset);
-      if (members.every(({ member }) => !this.#skipped.has(member)))
+      if (declaredMembers(dataset).every((member) => !this.#skipped.has(member)))
         this.#failures.delete(dataset);
     }
   }
@@ -44482,7 +44677,7 @@ async function* grouped(messages, group) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/stream-change.js
-import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 var declarations = [
   "name",
   "primaryKey",
@@ -44506,7 +44701,7 @@ function declarationsOf(stream) {
   }));
 }
 function changedDeclarations(saved, current) {
-  return declarations.filter((declaration2) => !isDeepStrictEqual3(Reflect.get(Object(saved), declaration2), Reflect.get(Object(current), declaration2)));
+  return declarations.filter((declaration2) => !isDeepStrictEqual4(Reflect.get(Object(saved), declaration2), Reflect.get(Object(current), declaration2)));
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/replication.js
@@ -45131,9 +45326,9 @@ var Halted = class {
 import { open as open5 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/fingerprint.js
-import { hash as hash4 } from "node:crypto";
+import { hash as hash5 } from "node:crypto";
 function fingerprintOf(name31, record3) {
-  return hash4("sha256", canonical(name31, record3), "base64url");
+  return hash5("sha256", canonical(name31, record3), "base64url");
 }
 function canonical(name31, value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "boolean" || typeof value3 === "number" && Number.isFinite(value3) && !Object.is(value3, -0))
@@ -46179,7 +46374,7 @@ var Pipeline = class {
     const failing = [];
     const earlier = [];
     for await (const { members, circle: circle2 } of this.#graph.order(void 0))
-      for (const { member } of members) {
+      for await (const { member } of members) {
         try {
           await member.refresh({
             copies: this.#copies,
@@ -46799,7 +46994,7 @@ var Pipeline = class {
   // none does (ADR 0062).
   #recorded(connection, upstreams) {
     const last = this.#upstreams.getOrInsertComputed(connection, () => /* @__PURE__ */ new Map());
-    const changed2 = new Map([...upstreams].filter(([stream, upstream]) => !isDeepStrictEqual4(last.get(stream), upstream)));
+    const changed2 = new Map([...upstreams].filter(([stream, upstream]) => !isDeepStrictEqual5(last.get(stream), upstream)));
     if (changed2.size === 0)
       return;
     for (const [stream, upstream] of changed2)
@@ -47152,7 +47347,7 @@ function afterRefusal({ error, stream, destinationSyncMode }) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/reloads.js
-import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual6 } from "node:util";
 var WholeStream = class {
 };
 var SomePartitions = class _SomePartitions {
@@ -47162,7 +47357,7 @@ var SomePartitions = class _SomePartitions {
   }
   // These partitions and partition, which a later RESET reloads too.
   with(partition) {
-    return this.partitions.some((other) => isDeepStrictEqual5(other, partition)) ? this : new _SomePartitions([...this.partitions, partition]);
+    return this.partitions.some((other) => isDeepStrictEqual6(other, partition)) ? this : new _SomePartitions([...this.partitions, partition]);
   }
 };
 var wholeStream = new WholeStream();
@@ -48137,7 +48332,7 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
-import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash, hash as hash6, randomUUID as randomUUID3 } from "node:crypto";
 import { open as open8 } from "node:fs/promises";
 import { join as join4 } from "node:path";
 var storedChunkSize = 4 * 1024 * 1024;
@@ -48212,7 +48407,7 @@ var DatabaseFiles = class extends FileStorage {
   // failed or a stopped save leaves are not referenced, so the next retain
   // removes them.
   async save(scope, content2, signal) {
-    const key = hash5("sha256", scope);
+    const key = hash6("sha256", scope);
     const extension = fileExtension(content2.path);
     return this.#use(signal, async (connection) => {
       await using chunks = content2.chunks(storedChunkSize);
@@ -48220,7 +48415,7 @@ var DatabaseFiles = class extends FileStorage {
       const head = first.done === true ? new Uint8Array() : first.value;
       const next = first.done === true ? first : await chunks.next();
       if (next.done === true) {
-        const name32 = hash5("sha256", head) + extension;
+        const name32 = hash6("sha256", head) + extension;
         await this.insert(connection, key, name32, head, signal);
         return `${key}/${name32}`;
       }
@@ -48250,7 +48445,7 @@ var DatabaseFiles = class extends FileStorage {
     await hold.close();
   }
   async retain(scope, references, signal) {
-    const key = hash5("sha256", scope);
+    const key = hash6("sha256", scope);
     await this.#use(signal, async (connection) => {
       const missing = new Set(references);
       const obsolete = [];
@@ -48326,8 +48521,8 @@ var DatabaseFiles = class extends FileStorage {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
-import { hash as hash9 } from "node:crypto";
-import { open as open18 } from "@zukhruf/sqlite-open";
+import { hash as hash10 } from "node:crypto";
+import { open as open19 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/busy-timeout.js
 var busyTimeout = 3e4;
@@ -48340,7 +48535,7 @@ import { randomUUID as randomUUID4 } from "node:crypto";
 import { open as open9 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
-import { createHash as createHash2, hash as hash6 } from "node:crypto";
+import { createHash as createHash2, hash as hash7 } from "node:crypto";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-identifiers.js
 var internalColumns = [
@@ -48383,6 +48578,7 @@ var filesTable = '"_elt_files"';
 var histories = "_elt_histories";
 var descriptions = '"_elt_descriptions"';
 var derivedStatus = '"_elt_derived_status"';
+var derivedLineage = '"_elt_derived_lineage"';
 var attempts = '"_elt_sync_attempts"';
 var coverage = '"_elt_extraction_coverage"';
 var streamUpstreams = '"_elt_stream_upstreams"';
@@ -48486,6 +48682,12 @@ var syncHistory = new SqliteDeclaration([
     "rule" TEXT, "skipped_by" TEXT,
     CHECK (("state" = 'skipped') = ("skipped_by" IS NOT NULL))
   ) STRICT`,
+  `CREATE TABLE ${derivedLineage} (
+    "dataset" TEXT PRIMARY KEY COLLATE NOCASE,
+    "relations" TEXT NOT NULL CHECK (json_type("relations") = 'array'),
+    "reads" TEXT CHECK (json_type("reads") = 'array'), "fingerprint" TEXT,
+    CHECK ("reads" IS NOT NULL OR "fingerprint" IS NULL)
+  ) STRICT`,
   ...syncHistoryViews.map(viewDefinition)
 ], { name: "@eltjs/elt-sqlite/sync-history" });
 var catalogView = {
@@ -48521,7 +48723,7 @@ var SQLiteHistory = class {
   #table;
   constructor(table) {
     this.#table = table;
-    this.name = `_elt_history_${hash6("sha256", table.location)}`;
+    this.name = `_elt_history_${hash7("sha256", table.location)}`;
   }
   // Made with the target, with written, the quoted columns that each row of
   // the target holds, and recorded as its history. SQLite cannot add a
@@ -48815,10 +49017,10 @@ var SQLiteDerivedStatus = class extends DerivedStatus {
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-destination.js
 import { resolve as resolve4 } from "node:path";
-import { open as open14 } from "@zukhruf/sqlite-open";
+import { open as open15 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
-import { hash as hash7, randomUUID as randomUUID5 } from "node:crypto";
+import { hash as hash8, randomUUID as randomUUID5 } from "node:crypto";
 import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open12, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
@@ -49235,7 +49437,7 @@ var SQLiteWriter = class extends Writer {
     this.history.keep(database, replacedIn, `FROM ${this.table.quotedRaw} AS "_elt_old"`);
   }
   get hash() {
-    return hash7("sha256", this.table.location);
+    return hash8("sha256", this.table.location);
   }
   // What a reader sees of each row, its reader view's columns: the stream's
   // columns and loaded_at, none of the internal ones.
@@ -49689,9 +49891,9 @@ var SQLiteWriter = class extends Writer {
     const staging = (table) => `CREATE TEMP TABLE ${table} (${seq} INTEGER PRIMARY KEY, ${op} TEXT NOT NULL, ${this.table.columns.map((column2) => `${column2.quotedName} ${column2.storageType}`).join(", ")}, ${version} TEXT)`;
     let mode;
     let reloads = wholeStream;
-    const open26 = (at) => at === "reload" || at === "continue";
-    const into = () => open26(mode) ? hidden : this.table.quotedRaw;
-    const tables = () => [this.table.raw, ...open26(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
+    const open27 = (at) => at === "reload" || at === "continue";
+    const into = () => open27(mode) ? hidden : this.table.quotedRaw;
+    const tables = () => [this.table.raw, ...open27(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
       this.#view.refuse(database);
@@ -49730,7 +49932,7 @@ var SQLiteWriter = class extends Writer {
       resets = [];
     };
     const claimTarget = () => {
-      if (open26(mode)) {
+      if (open27(mode)) {
         this.own(database, writer);
         return false;
       }
@@ -49742,7 +49944,7 @@ var SQLiteWriter = class extends Writer {
     return {
       fresh,
       get reloading() {
-        return open26(mode);
+        return open27(mode);
       },
       values: this.values(database, tables),
       apply: async (operation) => {
@@ -49762,7 +49964,7 @@ var SQLiteWriter = class extends Writer {
           if (mode === "load") {
             mode = "reload";
             reloads = new SomePartitions([partition]);
-          } else if (open26(mode) && reloads instanceof SomePartitions)
+          } else if (open27(mode) && reloads instanceof SomePartitions)
             reloads = reloads.with(partition);
           return;
         }
@@ -49785,10 +49987,10 @@ var SQLiteWriter = class extends Writer {
             this.#shapes.record(database, this.#hiddenName);
             this.build(database, hidden);
           }
-          if (open26(mode))
+          if (open27(mode))
             this.#reload(database, reloads);
           const replacing = claim3();
-          const history = open26(mode) ? null : this.history;
+          const history = open27(mode) ? null : this.history;
           for (const partition of resets) {
             const [rows, values] = this.#scope(partition);
             history?.keep(database, committedIn, `FROM ${into()} AS "_elt_old"${rows}`, values);
@@ -49797,7 +49999,7 @@ var SQLiteWriter = class extends Writer {
           const stamp = { loadedAt, committedIn };
           if (replacing)
             this.#replace(database, stage, stamp);
-          else if (open26(mode) && reloads instanceof SomePartitions) {
+          else if (open27(mode) && reloads instanceof SomePartitions) {
             const [within, values] = this.#within(reloads.partitions);
             database.prepare(`INSERT INTO ${reloadStage} SELECT * FROM ${stage} WHERE (${within}) IS TRUE OR (${op} = 'D' AND (${within}) IS NULL)`).run(...values, ...values);
             database.prepare(`DELETE FROM ${stage} WHERE (${within}) IS TRUE`).run(...values);
@@ -49823,7 +50025,7 @@ var SQLiteWriter = class extends Writer {
       // The swap is one transaction, the checkpoint's when one commits with
       // it.
       complete: async (checkpoint) => {
-        if (!open26(mode))
+        if (!open27(mode))
           return;
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
@@ -50208,7 +50410,7 @@ var SQLiteColumns = class {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-deduplicating-writer.js
-import { hash as hash8 } from "node:crypto";
+import { hash as hash9 } from "node:crypto";
 var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   deduplication;
   keys;
@@ -50233,7 +50435,7 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   // Named after the table and its key, so a changed key builds a new index
   // and an unchanged one is never rebuilt.
   get #dedupIndex() {
-    return `_elt_dedup_${hash8("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
+    return `_elt_dedup_${hash9("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
   }
   // A stored table the load merges into must hold keys and cursors of the
   // stream's types, none null, and no key twice, which its index forbids once
@@ -50431,6 +50633,44 @@ var SQLiteFiles = class extends DatabaseFiles {
   }
 };
 
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-lineage.js
+import { open as open14 } from "@zukhruf/sqlite-open";
+function lineageRows(database) {
+  const key = (name31) => identifiers.key(name31);
+  const stored2 = new Set(database.prepare('SELECT "name" FROM main.sqlite_schema').all().map(({ name: name31 }) => key(String(name31))));
+  return database.prepare(`SELECT coalesce(l."dataset", s."dataset") AS "dataset", s."kind", l."relations", l."reads", l."fingerprint"
+      FROM ${derivedLineage} l FULL JOIN ${derivedStatus} s ON l."dataset" = s."dataset"`).all().map((row) => lineageRow(row, { raw: rawTable, key, stored: stored2 }));
+}
+function recordedRelations(database) {
+  if (syncHistory.drift(database).drift !== "fits")
+    return [];
+  return lineageRows(database).flatMap(({ dataset, relations }) => relations ?? [dataset]);
+}
+var SQLiteLineage = class extends LineageStore {
+  #path;
+  constructor(path) {
+    super();
+    this.#path = path;
+    Object.freeze(this);
+  }
+  async read() {
+    using database = open14(this.#path, { timeout: busyTimeout });
+    warehouse.check(database);
+    return lineageRows(database);
+  }
+  async change(next) {
+    using database = open14(this.#path, { timeout: busyTimeout });
+    transaction(database, () => {
+      const write3 = database.prepare(`INSERT OR REPLACE INTO ${derivedLineage} ("dataset", "relations", "reads", "fingerprint") VALUES (?, ?, ?, ?)`);
+      for (const { dataset, relations, reads, fingerprint } of next(lineageRows(database)))
+        write3.run(dataset, JSON.stringify(relations), reads === null ? null : JSON.stringify(reads), fingerprint);
+    }, { mode: "immediate" });
+  }
+  key(name31) {
+    return identifiers.key(name31);
+  }
+};
+
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-overwrite-writer.js
 var SQLiteOverwriteWriter = class extends SQLiteWriter {
   constructor(configuration, destination, table) {
@@ -50555,7 +50795,7 @@ var SQLiteDestination = class extends Destination {
     };
   }
   async checkpoints() {
-    const database = open14(this.path, { timeout: busyTimeout });
+    const database = open15(this.path, { timeout: busyTimeout });
     return {
       store: new CheckpointStore(new SqliteDatabase(database)),
       [Symbol.asyncDispose]: async () => database.close()
@@ -50563,6 +50803,11 @@ var SQLiteDestination = class extends Destination {
   }
   failureType(error) {
     return failureType(error);
+  }
+  // Where the pipeline records what the derived datasets of the file are made
+  // from (ADR 0065 of @eltjs/elt).
+  lineage() {
+    return new SQLiteLineage(this.path);
   }
   // The positions of the file after a position, ascending, or all of them;
   // each one, `${epoch}:${number}`, names a commit where no pass is half
@@ -50755,7 +51000,7 @@ var SQLitePartsTable = class {
   write(database, commit2, key, parts) {
     const table = quoteIdentifier3(this.name);
     const keyColumn = quoteIdentifier3(this.#key);
-    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash10 }) => [Number(seq2), String(hash10)]));
+    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash11 }) => [Number(seq2), String(hash11)]));
     const written = this.#written;
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
@@ -50766,14 +51011,14 @@ var SQLitePartsTable = class {
         seq2,
         ...ruleColumns.map((column2) => ruleValue(part[column2]))
       ];
-      const hash10 = rowHash(hashed2, row);
+      const hash11 = rowHash(hashed2, row);
       const before = stored2.get(seq2);
-      if (before === hash10)
+      if (before === hash11)
         continue;
       const number3 = commit2();
       if (before !== void 0)
         this.#history.keep(database, number3, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${keyColumn} = ? AND "_elt_old"."seq" = ?`, [key, seq2]);
-      upsert.run(...row, number3, hash10);
+      upsert.run(...row, number3, hash11);
     }
     if (!stored2.keys().some((seq2) => seq2 >= parts.length))
       return;
@@ -50788,14 +51033,14 @@ var SQLitePartsTable = class {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-skipped.js
-import { open as open15 } from "@zukhruf/sqlite-open";
+import { open as open16 } from "@zukhruf/sqlite-open";
 async function recordSkipped(into, { dataset, kind: kind2, by, clock }) {
-  using database = open15(into.path, { timeout: busyTimeout });
+  using database = open16(into.path, { timeout: busyTimeout });
   await new SQLiteDerivedStatus(database, dataset, kind2, clock).skipped(by);
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
-import { open as open16 } from "@zukhruf/sqlite-open";
+import { open as open17 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/reserved.js
 function isReserved(name31) {
@@ -50810,7 +51055,7 @@ function text4(value3, what) {
 var warehouseViews = new Set([catalogView, ...syncHistoryViews].map(({ name: name31 }) => name31.toLowerCase()));
 function madeText(view) {
   const element = viewDefinition(view);
-  using blank = open16(":memory:");
+  using blank = open17(":memory:");
   const statement = blank.prepare(element);
   statement.run();
   if (holds2(blank, element.slice(statement.sourceSQL.length)))
@@ -50867,7 +51112,7 @@ function withdrawSQLiteView(database, name31) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
-import { UnavailableError as UnavailableError4, open as open17, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError4, open as open18, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
 import { constants as constants2 } from "node:sqlite";
@@ -50922,11 +51167,13 @@ var View = class _View extends DerivedDataset {
   // SQLite tells which relations the SQL names, with a stand-in for each one
   // that a dataset of among makes in this file. A View declares its columns,
   // so it need not be there; each other relation has its columns in the file.
+  // The names need one more question, with a stand-in for each dataset that the
+  // file recorded too, so they do not depend on what the pipeline declares.
   async reads({ among }) {
     const here = among.filter(({ into }) => sameFile(into, this.into));
     const makers = new Map(here.flatMap((dataset) => dataset.relations.map((name31) => [name31.toLowerCase(), dataset])));
     try {
-      using database = open17(this.into.path, {
+      using database = open18(this.into.path, {
         readOnly: true,
         timeout: busyTimeout
       });
@@ -50934,13 +51181,29 @@ var View = class _View extends DerivedDataset {
       for (const dataset of here)
         for (const name31 of dataset.relations)
           standIn(database, name31, () => dataset instanceof _View ? Object.keys(dataset.#view.columns) : stored2.all(name31).map((row) => String(row.name)));
-      const read = new Set(directReads(database, {
+      const recorded = recordedRelations(database).filter((name31) => !makers.has(name31.toLowerCase()));
+      const ends = /* @__PURE__ */ new Set([
+        ...makers.keys(),
+        ...Object.keys(syncHistoryRelations)
+      ]);
+      const readUpToEnds = () => directReads(database, {
         query: this.#view.query,
-        made: (name31) => makers.has(name31.toLowerCase())
-      }).map((name31) => makers.get(name31.toLowerCase())));
+        made: (name31) => ends.has(name31.toLowerCase())
+      });
+      const relations = readUpToEnds();
+      for (const name31 of recorded) {
+        standIn(database, name31, () => stored2.all(name31).map((row) => String(row.name)));
+        ends.add(name31.toLowerCase());
+      }
       return {
-        kind: "known",
-        datasets: here.filter((dataset) => read.has(dataset))
+        ...knownReads({
+          into: this.into,
+          inputs: [{ into: this.into, relations }],
+          among: here,
+          sameStore: sameFile,
+          key: (name31) => identifiers.key(name31)
+        }),
+        names: readUpToEnds()
       };
     } catch (error) {
       const relation = missingRelation(error);
@@ -50959,13 +51222,16 @@ var View = class _View extends DerivedDataset {
       clock
     });
   }
+  async definition() {
+    return this.#view.query;
+  }
   failureType(error) {
     return this.into.failureType(error);
   }
   async refresh({ copies, earlier, clock, signal, trigger }) {
     if (trigger.kind === "clear")
       return;
-    using database = open17(this.into.path, { timeout: busyTimeout });
+    using database = open18(this.into.path, { timeout: busyTimeout });
     await refreshView({
       publish: async () => {
         database.prepare(this.#view.query);
@@ -51059,7 +51325,7 @@ var ComputedDataset = class extends DerivedDataset {
       },
       ..."parts" in this.#compute ? [this.#compute.parts] : []
     ];
-    this.#declaration = hash9("sha256", JSON.stringify({
+    this.#declaration = hash10("sha256", JSON.stringify({
       tables: this.#tables.map(({ statement }) => statement),
       description,
       key: compute.key,
@@ -51086,7 +51352,9 @@ var ComputedDataset = class extends DerivedDataset {
   // The views of from; a copy makes each table of it.
   async reads({ among }) {
     return knownReads({
+      into: this.into,
       inputs: this.#from.filter((target) => target instanceof View),
+      tables: this.#from.filter((target) => !(target instanceof View)).map((table) => table.name),
       among,
       sameStore: sameFile,
       key: (name31) => identifiers.key(name31)
@@ -51098,6 +51366,12 @@ var ComputedDataset = class extends DerivedDataset {
       kind: "computed",
       by,
       clock
+    });
+  }
+  definition() {
+    return computedDefinition({
+      from: this.#from.map(({ name: name31 }) => identifiers.key(name31)),
+      rule: this.#compute.rule
     });
   }
   failureType(error) {
@@ -51215,7 +51489,7 @@ var ComputedDataset = class extends DerivedDataset {
     const key = rule.key.name;
     const parts = "parts" in this.#compute ? this.#compute.parts : void 0;
     const table = quoteIdentifier3(this.#table);
-    const byKey = `FROM ${table} AS "_elt_old" WHERE "_elt_old".${quoteIdentifier3(key)} = ?`;
+    const byKey2 = `FROM ${table} AS "_elt_old" WHERE "_elt_old".${quoteIdentifier3(key)} = ?`;
     const commits2 = () => {
       let number3;
       return () => number3 ??= load.commit();
@@ -51272,7 +51546,7 @@ var ComputedDataset = class extends DerivedDataset {
           rule: String(row.rule),
           status: String(row.status)
         });
-      const read = database.prepare(`SELECT * ${byKey}`);
+      const read = database.prepare(`SELECT * ${byKey2}`);
       const taken = /* @__PURE__ */ new Map();
       for (const id of reuse(rows)) {
         const row = read.get(id);
@@ -51286,7 +51560,7 @@ var ComputedDataset = class extends DerivedDataset {
       const remove = database.prepare(`DELETE FROM ${table} WHERE ${quoteIdentifier3(key)} = ?`);
       for (const id of rows.keys())
         if (!keys.has(id)) {
-          this.#history.keep(database, commit2(), byKey, [id]);
+          this.#history.keep(database, commit2(), byKey2, [id]);
           remove.run(id);
           parts?.write(database, commit2, id, []);
         }
@@ -51304,13 +51578,13 @@ var ComputedDataset = class extends DerivedDataset {
         output.error,
         ...Object.keys(this.#ruleColumns).map((column2) => ruleValue("values" in output ? output.values[column2] : void 0))
       ];
-      const hash10 = rowHash(hashed2, row);
+      const hash11 = rowHash(hashed2, row);
       const before = version2.get(output.key)?.hash;
-      if (before !== hash10) {
+      if (before !== hash11) {
         const number3 = commit2();
         if (before !== void 0)
-          this.#history.keep(database, number3, byKey, [output.key]);
-        write3.run(...row, number3, hash10);
+          this.#history.keep(database, number3, byKey2, [output.key]);
+        write3.run(...row, number3, hash11);
       }
       parts?.write(database, commit2, output.key, "parts" in output ? output.parts : []);
     };
@@ -51356,7 +51630,7 @@ var ComputedDataset = class extends DerivedDataset {
   #rows(relations, take) {
     const rule = this.#compute.rule;
     for (const relation of relations) {
-      using database = open18(relation.file, {
+      using database = open19(relation.file, {
         readOnly: true,
         timeout: busyTimeout
       });
@@ -51411,16 +51685,24 @@ var ComputedDataset = class extends DerivedDataset {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-catalog.js
-import { open as open19 } from "@zukhruf/sqlite-open";
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of-definitions.js
 import { open as open20 } from "@zukhruf/sqlite-open";
 
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of-definitions.js
+import { open as open21 } from "@zukhruf/sqlite-open";
+
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError5, open as open21 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError5, open as open22 } from "@zukhruf/sqlite-open";
+var statusColumns = `d.kind, d.state, d.as_of, d.error, d.skipped_by, d.inputs, d.computed, d.empty, d.failed, d.pending, d.rule,
+  EXISTS (SELECT 1 FROM sqlite_schema r
+    WHERE r.type IN ('table', 'view') AND lower(r.name) = lower(d.dataset)) AS relation_exists`;
+var statusesAlone = `SELECT d.dataset, ${statusColumns} FROM derived_status d ORDER BY d.dataset`;
+var statusesWithLineage = `SELECT coalesce(l."dataset", d.dataset) AS dataset, l."reads", l."fingerprint", ${statusColumns}
+  FROM derived_status d FULL JOIN ${derivedLineage} l ON l."dataset" = d.dataset COLLATE BINARY
+  WHERE l."dataset" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ${derivedLineage} k WHERE k."dataset" = d.dataset)
+  ORDER BY coalesce(l."dataset", d.dataset) COLLATE BINARY`;
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
-import { open as open22 } from "@zukhruf/sqlite-open";
+import { open as open23 } from "@zukhruf/sqlite-open";
 var SQLiteSyncHistory = class extends SyncHistory {
   #soleWriter;
   // soleWriter: the caller knows that no other process runs a pass of its
@@ -51537,7 +51819,7 @@ function persistent({ path }) {
   return path;
 }
 function write2(path, work) {
-  using database = open22(path, { timeout: busyTimeout });
+  using database = open23(path, { timeout: busyTimeout });
   return transaction(database, () => work(database), { mode: "immediate" });
 }
 
@@ -51683,7 +51965,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.103",
+  version: "0.24.104",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -51721,12 +52003,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.103"
+    "@eltjs/elt": "^0.24.104"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.103",
-    "@zukhruf/fs": "^0.8.852",
-    "@zukhruf/sqlite-open": "^0.8.852",
+    "@eltjs/elt-sqlite": "^0.24.104",
+    "@zukhruf/fs": "^0.8.859",
+    "@zukhruf/sqlite-open": "^0.8.859",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -51917,7 +52199,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.103",
+  version: "0.24.104",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -51967,20 +52249,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.103",
-    "@eltjs/elt": "^0.24.103",
-    "@eltjs/embedding": "^0.24.103",
-    "@zukhruf/async": "^0.8.852",
-    "@zukhruf/schema-drift": "^0.8.852",
-    "@zukhruf/sql": "^0.8.852",
-    "@zukhruf/sqlite-open": "^0.8.852",
-    "@zukhruf/sqlite-transaction": "^0.8.852",
+    "@eltjs/chunking": "^0.24.104",
+    "@eltjs/elt": "^0.24.104",
+    "@eltjs/embedding": "^0.24.104",
+    "@zukhruf/async": "^0.8.859",
+    "@zukhruf/schema-drift": "^0.8.859",
+    "@zukhruf/sql": "^0.8.859",
+    "@zukhruf/sqlite-open": "^0.8.859",
+    "@zukhruf/sqlite-transaction": "^0.8.859",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.103",
-    "@eltjs/elt-sqlite": "^0.24.103",
-    "@eltjs/elt-sqlserver": "^0.24.103",
+    "@eltjs/elt-postgresql": "^0.24.104",
+    "@eltjs/elt-sqlite": "^0.24.104",
+    "@eltjs/elt-sqlserver": "^0.24.104",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -51999,15 +52281,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.103",
-    "@eltjs/elt-sqlite": "^0.24.103",
-    "@eltjs/elt-sqlserver": "^0.24.103",
+    "@eltjs/elt-postgresql": "^0.24.104",
+    "@eltjs/elt-sqlite": "^0.24.104",
+    "@eltjs/elt-sqlserver": "^0.24.104",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.852",
-    "@zukhruf/parameterized-test": "^0.8.852",
-    "@zukhruf/retrieval": "^0.8.852",
-    "@zukhruf/testing": "^0.8.852",
-    "@zukhruf/vectors": "^0.8.852",
+    "@zukhruf/fs": "^0.8.859",
+    "@zukhruf/parameterized-test": "^0.8.859",
+    "@zukhruf/retrieval": "^0.8.859",
+    "@zukhruf/testing": "^0.8.859",
+    "@zukhruf/vectors": "^0.8.859",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -52045,6 +52327,7 @@ var PassageChunks = class extends UniformTableRule {
   #source;
   #fields;
   #maxIdLength;
+  #reading;
   constructor({ key, fields, chunking, maxIdLength }) {
     super();
     this.#chunking = new Chunking({ ...chunking, key: source.name, fields });
@@ -52056,6 +52339,7 @@ var PassageChunks = class extends UniformTableRule {
     this.#source = sourceOf(key);
     this.#fields = Object.freeze([...fields]);
     this.#maxIdLength = maxIdLength;
+    this.#reading = JSON.stringify([key, fields, maxIdLength ?? null]);
     Object.freeze(this);
   }
   read(row) {
@@ -52063,6 +52347,9 @@ var PassageChunks = class extends UniformTableRule {
   }
   madeBy() {
     return this.#chunking.madeBy();
+  }
+  async fingerprint() {
+    return `${await this.madeBy()} ${this.#reading}`;
   }
   async compute(inputs) {
     const results = await this.#chunking.compute(inputs.map(textOf));
@@ -52096,12 +52383,14 @@ var OnePart = class extends UniformTableRule {
   #source;
   #fields;
   #maxIdLength;
+  #reading;
   constructor({ key, fields, maxIdLength }) {
     super();
     this.reads = [...keyColumns(key), ...fields];
     this.#source = sourceOf(key);
     this.#fields = Object.freeze([...fields]);
     this.#maxIdLength = maxIdLength;
+    this.#reading = JSON.stringify([key, fields, maxIdLength ?? null]);
     Object.freeze(this);
   }
   read(row) {
@@ -52110,6 +52399,9 @@ var OnePart = class extends UniformTableRule {
   // The code makes every passage, so its version names them (elt ADR 0005).
   async madeBy() {
     return `${package_default2.name}@${package_default2.version} none`;
+  }
+  async fingerprint() {
+    return `${await this.madeBy()} ${this.#reading}`;
   }
   async compute(inputs) {
     return inputs.map((input) => {
@@ -52141,7 +52433,7 @@ function fitIds(input, result, maxIdLength) {
 }
 
 // ../../../../node_modules/@eltjs/vectorizer/dist/sqlite/keyword-index.js
-import { open as open23 } from "@zukhruf/sqlite-open";
+import { open as open24 } from "@zukhruf/sqlite-open";
 var KeywordIndex = class extends DerivedDataset {
   name;
   // The FTS5 table, which the passages view joins by rowid.
@@ -52205,6 +52497,7 @@ var KeywordIndex = class extends DerivedDataset {
   }
   async reads({ among }) {
     return knownReads({
+      into: this.into,
       inputs: [{ into: this.into, relations: [this.#parts] }],
       among,
       sameStore: sameFile,
@@ -52219,11 +52512,14 @@ var KeywordIndex = class extends DerivedDataset {
       clock
     });
   }
+  async definition() {
+    return JSON.stringify(this.#objects.map(({ statement }) => statement));
+  }
   failureType(error) {
     return this.into.failureType(error);
   }
   async refresh({ clock, signal, trigger }) {
-    using database = open23(this.into.path, { timeout: 3e4 });
+    using database = open24(this.into.path, { timeout: 3e4 });
     const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
     const table = quoteIdentifier3(this.name);
     const index = quoteIdentifier3(this.index);
@@ -67870,7 +68166,7 @@ var ftsPhrases = (terms) => terms.map((term) => `"${term.replaceAll('"', '""')}"
 var termsOf = (query) => query.kind === "keywords" ? query.keywords : query.text.split(/\s+/).filter((word) => word !== "");
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
-import { MissingError as MissingError2, open as open24 } from "@zukhruf/sqlite-open";
+import { MissingError as MissingError2, open as open25 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/keywords-only-warning.ts
 var KeywordsOnlyWarning = class extends Error {
@@ -67968,7 +68264,7 @@ var TaskSearch = class {
    */
   async refresh() {
     {
-      using database2 = open24(this.#path);
+      using database2 = open25(this.#path);
       warehouse.apply(database2, { rows: "keep" });
     }
     await this.#pipeline.run();
@@ -68072,7 +68368,7 @@ var TaskSearch = class {
   }
   #open() {
     try {
-      return open24(this.#path, { readOnly: true, allowExtension: true });
+      return open25(this.#path, { readOnly: true, allowExtension: true });
     } catch (error) {
       if (error instanceof MissingError2) {
         throw new SearchIndexMissingError(this.#path, { cause: error });
@@ -68599,7 +68895,7 @@ async function main() {
     return;
   }
   mkdirSync2(directory, { recursive: true });
-  using database = open25(join9(directory, "tasks.db"));
+  using database = open26(join9(directory, "tasks.db"));
   const context = {
     directory,
     database,
