@@ -331,7 +331,7 @@ await test.each(
       text: 'no json\n',
       run: 'bm25.jsonl',
       runText: goldenRun,
-      refusal: /^\S*grades\.jsonl: Line 1 of .* is not JSON: .*\n$/,
+      refusal: /^\S*grades\.jsonl: line 1: not JSON: "no json"\n$/,
     },
     {
       broken: 'grades.json',
@@ -339,7 +339,7 @@ await test.each(
       text: 'no json',
       run: 'bm25.jsonl',
       runText: goldenRun,
-      refusal: /^\S*grades\.json: ranx's qrels JSON is not JSON: .*\n$/,
+      refusal: /^\S*grades\.json: not JSON: .*\n$/,
     },
     {
       broken: 'grades.tsv',
@@ -347,7 +347,7 @@ await test.each(
       text: 'query-id\tcorpus-id\tscore\nq1\ta\n',
       run: 'bm25.jsonl',
       runText: goldenRun,
-      refusal: /^\S*grades\.tsv: Line 2 of .* has 3 fields .*\n$/,
+      refusal: /^\S*grades\.tsv: line 2: .* has 3 fields .*, not 2: .*\n$/,
     },
     {
       broken: 'grades.qrels',
@@ -356,7 +356,7 @@ await test.each(
       run: 'bm25.jsonl',
       runText: goldenRun,
       refusal:
-        /^\S*grades\.qrels: .*the grade of "a" is a whole number, not "high"\n$/,
+        /^\S*grades\.qrels: line 1: the grade of "a" is a whole number from -9007199254740991 to 9007199254740991, not "high"\n$/,
     },
     {
       broken: 'bm25.jsonl',
@@ -365,7 +365,7 @@ await test.each(
       run: 'bm25.jsonl',
       runText: jsonl([{ query: '3', top: 'd74' }]),
       refusal:
-        /^\S*bm25\.jsonl: Line 1 of .*: top is a list of scored documents, not "d74"\n$/,
+        /^\S*bm25\.jsonl: line 1: top is a list of scored documents, not "d74"\n$/,
     },
   ],
   ({ broken, grades, text, run, runText, refusal }) =>
