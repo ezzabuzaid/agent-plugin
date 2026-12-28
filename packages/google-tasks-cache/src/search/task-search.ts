@@ -26,7 +26,7 @@ import {
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
 import { MissingError, open } from '@zukhruf/sqlite-open';
-import { APICallError, RetryError, wrapEmbeddingModel } from 'ai';
+import { wrapEmbeddingModel } from 'ai';
 
 import type { TasksDatabase } from '../tasks-database.ts';
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
@@ -234,28 +234,24 @@ export class TaskSearch {
         ),
       };
     }
-    try {
-      const found = await new FusionRetriever({
-        retrievers: {
-          meaning: { retriever: meaning },
-          words: { retriever: anyWord },
-        },
-      }).retrieve(text, options);
-      return { found: 'by meaning and words', ids: idsOf(found.passages) };
-    } catch (error) {
-      if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
-        throw error;
-      }
-      const found = await anyWord.retrieve(text, options);
-      return {
-        found: 'by words',
-        ids: idsOf(found.passages),
-        warning: new KeywordsOnlyWarning(
-          `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${error.message}`,
-          { cause: error },
-        ),
-      };
-    }
+    const { passages, failures } = await new FusionRetriever({
+      retrievers: {
+        meaning: { retriever: meaning },
+        words: { retriever: anyWord },
+      },
+    }).retrieve(text, options);
+    const ids = idsOf(passages);
+    const unavailable = failures.get('meaning');
+    if (unavailable === undefined)
+      return { found: 'by meaning and words', ids };
+    return {
+      found: 'by words',
+      ids,
+      warning: new KeywordsOnlyWarning(
+        `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${unavailable.message}`,
+        { cause: unavailable },
+      ),
+    };
   }
 
   #open(): DatabaseSync {

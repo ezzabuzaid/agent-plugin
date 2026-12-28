@@ -68041,28 +68041,24 @@ var TaskSearch = class {
         )
       };
     }
-    try {
-      const found = await new FusionRetriever({
-        retrievers: {
-          meaning: { retriever: meaning },
-          words: { retriever: anyWord }
-        }
-      }).retrieve(text7, options);
-      return { found: "by meaning and words", ids: idsOf(found.passages) };
-    } catch (error) {
-      if (!APICallError3.isInstance(error) && !RetryError.isInstance(error)) {
-        throw error;
+    const { passages, failures } = await new FusionRetriever({
+      retrievers: {
+        meaning: { retriever: meaning },
+        words: { retriever: anyWord }
       }
-      const found = await anyWord.retrieve(text7, options);
-      return {
-        found: "by words",
-        ids: idsOf(found.passages),
-        warning: new KeywordsOnlyWarning(
-          `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${error.message}`,
-          { cause: error }
-        )
-      };
-    }
+    }).retrieve(text7, options);
+    const ids = idsOf(passages);
+    const unavailable = failures.get("meaning");
+    if (unavailable === void 0)
+      return { found: "by meaning and words", ids };
+    return {
+      found: "by words",
+      ids,
+      warning: new KeywordsOnlyWarning(
+        `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${unavailable.message}`,
+        { cause: unavailable }
+      )
+    };
   }
   #open() {
     try {
