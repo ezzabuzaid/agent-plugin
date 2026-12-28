@@ -13,17 +13,17 @@
     "@eltjs/elt-sqlite": "0.24.103",
     "@eltjs/vectorizer": "0.24.103",
     "@huggingface/transformers": "4.3.2",
-    "@zukhruf/async": "^0.8.857",
-    "@zukhruf/retrieval": "^0.8.857",
-    "@zukhruf/single-flight": "^0.8.857",
-    "@zukhruf/sql": "^0.8.857",
-    "@zukhruf/sqlite-open": "^0.8.857",
+    "@zukhruf/async": "^0.8.859",
+    "@zukhruf/retrieval": "^0.8.859",
+    "@zukhruf/single-flight": "^0.8.859",
+    "@zukhruf/sql": "^0.8.859",
+    "@zukhruf/sqlite-open": "^0.8.859",
     "ai": "7.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.857",
-    "@zukhruf/parameterized-test": "^0.8.857"
+    "@zukhruf/fs": "^0.8.859",
+    "@zukhruf/parameterized-test": "^0.8.859"
   }
 }

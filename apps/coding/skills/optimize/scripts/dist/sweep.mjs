@@ -2058,7 +2058,11 @@ function synchronous(value2) {
 
 // node_modules/@zukhruf/shutdown/dist/shutdown.js
 import { convertProcessSignalToExitCode } from "node:util";
-var terminationSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
+var terminationSignals = [
+  "SIGINT",
+  "SIGTERM",
+  "SIGHUP"
+];
 var TerminationSignalReceived = class extends DOMException {
   terminationSignal;
   constructor(terminationSignal) {
