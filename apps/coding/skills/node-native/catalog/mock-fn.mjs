@@ -2,6 +2,7 @@
 import { mock } from 'node:test';
 import { join } from 'node:path';
 import { runTestFile } from './support/node-test.mjs';
+import { settled } from './support/outcome.mjs';
 import { inScratch } from './support/scratch.mjs';
 
 // What a test double reports after `exercise` calls it: how often, with which
@@ -19,6 +20,13 @@ const exercise = (fn) => {
   return fn;
 };
 const native = (...setup) => calls(exercise(mock.fn(...setup)));
+// How two calls of a double end once `set` gave its context a fixed result.
+const twice = async (fn) => [await settled(fn, (error) => error.message), await settled(fn, (error) => error.message)];
+const fixed = (set) => {
+  const fn = mock.fn(() => 'before');
+  set(fn.mock);
+  return fn;
+};
 const fail = () => {
   throw new Error('no');
 };
@@ -82,13 +90,17 @@ export default {
     'test:ctx.callCount',
     'test:ctx.mockImplementation',
     'test:ctx.mockImplementationOnce',
+    'test:ctx.mockReturnValue',
+    'test:ctx.mockResolvedValue',
+    'test:ctx.mockRejectedValue',
+    'test:ctx.mockThrownValue',
     'test:ctx.resetCalls',
     'test:context.assert.called',
     'test:context.assert.callCount',
     'test:context.assert.lastCalledWith',
     'test:context.assert.nthCalledWith',
   ],
-  reviewedAt: 'v26.13.1',
+  reviewedAt: 'v26.15.1',
   replaces: {
     'sinon@22.1.0': {
       spy: {
@@ -126,11 +138,26 @@ export default {
         },
       },
       'stub: throws': {
-        native: () => native(fail),
+        native: () => calls(exercise(fixed((context) => context.mockThrownValue(new Error('no'))))),
         package: ({ default: sinon }) => {
           const stub = exercise(sinon.stub().throws(new Error('no')));
           return stub.getCalls().map((call) => ({ args: call.args, result: `threw ${call.exception.message}` }));
         },
+      },
+      'stub: returns': {
+        native: () => calls(exercise(fixed((context) => context.mockReturnValue('value')))),
+        package: ({ default: sinon }) => {
+          const stub = exercise(sinon.stub().returns('value'));
+          return stub.getCalls().map((call) => ({ args: call.args, result: call.returnValue }));
+        },
+      },
+      'stub: resolves': {
+        native: () => twice(fixed((context) => context.mockResolvedValue('value'))),
+        package: ({ default: sinon }) => twice(sinon.stub().resolves('value')),
+      },
+      'stub: rejects': {
+        native: () => twice(fixed((context) => context.mockRejectedValue(new Error('no')))),
+        package: ({ default: sinon }) => twice(sinon.stub().rejects(new Error('no'))),
       },
       'stub: onCall': {
         native: () => {
@@ -210,6 +237,26 @@ export default {
           const double = exercise(fn(() => 'later').mockReturnValueOnce('first'));
           return double.mock.calls.map((args, index) => ({ args, result: double.mock.results[index].value }));
         },
+      },
+      'fn: mockReturnValue': {
+        native: () => calls(exercise(fixed((context) => context.mockReturnValue('value')))),
+        package: ({ fn }) => {
+          const double = exercise(fn(() => 'before').mockReturnValue('value'));
+          return double.mock.calls.map((args, index) => ({ args, result: double.mock.results[index].value }));
+        },
+      },
+      'fn: mockResolvedValue': {
+        native: () => twice(fixed((context) => context.mockResolvedValue('value'))),
+        package: ({ fn }) => twice(fn(() => 'before').mockResolvedValue('value')),
+      },
+      'fn: mockRejectedValue': {
+        native: () => twice(fixed((context) => context.mockRejectedValue(new Error('no')))),
+        package: ({ fn }) => twice(fn(() => 'before').mockRejectedValue(new Error('no'))),
+      },
+      'fn: mockReturnValue chained': {
+        gap: 'the four mock*Value methods return undefined, so the mock is set on its own line; jest returns the mock',
+        native: () => typeof mock.fn().mock.mockReturnValue('value'),
+        package: ({ fn }) => typeof fn().mockReturnValue('value'),
       },
       'fn: mockImplementation': {
         native: () => {

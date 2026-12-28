@@ -42,12 +42,21 @@ const modules = {
   'alias.ts': "import { two } from '@lib/lib.ts';\nconsole.log(two);",
 };
 
+// An app that imports a dependency whose source is TypeScript, as a package of
+// the same repo or a published one.
+const dependency = (manifest) => ({
+  'package.json': JSON.stringify({ type: 'module' }),
+  'node_modules/dep/package.json': JSON.stringify({ name: 'dep', version: '1.0.0', type: 'module', exports: './index.ts', ...manifest }),
+  'node_modules/dep/index.ts': 'export const two: number = 2;',
+  'main.ts': "import { two } from 'dep';\nconst n: number = two;\nconsole.log(n);",
+});
+
 // What a run printed, or how it failed (the first line that names an error).
 const outcome = async (args, cwd) => {
   const { code, stdout, error } = await run(args, { cwd });
   return code === 0 ? stdout.trim() : `exit ${code}: ${error}`;
 };
-const natively = (tree, file) => inScratch(tree, (dir) => outcome([file], dir));
+const natively = (tree, file, flags = []) => inScratch(tree, (dir) => outcome([...flags, file], dir));
 // The package runs `file`: `setup` adds its `files` and the Node `args` that
 // load it (given the directory), with Node's own stripping off so the package
 // does the work.
@@ -99,6 +108,21 @@ function loader(member, setup, { mapped, cases }) {
   return rows;
 }
 
+// Rows for a loader that also compiles TypeScript inside node_modules.
+function dependencies(member, setup) {
+  const row = (tree) => ({
+    native: () => natively(tree, 'main.ts', ['--experimental-strip-private-modules']),
+    package: (module, context) => loaded(tree, 'main.ts', setup(module, context)),
+  });
+  return {
+    [`${member}: private package in node_modules`]: row(dependency({ private: true })),
+    [`${member}: published package in node_modules`]: {
+      gap: 'Node strips types in node_modules only for a package marked "private": true, and only with --experimental-strip-private-modules',
+      ...row(dependency({})),
+    },
+  };
+}
+
 const codeCases = Object.keys(needsCode);
 const allCases = [...codeCases, ...Object.keys(resolution)];
 const preload = (flag, name, content) => ({ files: { [name]: content }, args: (dir) => [flag, join(dir, name)] });
@@ -134,24 +158,28 @@ function transpiler(member, transform) {
   };
 }
 
+const tsx = (module, { url }) => preload('--import', 'setup.mjs', `import { register } from ${JSON.stringify(url)};\nregister();\n`);
+// run.mjs imports the file named after it through jiti.
+const jiti = (module, { url }) => ({
+  files: { 'run.mjs': `import { createJiti } from ${JSON.stringify(url)};\nawait createJiti(import.meta.url).import('./' + process.argv[2]);\n` },
+  args: (dir) => [join(dir, 'run.mjs')],
+});
+
 export default {
-  apis: ['cli:--no-strip-types', 'module:module.stripTypeScriptTypes'],
-  reviewedAt: 'v26.13.1',
+  apis: ['cli:--no-strip-types', 'cli:--experimental-strip-private-modules', 'module:module.stripTypeScriptTypes'],
+  reviewedAt: 'v26.15.1',
   replaces: {
-    'tsx@4.23.15/esm/api': loader(
-      'register',
-      (module, { url }) => preload('--import', 'setup.mjs', `import { register } from ${JSON.stringify(url)};\nregister();\n`),
-      { mapped: [plain, main], cases: allCases },
-    ),
-    'jiti@2.7.0': loader(
-      'createJiti',
-      // run.mjs imports the file named after it through jiti.
-      (module, { url }) => ({
-        files: { 'run.mjs': `import { createJiti } from ${JSON.stringify(url)};\nawait createJiti(import.meta.url).import('./' + process.argv[2]);\n` },
-        args: (dir) => [join(dir, 'run.mjs')],
+    'tsx@4.23.15/esm/api': {
+      ...loader('register', tsx, { mapped: [plain, main], cases: allCases }),
+      ...dependencies('register', tsx),
+    },
+    'jiti@2.7.0': {
+      ...loader('createJiti', jiti, {
+        mapped: [plain, main],
+        cases: [...codeCases, 'type import without type', 'extensionless import', '.js import of a .ts file'],
       }),
-      { mapped: [plain, main], cases: [...codeCases, 'type import without type', 'extensionless import', '.js import of a .ts file'] },
-    ),
+      ...dependencies('createJiti', jiti),
+    },
     '@swc-node/register@1.12.1': loader(
       'register',
       // `node -r @swc-node/register`: the package root registers itself.

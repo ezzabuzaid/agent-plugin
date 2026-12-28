@@ -87,6 +87,9 @@ export default {
     'zlib:zlib.ZipEntry',
     'zlib:zlib.ZipEntry.create',
     'zlib:zipEntry.content',
+    'zlib:zipEntry.rawContent',
+    'zlib:zipEntry.rawContentSync',
+    'zlib:zipEntry.rawContentIterator',
     'zlib:zlib.createZipArchive',
     'zlib:zipBuffer.add',
     'zlib:zipBuffer.delete',
@@ -97,7 +100,7 @@ export default {
     'zlib:zipFile.entries',
     'zlib:zlib.zipFiles',
   ],
-  reviewedAt: 'v26.13.1',
+  reviewedAt: 'v26.15.1',
   replaces: {
     'adm-zip@0.6.1': {
       getEntries: {
@@ -113,6 +116,17 @@ export default {
       readAsText: {
         native: async () => String(await new ZipBuffer(await archive()).get('dir/b.txt').content()),
         package: async ({ default: AdmZip }) => new AdmZip(await archive()).readAsText('dir/b.txt'),
+      },
+      // The bytes as stored: still compressed, read at once or asynchronously.
+      getCompressedData: {
+        native: async () => {
+          const entry = new ZipBuffer(await archive()).get('dir/b.txt');
+          return [entry.rawContentSync(), await entry.rawContent()];
+        },
+        package: async ({ default: AdmZip }) => {
+          const entry = new AdmZip(await archive()).getEntry('dir/b.txt');
+          return [entry.getCompressedData(), await new Promise((resolve) => entry.getCompressedDataAsync(resolve))];
+        },
       },
       getZipComment: {
         native: async () => new ZipBuffer(await archive()).comment,
@@ -213,6 +227,26 @@ export default {
       open: {
         native: nativeFromDisk,
         package: (yauzl) => onDisk((path) => yauzlRead(yauzl, (options, done) => yauzl.open(path, options, done))),
+      },
+      // The stored bytes, streamed from the file.
+      'openReadStream: decodeFileData false': {
+        native: () =>
+          onDisk(async (path) => {
+            const zip = await ZipFile.open(path);
+            try {
+              return await buffer((await zip.get('dir/b.txt')).rawContentIterator());
+            } finally {
+              await zip.close();
+            }
+          }),
+        package: (yauzl) =>
+          onDisk(async (path) => {
+            const zip = await yauzl.openPromise(path);
+            for await (const entry of zip.eachEntry()) {
+              if (entry.fileName === 'dir/b.txt') return buffer(await zip.openReadStreamPromise(entry, { decodeFileData: false }));
+            }
+            throw new Error('dir/b.txt not found');
+          }),
       },
     },
     'yazl@3.3.1': {

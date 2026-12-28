@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runTestFile } from './support/node-test.mjs';
+import { failure } from './support/outcome.mjs';
 import { inScratch } from './support/scratch.mjs';
 
 // One suite, written for node:test and for mocha's BDD globals; the hooks and
@@ -15,18 +16,16 @@ describe('suite', () => {
   beforeEach(() => order.push('beforeEach'));
   afterEach(() => order.push('afterEach'));
   it('passes', () => order.push('passes'));
-  it('fails', () => {
-    order.push('fails');
-    throw new Error('no');
-  });
+  FAILING
   SKIPPED
   TODO
   ONLY('focused', () => order.push('focused'));
 });
 `;
 // `only` marks the last test it.only; `skipped` and `todo` add those tests.
-const suite = (todoTest, { only = false, skipped = true, todo = true } = {}) =>
+const suite = (todoTest, { only = false, skipped = true, todo = true, failing = true } = {}) =>
   body
+    .replace('FAILING', failing ? "it('fails', () => { order.push('fails'); throw new Error('no'); });" : '')
     .replace('SKIPPED', skipped ? "it.skip('skipped', () => order.push('skipped'));" : '')
     .replace('TODO', todo ? todoTest : '')
     .replace('ONLY', only ? 'it.only' : 'it');
@@ -41,6 +40,7 @@ const runNative = (source, options = {}) =>
     const { outcomes, exports } = await runTestFile(join(dir, 'suite.test.mjs'), { isolation: 'none', ...options });
     return { outcomes, order: exports.order };
   });
+const failed = ({ outcomes }) => Object.values(outcomes).includes('fail');
 // The same with mocha's programmatic API and a reporter that prints nothing.
 const runMocha = ({ Mocha }, options = {}, tests = {}) =>
   inScratch({ 'suite.mjs': mochaSuite(tests) }, async (dir) => {
@@ -120,10 +120,11 @@ export default {
     'test:TestsStream',
     'cli:--test',
     'cli:--test-only',
+    'cli:--test-forbid-only',
     'cli:--test-name-pattern',
     'cli:--test-skip-pattern',
   ],
-  reviewedAt: 'v26.13.1',
+  reviewedAt: 'v26.15.1',
   replaces: {
     'mocha@12.0.3': {
       Mocha: {
@@ -147,6 +148,17 @@ export default {
       'Mocha: only': {
         native: async () => sorted((await runNative(nativeSuite({ only: true }), { only: true })).outcomes),
         package: async (module) => sorted((await runMocha(module, {}, { only: true })).outcomes),
+      },
+      // A focused test fails the run; a run with none passes.
+      'Mocha: forbidOnly': {
+        native: async () => [
+          failed(await runNative(nativeSuite({ only: true, failing: false }), { forbidOnly: true })),
+          failed(await runNative(nativeSuite({ failing: false }), { forbidOnly: true })),
+        ],
+        package: async (module) => [
+          await failure(() => runMocha(module, { forbidOnly: true }, { only: true, failing: false }), () => true, false),
+          await failure(() => runMocha(module, { forbidOnly: true }, { failing: false }), () => true, false),
+        ],
       },
       'Mocha: grep': {
         native: async () => sorted(pending((await runNative(nativeSuite(), { testNamePatterns: ['passes|skipped'] })).outcomes)),
