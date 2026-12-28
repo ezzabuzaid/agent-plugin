@@ -26,7 +26,7 @@ import {
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
 import { MissingError, open } from '@zukhruf/sqlite-open';
-import { wrapEmbeddingModel } from 'ai';
+import { APICallError, RetryError, wrapEmbeddingModel } from 'ai';
 
 import type { TasksDatabase } from '../tasks-database.ts';
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
@@ -234,22 +234,35 @@ export class TaskSearch {
         ),
       };
     }
-    const { passages, failures } = await new FusionRetriever({
-      retrievers: {
-        meaning: { retriever: meaning },
-        words: { retriever: anyWord },
-      },
-    }).retrieve(text, options);
-    const ids = idsOf(passages);
-    const unavailable = failures.get('meaning');
-    if (unavailable === undefined)
-      return { found: 'by meaning and words', ids };
+    let failed: Error;
+    try {
+      const { passages, failures } = await new FusionRetriever({
+        retrievers: {
+          meaning: { retriever: meaning },
+          words: { retriever: anyWord },
+        },
+      }).retrieve(text, options);
+      const unavailable = failures.get('meaning');
+      if (unavailable === undefined) {
+        return { found: 'by meaning and words', ids: idsOf(passages) };
+      }
+      failed = unavailable;
+    } catch (error) {
+      // The fusion still rejects with the AI SDK's own error for an answer
+      // that the SDK cannot read, such as a 200 whose body is not JSON
+      // (zukhruf #11527).
+      if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
+        throw error;
+      }
+      failed = error;
+    }
+    const { passages } = await anyWord.retrieve(text, options);
     return {
       found: 'by words',
-      ids,
+      ids: idsOf(passages),
       warning: new KeywordsOnlyWarning(
-        `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${unavailable.message}`,
-        { cause: unavailable },
+        `The embedding model did not answer, so these tasks hold a word of the text and none was found by meaning: ${failed.message}`,
+        { cause: failed },
       ),
     };
   }

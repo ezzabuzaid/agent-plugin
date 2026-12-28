@@ -366,6 +366,37 @@ test('similar lists the tasks that hold a word, with a warning, when the model r
   assert.match(found.warning.message, /User not found\./);
 });
 
+test('similar lists the tasks that hold a word, with a warning, when the answer of the model is not JSON', async () => {
+  await using folder = await new TemporaryFiles().directory('google-tasks-');
+  using database = open(join(folder.path, 'tasks.db'));
+  const tasks = new TasksDatabase(database);
+  const model = conceptModel();
+  const search = new TaskSearch({ directory: folder.path, tasks, model });
+  tasks.replaceList(inbox, 0, [
+    googleTask('groceries', 'groceries', 'milk, eggs, rice'),
+    googleTask('plan', 'plan the week'),
+  ]);
+  await search.refresh();
+  // A gateway answers 200 with a page: the AI SDK gives an APICallError that
+  // holds the status 200.
+  model.doEmbed = async () => {
+    throw new APICallError({
+      message: 'Invalid JSON response',
+      url: 'https://openrouter.ai/api/v1/embeddings',
+      requestBodyValues: {},
+      statusCode: 200,
+      responseBody: '<html></html>',
+      isRetryable: false,
+    });
+  };
+
+  const found = await search.similar('buy food this week', 10);
+
+  assert.equal(found.found, 'by words');
+  assert.deepEqual(found.ids, ['plan']);
+  assert.match(found.warning.message, /Invalid JSON response/);
+});
+
 test('a sync whose model fails keeps the keyword search current, and similar says that tasks have no vector', async () => {
   await using folder = await new TemporaryFiles().directory('google-tasks-');
   using database = open(join(folder.path, 'tasks.db'));
