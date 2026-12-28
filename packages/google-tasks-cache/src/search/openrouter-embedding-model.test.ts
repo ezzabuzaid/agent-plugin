@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
@@ -222,16 +222,24 @@ function storedVectors(directory: string) {
     });
 }
 
-const revoked = () =>
-  HttpResponse.json(
-    { error: { message: 'User not found.', code: 401 } },
-    { status: 401 },
-  );
+// The AI SDK fails a batch at its first refused request and leaves the others
+// in flight. One that is late gets the answer of the next handler, or leaves
+// for the real network once its interception is closed.
+async function everyTextAsked(
+  t: TestContext,
+  inputs: readonly string[][],
+  texts: number,
+) {
+  await t.waitFor(() => assert.equal(inputs.flat().length, texts), {
+    timeout: 10_000,
+  });
+}
 
 // The index of tasks with these titles, each of a different length, built
 // while OpenRouter refuses the key, so every task waits for its vector. The
 // next sync then embeds all of them in one batch.
 async function indexWaitingForVectors(
+  t: TestContext,
   directory: string,
   titles: readonly string[],
 ) {
@@ -242,8 +250,18 @@ async function indexWaitingForVectors(
     0,
     titles.map((title, index) => googleTask(`long-${index}`, title)),
   );
+  const refused: string[][] = [];
   const server = new Msw().intercept(
-    http.post('https://openrouter.ai/api/v1/embeddings', revoked),
+    http.post<never, { input: string[] }>(
+      'https://openrouter.ai/api/v1/embeddings',
+      async ({ request }) => {
+        refused.push((await request.json()).input);
+        return HttpResponse.json(
+          { error: { message: 'User not found.', code: 401 } },
+          { status: 401 },
+        );
+      },
+    ),
   );
   const search = new TaskSearch({
     directory,
@@ -251,14 +269,16 @@ async function indexWaitingForVectors(
     model: openRouterEmbeddingModel('test-key'),
   });
   await search.refresh();
+  await everyTextAsked(t, refused, titles.length);
   return { database, server, search };
 }
 
-test('a batch goes out in requests that each hold at most 32,000 bytes of text, and every task gets its own vector', async () => {
+test('a batch goes out in requests that each hold at most 32,000 bytes of text, and every task gets its own vector', async (t) => {
   await using folder = await new TemporaryFiles().directory('google-tasks-');
   // Two bytes a character: the three together are under 32,000 characters and
   // over 32,000 bytes, and two of them fit in one request.
   const { database, server, search } = await indexWaitingForVectors(
+    t,
     folder.path,
     [7_000, 7_001, 7_002].map((size) => 'é'.repeat(size)),
   );
@@ -283,9 +303,10 @@ test('a batch goes out in requests that each hold at most 32,000 bytes of text, 
   );
 });
 
-test('one task longer than the context goes alone, and its refusal fails every task of its batch', async () => {
+test('one task longer than the context goes alone, and its refusal fails every task of its batch', async (t) => {
   await using folder = await new TemporaryFiles().directory('google-tasks-');
   const { database, server, search } = await indexWaitingForVectors(
+    t,
     folder.path,
     [100, 40_000, 101].map((size) => 'x'.repeat(size)),
   );
@@ -295,6 +316,7 @@ test('one task longer than the context goes alone, and its refusal fails every t
   server.server.use(handler);
 
   assert.deepEqual(await search.refresh(), { withoutVectors: 3 });
+  await everyTextAsked(t, inputs, 3);
 
   assert.deepEqual(
     inputs
