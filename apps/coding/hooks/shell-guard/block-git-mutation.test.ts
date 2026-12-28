@@ -932,29 +932,36 @@ test('blocks a refused git command behind a wrapper option that takes a value', 
   assertBlocked('exec -a name git reset --hard', 'reset', GUARD);
 });
 
-// @zukhruf/shell 0.8.664 (zukhruf 9630595b) no longer splits env -S's string: the walk
-// reports it as an unwalked script, so any env -S string is refused, read-only git too.
 void test.each(
   [
-    ['env -S', "env -S 'git reset --hard'"],
-    ['env -iS', "env -iS 'git reset --hard'"],
-    ['env -S joined to its string', "env '-Sgit reset --hard'"],
+    ['env -S', "env -S 'git reset --hard'", 'reset'],
+    ['env -iS', "env -iS 'git reset --hard'", 'reset'],
+    ['env -S joined to its string', "env '-Sgit reset --hard'", 'reset'],
     [
       'env -S whose string holds a wrapper option',
       "env -S '-C /tmp git stash'",
+      'stash',
     ],
-    ['env -S after another option', "env -u FOO -S 'git reset --hard'"],
-    ['env -S nested in env -S', `env -S "-u FOO -S 'git reset --hard'"`],
-    ['env -S with read-only git', "env -S 'git status'"],
+    [
+      'env -S after another option',
+      "env -u FOO -S 'git reset --hard'",
+      'reset',
+    ],
+    [
+      'env -S nested in env -S',
+      `env -S "-u FOO -S 'git reset --hard'"`,
+      'reset',
+    ],
   ] as const,
-  ([shape, command]) =>
-    test(`refuses the string of ${shape} as a script it cannot read`, () => {
-      assertDenied(
-        command,
-        /^Blocked: the shell guard cannot read a script this command runs \(its text depends on a value the guard cannot know\)/,
-      );
+  ([shape, command, subcommand]) =>
+    test(`blocks the git mutation in the string of ${shape}`, () => {
+      assertBlocked(command, subcommand, GUARD);
     }),
 );
+
+test('allows read-only git in the string of env -S', () => {
+  assertAllowed("env -S 'git status'");
+});
 
 test('blocks a refused git command behind a wrapper named by its path', () => {
   assertBlocked('/usr/bin/env -C /tmp git reset --hard', 'reset', GUARD);
