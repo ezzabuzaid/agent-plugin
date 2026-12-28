@@ -6,6 +6,12 @@ import { ClientRequest, request as httpRequest } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import {
+  brotliCompressSync,
+  deflateSync,
+  gzipSync,
+  zstdCompressSync,
+} from 'node:zlib';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
@@ -159,6 +165,23 @@ function unauthorized(response: ServerResponse) {
   response.end(
     '{"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired."}}',
   );
+}
+
+/** The body of the 403 for an account whose subscription ended, as captured from Anthropic. */
+const refusal =
+  '{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization.","details":{"error_code":"oauth_not_allowed_for_organization"}},"request_id":"req_1"}';
+
+function forbidden(
+  response: ServerResponse,
+  body: string | Buffer,
+  encoding?: string,
+) {
+  response.writeHead(403, {
+    'content-type': 'application/json',
+    'x-should-retry': 'false',
+    ...(encoding === undefined ? {} : { 'content-encoding': encoding }),
+  });
+  response.end(body);
 }
 
 const keychainEntry = (alias: string): AccountEntry => ({
@@ -483,6 +506,197 @@ test("a 401 on the caller's own token reaches the client, so Claude Code refresh
   assert.equal(response.status, 401);
   assert.match(await response.text(), /authentication_error/);
   assert.deepEqual(upstream.tokens(), ['Bearer token-a']);
+});
+
+test('an account whose subscription Anthropic refuses is set aside for 10 minutes, and its session goes to the next account', async (t) => {
+  let now = Date.UTC(2026, 0, 1);
+  const minute = 60_000;
+  await using upstream = await fakeAnthropic((seen, response) => {
+    if (seen.authorization === 'Bearer token-a') {
+      forbidden(response, brotliCompressSync(refusal), 'br');
+    } else {
+      allowed(response, 'from b', {
+        sevenDay: now + day,
+        fiveHour: now + hour,
+      });
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([
+      ['a', setupToken('token-a')],
+      ['b', setupToken('token-b')],
+    ]),
+    now: () => now,
+  });
+  const send = async (session: string) => {
+    upstream.seen.length = 0;
+    const response = await message(pool.origin, 'token-a', session);
+    return { body: await response.text(), tokens: upstream.tokens() };
+  };
+
+  const first = await send(session1);
+  const status = await poolStatus(pool.origin);
+  const second = await send(session1);
+  now += 10 * minute - 1;
+  const before = await send(session2);
+  now += 1;
+  const after = await send(session3);
+
+  assert.deepEqual(first, {
+    body: 'from b',
+    tokens: ['Bearer token-a', 'Bearer token-b'],
+  });
+  assert.deepEqual(accountIn(status, 'a'), {
+    alias: 'a',
+    list: 'rotation',
+    sevenDayReset: null,
+    fiveHourReset: null,
+    state: 'parked',
+    parkedUntil: new Date(now).toISOString(),
+    claim: 'oauth_not_allowed_for_organization',
+  });
+  assert.deepEqual(second, { body: 'from b', tokens: ['Bearer token-b'] });
+  assert.deepEqual(before.tokens, ['Bearer token-b']);
+  assert.deepEqual(after.tokens, ['Bearer token-a', 'Bearer token-b']);
+  assert.match(
+    pool.logLines.find((line) => line.startsWith('session ')) ?? '',
+    / a → b \(oauth_not_allowed_for_organization, tried again /,
+  );
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 4);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+  assert.partialDeepStrictEqual(event, {
+    attempts: [
+      { account: 'a', outcome: 'subscription-refused', status: 403 },
+      { account: 'b', outcome: 'ok', status: 200 },
+    ],
+  });
+});
+
+test('a 403 that does not refuse the subscription reaches the client as it is, and its account stays ok', async () => {
+  const now = Date.UTC(2026, 0, 1);
+  const otherCode = refusal.replace(
+    'oauth_not_allowed_for_organization',
+    'model_not_allowed',
+  );
+  await using upstream = await fakeAnthropic((seen, response) => {
+    if (seen.body.includes('"not-json"')) {
+      forbidden(response, '<html>Forbidden</html>');
+    } else {
+      forbidden(response, brotliCompressSync(otherCode), 'br');
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([
+      ['a', setupToken('token-a')],
+      ['b', setupToken('token-b')],
+    ]),
+    now: () => now,
+  });
+
+  const coded = await message(pool.origin, 'token-a', session1);
+  const notJson = await message(
+    pool.origin,
+    'token-a',
+    session1,
+    '{"not-json":true}',
+  );
+
+  assert.equal(coded.status, 403);
+  assert.equal(coded.headers.get('content-encoding'), 'br');
+  assert.equal(coded.headers.get('x-should-retry'), 'false');
+  assert.equal(await coded.text(), otherCode);
+  assert.equal(notJson.status, 403);
+  assert.equal(await notJson.text(), '<html>Forbidden</html>');
+  assert.deepEqual(upstream.tokens(), ['Bearer token-a', 'Bearer token-a']);
+  assert.equal(accountIn(await poolStatus(pool.origin), 'a')?.state, 'ok');
+});
+
+test('with one subscription refused and the other at its quota limit, the client gets the 429 of the limit, not the 403', async () => {
+  const now = Date.UTC(2026, 0, 1);
+  await using upstream = await fakeAnthropic((seen, response) => {
+    if (seen.authorization === 'Bearer token-a') {
+      forbidden(response, brotliCompressSync(refusal), 'br');
+    } else {
+      rejected(response, 'limit of b', {
+        claim: 'seven_day',
+        reset: now + 2 * day,
+        sevenDay: now + 2 * day,
+      });
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([
+      ['a', setupToken('token-a')],
+      ['b', setupToken('token-b')],
+    ]),
+    now: () => now,
+  });
+
+  const response = await message(pool.origin, 'token-a', session1);
+
+  assert.equal(response.status, 429);
+  assert.equal(await response.text(), 'limit of b');
+});
+
+test("with every subscription refused, in any encoding, the client gets Anthropic's 403, and an account that refuses again is parked again", async () => {
+  let now = Date.UTC(2026, 0, 1);
+  await using upstream = await fakeAnthropic((seen, response) => {
+    const token = sentToken(seen);
+    if (token === 'Bearer token-a') {
+      forbidden(response, gzipSync(refusal), 'gzip');
+    } else if (token === 'Bearer token-b') {
+      forbidden(response, deflateSync(refusal), 'deflate');
+    } else if (token === 'Bearer token-c') {
+      forbidden(response, zstdCompressSync(refusal), 'zstd');
+    } else {
+      forbidden(response, refusal);
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: ['a', 'b', 'c', 'd'].map(keychainEntry),
+    tokens: new Map(
+      ['a', 'b', 'c', 'd'].map((alias) => [
+        alias,
+        setupToken(`token-${alias}`),
+      ]),
+    ),
+    now: () => now,
+  });
+
+  const first = await message(pool.origin, 'token-a', session1);
+  const firstBody = await first.text();
+  now += 5 * 60_000;
+  const again = await message(pool.origin, 'token-a', session1);
+  const againBody = await again.text();
+  const parked = accountIn(await poolStatus(pool.origin), 'a');
+
+  assert.equal(first.status, 403);
+  assert.equal(firstBody, refusal);
+  assert.equal(again.status, 403);
+  assert.equal(againBody, refusal);
+  assert.deepEqual(upstream.tokens(), [
+    'Bearer token-a',
+    'Bearer token-b',
+    'Bearer token-c',
+    'Bearer token-d',
+    'Bearer token-a',
+  ]);
+  assert.partialDeepStrictEqual(parked, {
+    state: 'parked',
+    parkedUntil: new Date(now + 10 * 60_000).toISOString(),
+  });
 });
 
 test('an excluded or unknown token goes upstream untouched and is never rotated', async () => {

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import {
   Agent as HttpAgent,
   type IncomingHttpHeaders,
-  type IncomingMessage,
+  IncomingMessage,
   type OutgoingHttpHeaders,
   type ServerResponse,
   createServer,
@@ -15,6 +15,8 @@ import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { brotliDecompress, gunzip, inflate, zstdDecompress } from 'node:zlib';
 
 import { Backoff, Lock } from '@zukhruf/async';
 import { atomicWrite } from '@zukhruf/fs';
@@ -121,7 +123,13 @@ interface BufferedResponse {
 
 /** What one upstream call came to. `ok` is any answer below 400; `aborted` is a call the client's leaving ended. */
 type Outcome =
-  'ok' | 'quota-429' | 'rate-429' | '401' | 'upstream-error' | 'aborted';
+  | 'ok'
+  | 'quota-429'
+  | 'rate-429'
+  | '401'
+  | 'subscription-refused'
+  | 'upstream-error'
+  | 'aborted';
 
 interface Attempt {
   /** The account whose token went upstream; absent when a foreign token, or none, went as the client sent it. */
@@ -223,6 +231,9 @@ const brokenRecheckInterval = 60_000;
 const pinIdleLimit = 24 * 60 * 60 * 1000;
 /** A quota 429 without a reset header parks the account this long. */
 const unknownResetPark = 5 * 60 * 1000;
+/** A refused subscription names no time at which it works again, so its account is tried again after this long. */
+const refusedSubscriptionPark = 10 * 60 * 1000;
+const refusedSubscriptionCode = 'oauth_not_allowed_for_organization';
 /**
  * Node abandons each address's connect at this limit (default 500 ms), and an IPv4 connect to api.anthropic.com, 12-33 ms,
  * outlasts 500 ms when one SYN is lost and resent after about 1 s (#7181); a family with no route still fails at once.
@@ -371,14 +382,55 @@ function outcomeOf(response: IncomingMessage): Outcome {
   return status < 400 ? 'ok' : 'upstream-error';
 }
 
-async function buffer(response: IncomingMessage): Promise<BufferedResponse> {
-  const chunks = await response.toArray();
+async function buffer(
+  answer: IncomingMessage | BufferedResponse,
+): Promise<BufferedResponse> {
+  if (!(answer instanceof IncomingMessage)) {
+    return answer;
+  }
+  const chunks = await answer.toArray();
   return {
-    status: response.statusCode ?? 502,
-    headers: response.headers,
+    status: answer.statusCode ?? 502,
+    headers: answer.headers,
     body: Buffer.concat(chunks),
   };
 }
+
+const decoders = new Map<string, (body: Buffer) => Promise<Buffer>>([
+  ['br', promisify(brotliDecompress)],
+  ['gzip', promisify(gunzip)],
+  ['deflate', promisify(inflate)],
+  ['zstd', promisify(zstdDecompress)],
+]);
+
+const subscriptionRefusal = z.object({
+  error: z.object({
+    details: z.object({ error_code: z.literal(refusedSubscriptionCode) }),
+  }),
+});
+
+async function isSubscriptionRefusal({
+  headers,
+  body,
+}: BufferedResponse): Promise<boolean> {
+  const encoding = headers['content-encoding'];
+  const decode =
+    encoding === undefined
+      ? (plain: Buffer) => Promise.resolve(plain)
+      : decoders.get(encoding);
+  if (!decode) {
+    return false;
+  }
+  try {
+    const decoded: unknown = JSON.parse((await decode(body)).toString());
+    return subscriptionRefusal.safeParse(decoded).success;
+  } catch {
+    return false;
+  }
+}
+
+const parksAccount = ({ outcome }: Attempt): boolean =>
+  outcome === 'quota-429' || outcome === 'subscription-refused';
 
 class Pool implements Disposable {
   readonly #options: PoolOptions;
@@ -846,7 +898,9 @@ class Pool implements Disposable {
     }
     const health = this.#healthOf(alias);
     if (health.state === 'parked') {
-      return `${health.claim}, resets ${localTime.format(health.until)}`;
+      const then =
+        health.claim === refusedSubscriptionCode ? 'tried again' : 'resets';
+      return `${health.claim}, ${then} ${localTime.format(health.until)}`;
     }
     return health.state;
   }
@@ -867,14 +921,24 @@ class Pool implements Disposable {
   }
 
   #park(alias: string, response: IncomingMessage, attempt: Attempt): void {
-    const claim =
-      header(
-        response.headers,
-        'anthropic-ratelimit-unified-representative-claim',
-      ) ?? 'unknown';
-    const until =
-      unixHeader(response.headers, 'anthropic-ratelimit-unified-reset') ??
-      this.#options.now() + unknownResetPark;
+    const { claim, until } =
+      attempt.outcome === 'subscription-refused'
+        ? {
+            claim: refusedSubscriptionCode,
+            until: this.#options.now() + refusedSubscriptionPark,
+          }
+        : {
+            claim:
+              header(
+                response.headers,
+                'anthropic-ratelimit-unified-representative-claim',
+              ) ?? 'unknown',
+            until:
+              unixHeader(
+                response.headers,
+                'anthropic-ratelimit-unified-reset',
+              ) ?? this.#options.now() + unknownResetPark,
+          };
     this.#knowledgeOf(alias).health = { state: 'parked', until, claim };
     this.#save();
     this.#log(`parked ${alias} until ${localTime.format(until)} (${claim})`);
@@ -884,7 +948,8 @@ class Pool implements Disposable {
 
   /**
    * One upstream call on one account, recorded on the request's trail. A send that never connected goes again, on the
-   * same account, after a doubling wait, until connectRetryLimit; each send is an attempt on the trail.
+   * same account, after a doubling wait, until connectRetryLimit; each send is an attempt on the trail. `answer` is what
+   * the client gets: the response itself, or its read copy when it is a 403, whose body says what it refuses.
    */
   async #send(
     trail: Trail,
@@ -893,7 +958,11 @@ class Pool implements Disposable {
     body: Buffer,
     authorization: string | undefined,
     signal: AbortSignal,
-  ): Promise<{ response: IncomingMessage; attempt: Attempt }> {
+  ): Promise<{
+    response: IncomingMessage;
+    answer: IncomingMessage | BufferedResponse;
+    attempt: Attempt;
+  }> {
     const accountField = account === undefined ? {} : { account };
     const failed = (error: unknown): Attempt => ({
       ...accountField,
@@ -920,7 +989,14 @@ class Pool implements Disposable {
           firstByteMs: this.#options.now() - sentAt,
         };
         trail.attempts.push(attempt);
-        return { response, attempt };
+        if (response.statusCode !== 403) {
+          return { response, answer: response, attempt };
+        }
+        const answer = await buffer(response);
+        if (await isSubscriptionRefusal(answer)) {
+          attempt.outcome = 'subscription-refused';
+        }
+        return { response, answer, attempt };
       }
       trail.attempts.push(failed(forwarded.error));
       const wait = connectRetryBackoff.duration(retries);
@@ -992,19 +1068,17 @@ class Pool implements Disposable {
   }
 
   async #relay(
-    response: IncomingMessage,
+    answer: IncomingMessage | BufferedResponse,
     client: ServerResponse,
   ): Promise<void> {
-    client.writeHead(
-      response.statusCode ?? 502,
-      forwardableHeaders(response.headers),
-    );
-    await pipeline(response, client);
-  }
-
-  #replay(response: BufferedResponse, client: ServerResponse): void {
-    client.writeHead(response.status, forwardableHeaders(response.headers));
-    client.end(response.body);
+    const headers = forwardableHeaders(answer.headers);
+    if (answer instanceof IncomingMessage) {
+      client.writeHead(answer.statusCode ?? 502, headers);
+      await pipeline(answer, client);
+    } else {
+      client.writeHead(answer.status, headers);
+      client.end(answer.body);
+    }
   }
 
   /** Answers one client request, and records it as one wide event unless it is the pool's own status endpoint. */
@@ -1072,7 +1146,7 @@ class Pool implements Disposable {
       trail.session = session;
     }
     if (!caller || !trail.inference) {
-      const { response } = await this.#send(
+      const { answer } = await this.#send(
         trail,
         caller?.entry.alias,
         request,
@@ -1083,7 +1157,7 @@ class Pool implements Disposable {
       if (caller) {
         trail.answeredBy = caller.entry.alias;
       }
-      await this.#relay(response, client);
+      await this.#relay(answer, client);
       return;
     }
     this.#prunePins();
@@ -1111,7 +1185,7 @@ class Pool implements Disposable {
       attempted.add(alias);
       movedFrom ??= alias;
       // On its own account a caller keeps its own token: it may be a login of that account the pool does not hold.
-      const { response, attempt } = await this.#send(
+      const { response, answer, attempt } = await this.#send(
         trail,
         alias,
         request,
@@ -1122,9 +1196,9 @@ class Pool implements Disposable {
         signal,
       );
       this.#observe(alias, response);
-      if (isQuotaRejection(response)) {
+      if (parksAccount(attempt)) {
         this.#park(alias, response, attempt);
-        rejections.set(alias, await buffer(response));
+        rejections.set(alias, await buffer(answer));
         continue;
       }
       if (response.statusCode === 401 && target !== caller) {
@@ -1157,14 +1231,15 @@ class Pool implements Disposable {
         }
       }
       trail.answeredBy = alias;
-      await this.#relay(response, client);
+      await this.#relay(answer, client);
       return;
     }
   }
 
   /**
    * Every account is parked, broken or stale. The client gets Anthropic's own answer from the parked account that
-   * comes back first: the 429 it gave this request, or a fresh answer when it was parked before (its park may be over).
+   * comes back first: the rejection it gave this request, or a fresh answer when it was parked before (its park may be over).
+   * An account at a quota limit answers before one whose subscription is refused: the limit is what the client can wait for.
    * With no parked account, the caller's own token gets the real answer.
    */
   async #answerWhenNoneIsOpen(
@@ -1182,15 +1257,25 @@ class Pool implements Disposable {
         ? health.until
         : Number.POSITIVE_INFINITY;
     };
+    const refused = (member: Member) => {
+      const health = this.#healthOf(member.entry.alias);
+      return (
+        health.state === 'parked' && health.claim === refusedSubscriptionCode
+      );
+    };
     const soonest = this.#members
       .filter(
         (member) =>
           member.credential !== null &&
           until(member) !== Number.POSITIVE_INFINITY,
       )
-      .toSorted((left, right) => until(left) - until(right))[0];
+      .toSorted(
+        (left, right) =>
+          Number(refused(left)) - Number(refused(right)) ||
+          until(left) - until(right),
+      )[0];
     if (!soonest?.credential) {
-      const { response } = await this.#send(
+      const { answer } = await this.#send(
         trail,
         caller.entry.alias,
         request,
@@ -1199,17 +1284,17 @@ class Pool implements Disposable {
         signal,
       );
       trail.answeredBy = caller.entry.alias;
-      await this.#relay(response, client);
+      await this.#relay(answer, client);
       return;
     }
     const alias = soonest.entry.alias;
     trail.answeredBy = alias;
     const rejection = rejections.get(alias);
     if (rejection) {
-      this.#replay(rejection, client);
+      await this.#relay(rejection, client);
       return;
     }
-    const { response, attempt } = await this.#send(
+    const { response, answer, attempt } = await this.#send(
       trail,
       alias,
       request,
@@ -1218,10 +1303,10 @@ class Pool implements Disposable {
       signal,
     );
     this.#observe(alias, response);
-    if (isQuotaRejection(response)) {
+    if (parksAccount(attempt)) {
       this.#park(alias, response, attempt);
     }
-    await this.#relay(response, client);
+    await this.#relay(answer, client);
   }
 
   async status(): Promise<PoolStatus> {
