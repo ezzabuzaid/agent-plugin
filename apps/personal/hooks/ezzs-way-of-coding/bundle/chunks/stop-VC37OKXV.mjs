@@ -203,28 +203,47 @@ var CLOSE_CLAIM = /\bSafe to close\b|\bNothing new\b|\bnothing (?:of mine )?(?:i
 function hasTranscript(input) {
   return typeof input.transcript_path === "string" && input.transcript_path !== "";
 }
-async function housekeepingDue(input) {
-  if (!hasTranscript(input)) return false;
+var IDLE_SWEEP_INTERVAL_MS = 60 * 60 * 1e3;
+async function sweepState(transcriptPath) {
   let sweptThisTurn = false;
   let changed = false;
-  for (const step of await transcriptSteps(
-    ClaudeCodeSession.fromTranscriptPath(input.transcript_path)
-  )) {
+  let sweepSincePrompt;
+  const steps = await transcriptSteps(
+    ClaudeCodeSession.fromTranscriptPath(transcriptPath)
+  );
+  for (const step of steps) {
+    if (typedPrompt(step)) sweepSincePrompt = void 0;
     if (step.source === "system" && field(claudeCode(step.extra).system, "subtype") === "stop_hook_summary") {
       sweptThisTurn = false;
     } else if (step.source === "agent") {
       for (const call of step.tool_calls ?? []) {
-        if (isHousekeepingSweep(call)) {
+        if (isHousekeepingSweep(call) && !failed(step, call)) {
           sweptThisTurn = true;
           changed = false;
+          sweepSincePrompt = step;
         } else if (changesState(call) && !sweptThisTurn) {
           changed = true;
         }
       }
     }
   }
-  if (changed) return true;
-  return !sweptThisTurn && CLOSE_CLAIM.test(await finalAssistantText(input));
+  return {
+    changed,
+    sweptThisTurn,
+    idleSweepAllowed: sweepSincePrompt === void 0 || !sweptWithinInterval(sweepSincePrompt, steps.at(-1))
+  };
+}
+function failed(step, call) {
+  return (step.observation?.results ?? []).some(
+    (result) => result.source_call_id === call.tool_call_id && claudeCode(result.extra).is_error === true
+  );
+}
+function typedPrompt(step) {
+  return humanInput(step)?.startsTurn === true && claudeCode(step.extra).origin === "human";
+}
+function sweptWithinInterval(sweep, last) {
+  const age = Date.parse(last?.timestamp ?? "") - Date.parse(sweep.timestamp ?? "");
+  return age < IDLE_SWEEP_INTERVAL_MS;
 }
 function typedDialogAnswers(result) {
   const answers = field(result, "answers");
@@ -328,6 +347,26 @@ function runsHeadless(input) {
   const entrypoint = input["claude_code_entrypoint"];
   return typeof entrypoint === "string" && entrypoint.startsWith("sdk-");
 }
+async function housekeepingDemand(input) {
+  if (runsHeadless(input)) return void 0;
+  const defers = await defersWorkToRunningWork(input);
+  if (!hasTranscript(input)) return defers ? "sweep" : void 0;
+  const { changed, sweptThisTurn, idleSweepAllowed } = await sweepState(
+    input.transcript_path
+  );
+  const closeClaim = !sweptThisTurn && CLOSE_CLAIM.test(await finalAssistantText(input));
+  if (!closeClaim && !changed && !defers) return void 0;
+  if (await questionOnlyTurn(input)) return void 0;
+  return closeClaim || runningWork(input).length === 0 || idleSweepAllowed ? "sweep" : "keep-working";
+}
+var demands = /* @__PURE__ */ new WeakMap();
+function stopDemand(input) {
+  const known = demands.get(input);
+  if (known) return known;
+  const demand = housekeepingDemand(input);
+  demands.set(input, demand);
+  return demand;
+}
 var SWEEP_CALL = "call the personal:housekeeping skill";
 var NOT_FROM_MEMORY = "(a sweep from memory does not count)";
 var stopRules = [
@@ -346,11 +385,18 @@ var stopRules = [
     id: "housekeeping-due",
     target: "stop-feedback",
     events: ["Stop"],
-    when: async (input) => !runsHeadless(input) && (await housekeepingDue(input) || await defersWorkToRunningWork(input)) && !await questionOnlyTurn(input),
+    when: async (input) => await stopDemand(input) === "sweep",
     message: (input) => {
       const running = runningWork(input);
-      return running.length > 0 ? `Background work is still running: ${running.join("; ")}. Before this turn ends, ${SWEEP_CALL} in idle mode ${NOT_FROM_MEMORY}: ask the user every decision only he can make for the rest of the work, from the session's first message, in one AskUserQuestion round, then start every queued item that does not depend on that work. A test run, CI run, push or deploy never holds the queue: start every item it does not block. End the turn with what remains: what runs and who receives it, and each queued item with what it waits on.` : `Before this turn ends, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY}.`;
+      return running.length > 0 ? `Background work is still running: ${running.join("; ")}. Before this turn ends, ${SWEEP_CALL} in idle mode ${NOT_FROM_MEMORY}: ask the user every decision only he can make for the rest of the work, from the session's first message, in one AskUserQuestion round, then go on with the work he asked for in this session that the running work does not block. A test run, CI run, push or deploy never holds that work. Open nothing new. End the turn with what remains: what runs and who receives it, and each queued item with what it waits on.` : `Before this turn ends, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY}.`;
     }
+  },
+  {
+    id: "keep-working",
+    target: "stop-feedback",
+    events: ["Stop"],
+    when: async (input) => await stopDemand(input) === "keep-working",
+    message: (input) => `Background work is still running: ${runningWork(input).join("; ")}. If a decision only the user can make came up since the last sweep, ask him in AskUserQuestion now. Go on with the work he asked for in this session that the running work does not block, and open nothing new. End the turn with what runs, who receives its result and what each queued item waits on. If that work ends before this turn does, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY} before the turn ends: no reminder comes at that stop.`
   },
   {
     id: "close-check-before-safe-to-close",

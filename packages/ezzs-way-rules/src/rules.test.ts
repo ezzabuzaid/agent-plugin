@@ -2205,6 +2205,16 @@ const dialogAnswer = (question: string, labels: string[], answer: string) => ({
     answers: { [question]: answer },
   },
 });
+// The end of a background task starts a turn that the user did not type.
+const taskEnded = {
+  type: 'user',
+  origin: { kind: 'task-notification' },
+  message: { role: 'user', content: 'Background task b0 completed.' },
+};
+const at = (minute: number, entry: object) => ({
+  ...entry,
+  timestamp: new Date(Date.UTC(2026, 11, 28, 9, minute)).toISOString(),
+});
 const request = userSays('Fix the reaper.');
 const reply = said('Fixed.');
 const commit = bash('git commit --only -m "fix: the reaper" src/reaper.ts');
@@ -2223,6 +2233,9 @@ const BEFORE_DONE =
 // happens, as if each fire were answered by a housekeeping Skill call, it fires
 // at 493 (19.6 %): git 354, close claim 126, a change not yet swept 37
 // (hooks-6c-scratch/k1-6c-set.mjs). The 19.6 % is not comparable with the 91 %.
+// While background work runs, a commit, a push or a deferring final message
+// inside the hour after a sweep, with no prompt typed since, gets keep-working
+// instead, and the change stays due.
 test('stop asks for a housekeeping sweep after a commit, a push or a close claim', async (t) => {
   await test.each(
     [
@@ -2547,14 +2560,10 @@ test('stop asks for an idle housekeeping round while any background work still r
         // Running work is no reason to stop: the reminder sends the agent on to the work that does not wait on it.
         assert.match(
           context,
-          /then start every queued item that does not depend on that work/,
+          /in one AskUserQuestion round, then go on with the work he asked for in this session that the running work does not block\. A test run, CI run, push or deploy never holds that work\. Open nothing new\./,
           named,
         );
-        assert.match(
-          context,
-          /A test run, CI run, push or deploy never holds the queue: start every item it does not block\./,
-          named,
-        );
+        assert.doesNotMatch(context, /start every queued item/, named);
         assert.match(
           context,
           /End the turn with what remains: what runs and who receives it, and each queued item with what it waits on\./,
@@ -2600,8 +2609,259 @@ test('stop asks for an idle housekeeping round while any background work still r
   );
 });
 
-test('stop sends the agent to an idle sweep when its final message defers named work to running work, even with nothing new since the sweep', async (t) => {
-  const swept = [request, commit, sweep, reply, stopped, request, reply];
+const IDLE_SWEEP =
+  '[stop-feedback:housekeeping-due]\nBackground work is still running: shell b1 (the gate). Before this turn ends, call the personal:housekeeping skill in idle mode';
+const KEEP_WORKING =
+  '[stop-feedback:keep-working]\nBackground work is still running: shell b1 (the gate).';
+const gate = {
+  id: 'b1',
+  type: 'shell',
+  status: 'running',
+  description: 'the gate',
+};
+
+test('a commit 10 minutes after a sweep, while work runs, keeps the agent working and asks for no sweep', async () => {
+  const context = await stopContext({ background_tasks: [gate] }, [
+    at(0, request),
+    at(1, commit),
+    at(2, sweep),
+    at(3, reply),
+    at(3, stopped),
+    at(11, taskEnded),
+    at(12, commit),
+    at(12, reply),
+  ]);
+
+  assert.ok(context.includes(KEEP_WORKING), context);
+  assert.match(context, /AskUserQuestion/);
+  assert.match(context, /open nothing new/);
+  assert.match(
+    context,
+    /End the turn with what runs, who receives its result and what each queued item waits on\./,
+  );
+  // A continued stop gets no Stop rule, so the message itself covers work that ends inside the turn.
+  assert.match(
+    context,
+    /If that work ends before this turn does, call the personal:housekeeping skill in before-done mode \(a sweep from memory does not count\) before the turn ends/,
+  );
+  assert.doesNotMatch(context, /idle mode|housekeeping-due/);
+});
+
+test('the hour counts from the last sweep, and only a prompt the user typed ends it', async (t) => {
+  await test.each(
+    [
+      [
+        'a second sweep 10 minutes before the commit',
+        [
+          at(0, request),
+          at(1, sweep),
+          at(2, stopped),
+          at(63, sweep),
+          at(64, stopped),
+          at(72, taskEnded),
+          at(73, commit),
+          at(73, reply),
+        ],
+      ],
+      [
+        'a prompt queued while the agent worked',
+        [
+          at(0, request),
+          at(2, sweep),
+          at(3, stopped),
+          at(5, queued('Also fix the docs.')),
+          at(12, commit),
+          at(12, reply),
+        ],
+      ],
+      [
+        'a ! command, which starts a turn with no origin',
+        [
+          at(0, request),
+          at(2, sweep),
+          at(3, stopped),
+          at(5, {
+            type: 'user',
+            message: {
+              role: 'user',
+              content: '<bash-input>git status</bash-input>',
+            },
+          }),
+          at(12, commit),
+          at(12, reply),
+        ],
+      ],
+    ] as const,
+    ([label, entries]) =>
+      t.test(label, async () => {
+        const context = await stopContext({ background_tasks: [gate] }, [
+          ...entries,
+        ]);
+
+        assert.ok(context.includes(KEEP_WORKING), label);
+        assert.doesNotMatch(context, /housekeeping-due/, label);
+      }),
+  );
+});
+
+test('a housekeeping Skill call that answers with an error is no sweep: the commit stays due and the idle sweep is asked', async () => {
+  const context = await stopContext({ background_tasks: [gate] }, [
+    at(0, request),
+    at(1, commit),
+    at(2, sweep),
+    at(2, refused('toolu_Skill')),
+    at(3, reply),
+  ]);
+
+  assert.ok(
+    context.includes(
+      '[stop-feedback:housekeeping-due]\nBackground work is still running: shell b1 (the gate). Before this turn ends, call the personal:housekeeping skill in idle mode',
+    ),
+    context,
+  );
+  assert.doesNotMatch(context, /keep-working/);
+});
+
+test('a commit while work runs asks for the full idle sweep again an hour after the last sweep, or after a new typed prompt', async (t) => {
+  await test.each(
+    [
+      [
+        '61 minutes after the sweep',
+        [
+          at(0, request),
+          at(1, commit),
+          at(2, sweep),
+          at(3, reply),
+          at(3, stopped),
+          at(62, taskEnded),
+          at(63, commit),
+          at(63, reply),
+        ],
+      ],
+      [
+        'exactly 60 minutes after the sweep',
+        [
+          at(0, request),
+          at(2, sweep),
+          at(3, stopped),
+          at(61, taskEnded),
+          at(62, commit),
+          at(62, reply),
+        ],
+      ],
+      [
+        'a typed prompt 2 minutes after the sweep',
+        [
+          at(0, request),
+          at(1, commit),
+          at(2, sweep),
+          at(3, reply),
+          at(3, stopped),
+          at(4, request),
+          at(4, commit),
+          at(4, reply),
+        ],
+      ],
+      [
+        'entries with no timestamp',
+        [request, commit, sweep, reply, stopped, taskEnded, commit, reply],
+      ],
+    ] as const,
+    ([label, entries]) =>
+      t.test(label, async () => {
+        const context = await stopContext({ background_tasks: [gate] }, [
+          ...entries,
+        ]);
+
+        assert.ok(context.includes(IDLE_SWEEP), context);
+        assert.doesNotMatch(context, /keep-working/, label);
+      }),
+  );
+});
+
+test('a commit that got no sweep while work ran gets the before-done sweep at the next stop with no work running', async () => {
+  const suppressed = [
+    at(0, request),
+    at(1, commit),
+    at(2, sweep),
+    at(3, reply),
+    at(3, stopped),
+    at(11, taskEnded),
+    at(12, commit),
+    at(12, reply),
+  ];
+  const whileRunning = await stopContext(
+    { background_tasks: [gate] },
+    suppressed,
+  );
+  const afterwards = await stopContext({ background_tasks: [] }, [
+    ...suppressed,
+    at(12, stopped),
+    at(14, taskEnded),
+    at(14, reply),
+  ]);
+
+  assert.ok(whileRunning.includes(KEEP_WORKING), whileRunning);
+  assert.ok(afterwards.includes(BEFORE_DONE), afterwards);
+  assert.doesNotMatch(afterwards, /keep-working/);
+});
+
+test('a close claim while work runs asks for the full idle sweep, also inside the hour after a sweep', async () => {
+  const context = await stopContext(
+    { background_tasks: [gate], last_assistant_message: 'All done.' },
+    [
+      at(0, request),
+      at(2, sweep),
+      at(3, reply),
+      at(3, stopped),
+      at(11, taskEnded),
+      at(12, commit),
+      at(12, said('All done.')),
+    ],
+  );
+
+  assert.ok(context.includes(IDLE_SWEEP), context);
+  assert.doesNotMatch(context, /keep-working/);
+});
+
+test('keep-working stays quiet in a headless run and after a turn that only answers a question', async () => {
+  const swept = [
+    at(0, request),
+    at(1, commit),
+    at(2, sweep),
+    at(3, reply),
+    at(3, stopped),
+    at(11, taskEnded),
+    at(12, commit),
+    at(12, reply),
+  ];
+
+  assert.doesNotMatch(
+    await stopContext(
+      { background_tasks: [gate], claude_code_entrypoint: 'sdk-cli' },
+      swept,
+    ),
+    /keep-working|housekeeping-due/,
+  );
+  assert.doesNotMatch(
+    await stopContext({ background_tasks: [gate] }, [
+      ...swept,
+      at(12, stopped),
+      at(13, userSays('how many items open?')),
+      at(13, said('Six.')),
+    ]),
+    /keep-working|housekeeping-due/,
+  );
+});
+
+test('stop answers a final message that defers named work to running work with the idle sweep an hour after the last one, and with keep-working before that', async (t) => {
+  const swept = [
+    at(0, request),
+    at(1, commit),
+    at(2, sweep),
+    at(3, reply),
+    at(3, stopped),
+  ];
   const running = {
     background_tasks: [
       {
@@ -2615,23 +2875,38 @@ test('stop sends the agent to an idle sweep when its final message defers named 
   await test.each(
     [
       'Running: the #5860 gate. Next after it: commit and push both.',
-      "Nothing new. Everything left waits on step 2b's subagent, whose report comes to this session.",
+      "Everything left waits on step 2b's subagent, whose report comes to this session.",
       "Still running: shell b1. When it finishes, I'll close #5101, then start #5127.",
       'Step 3, the skill text, starts once it is back, and this session gets its result.',
     ],
     (message) =>
       t.test(message, async () => {
-        const context = await stopContext(
-          { ...running, last_assistant_message: message },
-          swept,
-        );
+        const input = { ...running, last_assistant_message: message };
+        const inside = await stopContext(input, [
+          ...swept,
+          at(11, taskEnded),
+          at(12, reply),
+        ]);
+        const outside = await stopContext(input, [
+          ...swept,
+          at(62, taskEnded),
+          at(63, reply),
+        ]);
 
         assert.ok(
-          context.includes(
+          inside.includes(
+            '[stop-feedback:keep-working]\nBackground work is still running: shell b1 (the #5860 gate).',
+          ),
+          inside,
+        );
+        assert.doesNotMatch(inside, /housekeeping-due/, message);
+        assert.ok(
+          outside.includes(
             '[stop-feedback:housekeeping-due]\nBackground work is still running: shell b1 (the #5860 gate).',
           ),
-          message,
+          outside,
         );
+        assert.doesNotMatch(outside, /keep-working/, message);
       }),
   );
 });
@@ -2657,7 +2932,7 @@ test('stop stays quiet on a final message that defers work when no background wo
       },
       swept,
     ),
-    /housekeeping-due/,
+    /housekeeping-due|keep-working/,
   );
   await test.each(
     [
@@ -2671,7 +2946,7 @@ test('stop stays quiet on a final message that defers work when no background wo
             { ...running, last_assistant_message: message },
             swept,
           ),
-          /housekeeping-due/,
+          /housekeeping-due|keep-working/,
           message,
         );
       }),

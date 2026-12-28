@@ -139,7 +139,7 @@ stays the command to re-pitch one reply. The rule also says: before a choice,
 show the problem as the user meets it, today and after; define each new term;
 answer the one question asked.
 
-Three Stop rules (root sessions only) keep a turn from ending on the user or on
+Four Stop rules (root sessions only) keep a turn from ending on the user or on
 an unproven claim. The user reads only AskUserQuestion, and AskUserQuestion
 answers inside the turn, so a turn ends only finished, or parked: machine work
 that will wake the session still runs and every decision for the user has been
@@ -184,7 +184,28 @@ it", "next after it: commit and push", "when it finishes I'll … then start
 1458 real final messages of 2026-11-13..27; any wait wording matched 562, which
 would bring back the noise 5833640 removed. With
 `background_tasks` running it asks for the skill's idle mode and names each
-task by kind, id and description; otherwise its before-done mode.
+task by kind, id and description; otherwise its before-done mode. The idle
+message tells the agent to go on with the work the user asked for in this
+session that the running work does not block, and to open nothing new.
+
+While `background_tasks` run, a commit, a push or a deferring message gets the
+idle sweep only when no sweep has run since the last prompt the user typed, or
+when the session's last sweep is 60 minutes old or more. Inside that hour the
+same trigger gets `keep-working`, a short message that asks for no sweep now:
+ask in AskUserQuestion a decision that came up since the last sweep, go on with
+the work the user asked for in this session, open nothing new, and end with
+what runs, who receives its result and what each queued item waits on. A commit
+that got only `keep-working` stays due: the next allowed idle sweep or the
+before-done fire covers it. A continued stop gets no Stop rule, so the message
+also says to call the skill in before-done mode when the running work ends
+before the turn does. Only a prompt whose origin Claude Code records as human
+ends the hour: a prompt queued while the agent worked, a `!` command, `/effort`
+and a task notification do not. A housekeeping Skill call that answers with an
+error is no sweep. A close claim always asks for the sweep, also inside
+the hour. A step with no timestamp gives an unknown age, and the sweep is
+allowed. A replay of the fires of 2026-12-07..28 picked the 60 minutes (#11806,
+"Round 5: the throttle" in the housekeeping skill's RULINGS.md).
+
 `close-check-before-safe-to-close` sends a final message that claims "Safe to
 close" back unless the same turn ran both scripts of the housekeeping skill's
 duty list, `scripts/close-check.mjs --all` and `scripts/records-check.mjs`
@@ -196,9 +217,9 @@ nothing. It fires only on "Safe to close": a blind judge of all 73 other
 done-claim sentences in the transcripts ("everything is done", a "Done"
 heading, "all done") found at most 17 of 22 real claims, below the 9 of 10 a
 Stop rule needs.
-Neither `housekeeping-due` nor `ask-in-the-tool` fires after a turn that only
-answered a question from the user (a typed, queued or dialog-typed question, no
-write or `SendMessage` in the turn, and no `!` command handed to the user in
+None of `housekeeping-due`, `keep-working` and `ask-in-the-tool` fires after a
+turn that only answered a question from the user (a typed, queued or
+dialog-typed question, no write or `SendMessage` in the turn, and no `!` command handed to the user in
 the final message); a wrap-up question (what's left, what remains, also
 misspelt, can I close, double check) still fires them.
 `ask-in-the-tool` and `close-check-before-safe-to-close` also run on a stop that
@@ -207,7 +228,8 @@ a stop hook already continued (`stop_hook_active`), at most once per chain
 about half of their "Safe to close" claims in that reply. Every other Stop rule
 skips such a stop. Without a transcript, `housekeeping-due` fires only on its
 deferred-wait half, which reads the hook input alone (`background_tasks` and the
-final message). All Stop rules are off in a headless run (`claude -p`, the Agent SDKs),
+final message), and `keep-working` never fires. All Stop rules are off in a
+headless run (`claude -p`, the Agent SDKs),
 which has no AskUserQuestion and no person to sweep for: `hook.ts` copies
 Claude Code's `CLAUDE_CODE_ENTRYPOINT` (`cli` in a terminal, `sdk-cli` under
 `-p`) into the input as `claude_code_entrypoint`.

@@ -303,23 +303,36 @@ function hasTranscript(
   );
 }
 
+// A replay of 4,134 real fires (2026-12-07 to 12-28, #11806): sweeps under 5 minutes after the
+// last one were 44 % empty, with 6 % answered dialogs. A rule fixed before the run picked 60:
+// full sweeps 3,628 to about 2,000, at the cost of 8 of 374 answered dialogs and 2 of 34 first
+// reads of a failed CI run.
+const IDLE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+
+type SweepState = {
+  /** A commit or push since the last sweep. */
+  changed: boolean;
+  sweptThisTurn: boolean;
+  /** No sweep since the last typed prompt, or the last sweep is an interval old. */
+  idleSweepAllowed: boolean;
+};
+
 /**
- * Due when, since the last housekeeping sweep, the session committed or
- * pushed, or when the final message makes a close
- * claim. A change in the sweep's own turn, after the sweep, is the sweep's
- * close-out and counts only after a stop. Only a Skill call for housekeeping
- * resets it: a sweep written from memory leaves it due, so the next stop fires
+ * A change in the sweep's own turn, after the sweep, is the sweep's close-out
+ * and counts only after a stop. Only a Skill call for housekeeping resets a
+ * change: a sweep written from memory leaves it due, so the next stop fires
  * again. Claude Code writes a `stop_hook_summary` entry each time a turn stops.
  */
-async function housekeepingDue(input: ClaudeHookInput): Promise<boolean> {
-  if (!hasTranscript(input)) return false;
-
+async function sweepState(transcriptPath: string): Promise<SweepState> {
   let sweptThisTurn = false;
   let changed = false;
+  let sweepSincePrompt: Step | undefined;
 
-  for (const step of await transcriptSteps(
-    ClaudeCodeSession.fromTranscriptPath(input.transcript_path),
-  )) {
+  const steps = await transcriptSteps(
+    ClaudeCodeSession.fromTranscriptPath(transcriptPath),
+  );
+  for (const step of steps) {
+    if (typedPrompt(step)) sweepSincePrompt = undefined;
     if (
       step.source === 'system' &&
       field(claudeCode(step.extra).system, 'subtype') === 'stop_hook_summary'
@@ -327,9 +340,10 @@ async function housekeepingDue(input: ClaudeHookInput): Promise<boolean> {
       sweptThisTurn = false;
     } else if (step.source === 'agent') {
       for (const call of step.tool_calls ?? []) {
-        if (isHousekeepingSweep(call)) {
+        if (isHousekeepingSweep(call) && !failed(step, call)) {
           sweptThisTurn = true;
           changed = false;
+          sweepSincePrompt = step;
         } else if (changesState(call) && !sweptThisTurn) {
           changed = true;
         }
@@ -337,8 +351,39 @@ async function housekeepingDue(input: ClaudeHookInput): Promise<boolean> {
     }
   }
 
-  if (changed) return true;
-  return !sweptThisTurn && CLOSE_CLAIM.test(await finalAssistantText(input));
+  return {
+    changed,
+    sweptThisTurn,
+    idleSweepAllowed:
+      sweepSincePrompt === undefined ||
+      !sweptWithinInterval(sweepSincePrompt, steps.at(-1)),
+  };
+}
+
+// The call answered with an error ("Unknown skill: housekeeping"), so no sweep ran.
+function failed(step: Step, call: ToolCall): boolean {
+  return (step.observation?.results ?? []).some(
+    (result) =>
+      result.source_call_id === call.tool_call_id &&
+      claudeCode(result.extra).is_error === true,
+  );
+}
+
+// A prompt the user typed, by the origin Claude Code records. A `!` command, its output,
+// /effort and an interrupt notice have none: they start a turn and are no prompt.
+function typedPrompt(step: Step): boolean {
+  return (
+    humanInput(step)?.startsTurn === true &&
+    claudeCode(step.extra).origin === 'human'
+  );
+}
+
+// A step with no timestamp gives an unknown age (NaN), which is not within the
+// interval: one sweep too many costs less than a decision held back.
+function sweptWithinInterval(sweep: Step, last: Step | undefined): boolean {
+  const age =
+    Date.parse(last?.timestamp ?? '') - Date.parse(sweep.timestamp ?? '');
+  return age < IDLE_SWEEP_INTERVAL_MS;
 }
 
 type HumanInput = { text: string; startsTurn: boolean };
@@ -541,6 +586,40 @@ function runsHeadless(input: ClaudeHookInput): boolean {
   return typeof entrypoint === 'string' && entrypoint.startsWith('sdk-');
 }
 
+/**
+ * What a stop owes: a full sweep, only a reminder to keep working, or nothing.
+ * A close claim always owes the sweep, also while work runs.
+ */
+async function housekeepingDemand(input: ClaudeHookInput): Promise<Demand> {
+  if (runsHeadless(input)) return undefined;
+  const defers = await defersWorkToRunningWork(input);
+  if (!hasTranscript(input)) return defers ? 'sweep' : undefined;
+
+  const { changed, sweptThisTurn, idleSweepAllowed } = await sweepState(
+    input.transcript_path,
+  );
+  const closeClaim =
+    !sweptThisTurn && CLOSE_CLAIM.test(await finalAssistantText(input));
+  if (!closeClaim && !changed && !defers) return undefined;
+  if (await questionOnlyTurn(input)) return undefined;
+  return closeClaim || runningWork(input).length === 0 || idleSweepAllowed
+    ? 'sweep'
+    : 'keep-working';
+}
+
+type Demand = 'sweep' | 'keep-working' | undefined;
+
+// housekeeping-due and keep-working ask the same question of one stop, and each
+// answer reads the transcript: the second rule takes the first one's answer.
+const demands = new WeakMap<ClaudeHookInput, Promise<Demand>>();
+function stopDemand(input: ClaudeHookInput): Promise<Demand> {
+  const known = demands.get(input);
+  if (known) return known;
+  const demand = housekeepingDemand(input);
+  demands.set(input, demand);
+  return demand;
+}
+
 const SWEEP_CALL = 'call the personal:housekeeping skill';
 const NOT_FROM_MEMORY = '(a sweep from memory does not count)';
 
@@ -564,17 +643,21 @@ export const stopRules: ReminderRule[] = [
     id: 'housekeeping-due',
     target: 'stop-feedback',
     events: ['Stop'],
-    when: async (input) =>
-      !runsHeadless(input) &&
-      ((await housekeepingDue(input)) ||
-        (await defersWorkToRunningWork(input))) &&
-      !(await questionOnlyTurn(input)),
+    when: async (input) => (await stopDemand(input)) === 'sweep',
     message: (input) => {
       const running = runningWork(input);
       return running.length > 0
-        ? `Background work is still running: ${running.join('; ')}. Before this turn ends, ${SWEEP_CALL} in idle mode ${NOT_FROM_MEMORY}: ask the user every decision only he can make for the rest of the work, from the session's first message, in one AskUserQuestion round, then start every queued item that does not depend on that work. A test run, CI run, push or deploy never holds the queue: start every item it does not block. End the turn with what remains: what runs and who receives it, and each queued item with what it waits on.`
+        ? `Background work is still running: ${running.join('; ')}. Before this turn ends, ${SWEEP_CALL} in idle mode ${NOT_FROM_MEMORY}: ask the user every decision only he can make for the rest of the work, from the session's first message, in one AskUserQuestion round, then go on with the work he asked for in this session that the running work does not block. A test run, CI run, push or deploy never holds that work. Open nothing new. End the turn with what remains: what runs and who receives it, and each queued item with what it waits on.`
         : `Before this turn ends, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY}.`;
     },
+  },
+  {
+    id: 'keep-working',
+    target: 'stop-feedback',
+    events: ['Stop'],
+    when: async (input) => (await stopDemand(input)) === 'keep-working',
+    message: (input) =>
+      `Background work is still running: ${runningWork(input).join('; ')}. If a decision only the user can make came up since the last sweep, ask him in AskUserQuestion now. Go on with the work he asked for in this session that the running work does not block, and open nothing new. End the turn with what runs, who receives its result and what each queued item waits on. If that work ends before this turn does, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY} before the turn ends: no reminder comes at that stop.`,
   },
   {
     id: 'close-check-before-safe-to-close',
