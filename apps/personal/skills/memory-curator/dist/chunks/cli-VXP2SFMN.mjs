@@ -23887,12 +23887,12 @@ var require_debug = __commonJS({
     exports.formatters = {};
     var prevTime;
     function selectColor(namespace) {
-      var hash17 = 0, i;
+      var hash18 = 0, i;
       for (i in namespace) {
-        hash17 = (hash17 << 5) - hash17 + namespace.charCodeAt(i);
-        hash17 |= 0;
+        hash18 = (hash18 << 5) - hash18 + namespace.charCodeAt(i);
+        hash18 |= 0;
       }
-      return exports.colors[Math.abs(hash17) % exports.colors.length];
+      return exports.colors[Math.abs(hash18) % exports.colors.length];
     }
     function createDebug(namespace) {
       function debug() {
@@ -31728,29 +31728,26 @@ function decode(key, format, stored2) {
 
 // ../../../../node_modules/@eltjs/elt/dist/core/computed-position.js
 var computedPosition = {
-  version: 3,
+  version: 4,
   encode: (position) => position,
   decode(version3, json4) {
-    if (version3 !== 2 && version3 !== 3)
+    if (version3 !== 2 && version3 !== 3 && version3 !== 4)
       throw new TypeError(`A computed position of version ${version3} is unknown`);
-    if (jsonObject(json4) && typeof json4.fingerprint === "string" && Array.isArray(json4.inputs) && json4.inputs.every(isInput) && isIdentities(json4.outputs) && (version3 === 2 || isNames(json4.reads)))
-      return {
-        fingerprint: json4.fingerprint,
-        reads: isNames(json4.reads) ? json4.reads : null,
-        inputs: json4.inputs,
-        outputs: json4.outputs
-      };
+    if (jsonObject(json4) && typeof json4.fingerprint === "string") {
+      const { fingerprint, reads, inputs, outputs } = json4;
+      if (version3 !== 4)
+        return { fingerprint };
+      if (isNames(reads) && Array.isArray(inputs) && inputs.every(isLogged) && isLogged(outputs))
+        return { fingerprint, reads, inputs, outputs };
+    }
     throw new TypeError(`A computed position is not one: ${JSON.stringify(json4)}`);
   }
 };
-function isInput(json4) {
+function isLogged(json4) {
   return jsonObject(json4) && typeof json4.identity === "string" && typeof json4.epoch === "string" && typeof json4.mark === "number";
 }
 function isNames(json4) {
   return Array.isArray(json4) && json4.every((name14) => typeof name14 === "string");
-}
-function isIdentities(json4) {
-  return jsonObject(json4) && Object.values(json4).every((identity2) => typeof identity2 === "string");
 }
 async function fromPosition({ log, rule, status: status2, trigger, signal }, compare2) {
   const identified = rule.fingerprint();
@@ -31763,31 +31760,46 @@ async function fromPosition({ log, rule, status: status2, trigger, signal }, com
     throw error62;
   });
   const position = claimed.checkpoint?.position;
-  const kept = position === void 0 || inputs === null || position.fingerprint !== fingerprint || !isDeepStrictEqual(position.reads, rule.reads) || !isDeepStrictEqual(position.outputs, outputs) ? null : still(position.inputs, inputs);
-  if (kept !== null && !await changed(log, kept, trigger)) {
-    await status2.current();
-    return;
+  if (position !== void 0 && "outputs" in position && position.fingerprint === fingerprint && isDeepStrictEqual(position.reads, rule.reads) && inputs !== null && stands(position.outputs, outputs)) {
+    const kept = still(position.inputs, inputs);
+    if (kept !== null && !await changed(log, kept, position.outputs.mark, trigger)) {
+      await status2.current();
+      return;
+    }
   }
   const marked = inputs === null ? null : await marks(inputs);
-  const same3 = position?.fingerprint === fingerprint;
-  if (!await compare2({ fingerprint, same: same3 }) || signal?.aborted === true)
+  const provenance = provenanceBy(fingerprint, position, outputs);
+  if (!await compare2({ fingerprint, provenance }) || signal?.aborted === true)
     return;
   if (marked === null)
     return;
-  const written = await log.outputs();
-  if (written === null)
+  const { identity: identity2, epoch, mark } = await log.outputs();
+  if (identity2 === null)
     return;
+  const closed = new Error(`A later refresh of dataset ${log.dataset} closed this one, so it keeps no position`);
   try {
     await claimed.commit({
       fingerprint,
       reads: rule.reads,
       inputs: marked,
-      outputs: written
-    });
+      outputs: { identity: identity2, epoch, mark }
+    }, { write: log.whileOpen(closed) });
   } catch (error62) {
-    if (!(error62 instanceof CheckpointFencedError))
+    if (error62 !== closed && !(error62 instanceof CheckpointFencedError))
       throw error62;
   }
+}
+function provenanceBy(fingerprint, position, { epoch }) {
+  if (position?.fingerprint !== fingerprint)
+    return () => "unknown";
+  if (!("outputs" in position))
+    return () => "assumed";
+  const { outputs } = position;
+  return ({ committedIn }) => {
+    if (committedIn > outputs.mark)
+      return "unknown";
+    return outputs.epoch === epoch ? "proven" : "assumed";
+  };
 }
 async function claim(log) {
   const group = new ConsumerGroup(log.dataset, log.store);
@@ -31801,11 +31813,14 @@ async function claim(log) {
     return group.claim(key, computedPosition);
   }
 }
+function stands(position, logged) {
+  return position.identity === logged.identity && position.epoch === logged.epoch && position.mark >= logged.minValid;
+}
 function still(kept, inputs) {
   const marked = [];
   for (const [index, input2] of inputs.entries()) {
     const position = kept[index];
-    if (position?.identity !== input2.identity || position.epoch !== input2.epoch || position.mark < input2.minValid)
+    if (position === void 0 || !stands(position, input2))
       return null;
     marked.push({ input: input2, mark: position.mark });
   }
@@ -31821,9 +31836,9 @@ async function marks(inputs) {
   }
   return marked;
 }
-async function changed(log, marked, trigger) {
+async function changed(log, inputs, outputsMark, trigger) {
   const answers = await Promise.all([
-    log.changedSince(marked),
+    log.changedSince(inputs, outputsMark),
     trigger.kind === "pass" ? log.failed() : false
   ]);
   return answers.includes(true);
@@ -31928,7 +31943,7 @@ async function refreshComputed(refresh) {
     if (log === null)
       await compare(making, {
         fingerprint: await rule.fingerprint(),
-        same: false
+        provenance: () => "unknown"
       });
     else
       await fromPosition({ ...making, log }, (identified) => compare(making, identified));
@@ -31957,17 +31972,16 @@ function hashed(input2) {
 async function compare(refresh, identified) {
   using inputs = new ReadInputs(refresh.rule);
   if (!await inputs.fill(refresh.rows)) {
+    refresh.trigger.leavesForeignRow();
     await refresh.status.waiting();
     return false;
   }
   if (ofTableRule(refresh)) {
-    const { rule } = refresh;
-    await update({ ...refresh, identified }, inputs, (head2, result) => "parts" in result ? partsRow(rule, head2, result.parts) : unmade(head2, result));
-  } else {
-    const { rule } = refresh;
-    await update({ ...refresh, identified }, inputs, (head2, result) => "value" in result ? valuesRow(rule.output, head2, result.value) : unmade(head2, result));
+    const { rule: rule2 } = refresh;
+    return await update({ ...refresh, identified }, inputs, (head2, result) => "parts" in result ? partsRow(rule2, head2, result.parts) : unmade(head2, result));
   }
-  return true;
+  const { rule } = refresh;
+  return await update({ ...refresh, identified }, inputs, (head2, result) => "value" in result ? valuesRow(rule.output, head2, result.value) : unmade(head2, result));
 }
 function ofTableRule(refresh) {
   return refresh.rule instanceof TableRule;
@@ -31991,10 +32005,12 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
     }
   });
   if (signal?.aborted)
-    return;
+    return false;
   const unsupported = [];
   const due = [];
   const holders = /* @__PURE__ */ new Map();
+  let allOwn = true;
+  const replaced = /* @__PURE__ */ new Set();
   const outputs = await prepare(new Set(addressed.map(({ key }) => key)), (stored2) => {
     for (const [key, row] of stored2)
       if ((row.status === "computed" || row.status === "empty") && row.rule !== "unsupported")
@@ -32002,9 +32018,18 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
     for (const { key, inputHash, answer } of addressed) {
       const before = stored2.get(key);
       const unidentified = answer instanceof UnidentifiedInput;
-      if (unidentified && identified.same && before?.inputHash === inputHash && (before.status === "computed" || before.status === "empty"))
-        continue;
       const identity2 = unidentified ? answer.identity : answer;
+      const ownRow = before?.inputHash === inputHash && before.rule === identity2;
+      if (unidentified && !ownRow && before?.inputHash === inputHash && (before.status === "computed" || before.status === "empty")) {
+        const provenance = identified.provenance(before);
+        if (provenance !== "unknown") {
+          if (provenance === "assumed") {
+            allOwn = false;
+            trigger.leavesForeignRow();
+          }
+          continue;
+        }
+      }
       if (identity2 === null) {
         if (before?.status === "computed")
           continue;
@@ -32019,15 +32044,19 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
         });
         continue;
       }
-      if (before?.inputHash === inputHash && before.rule === identity2) {
-        if (before.status !== "failed" || trigger.kind === "commit")
-          continue;
-      }
-      const attempt2 = `${key}\0${inputHash}\0${identity2}`;
-      if (trigger.tried.has(attempt2))
+      if (ownRow && (before.status !== "failed" || trigger.kind === "commit"))
         continue;
+      const attempt2 = `${key}\0${inputHash}\0${identity2}`;
+      if (trigger.tried.has(attempt2)) {
+        allOwn &&= ownRow;
+        if (before !== void 0 && !ownRow)
+          trigger.leavesForeignRow();
+        continue;
+      }
       if (trigger.kind === "commit")
         trigger.tried.add(attempt2);
+      if (before !== void 0 && !ownRow)
+        replaced.add(key);
       due.push({ key, inputHash, rule: identity2 });
     }
     return new Set(due.flatMap(({ inputHash, rule: identity2 }) => {
@@ -32036,7 +32065,7 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
     }));
   });
   if (signal?.aborted)
-    return;
+    return false;
   await isolated({
     rows: unsupported,
     settled: unsupported.length,
@@ -32073,7 +32102,7 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
   });
   for (let next = 0; next < reused.length; next += rule.batch) {
     if (signal?.aborted)
-      return;
+      return false;
     const rows = reused.slice(next, next + rule.batch);
     await settle2(rows, rows.length);
   }
@@ -32090,8 +32119,13 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
           const results = await rule.compute(batch.map(([{ key }]) => inputs.input(key)), signal);
           await writer.hand(batch.flatMap((group, index) => {
             const result = results[index];
-            if (result === void 0 || isGone(result))
+            if (result === void 0 || isGone(result)) {
+              if (group.some(({ key }) => replaced.has(key))) {
+                allOwn = false;
+                trigger.leavesForeignRow();
+              }
               return [];
+            }
             return group.map(({ key, inputHash, rule: identity2 }) => made({ key, inputHash, rule: identity2 }, result));
           }), batch.reduce((settled2, group) => settled2 + group.length, 0));
         } catch (error62) {
@@ -32109,12 +32143,13 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
   if (failures.length > 0)
     throw failures.find((failure2) => failure2 instanceof EscalatedFailure) ?? failures[0];
   if (signal?.aborted === true)
-    return;
+    return false;
   await status2.current({
     ...counts(await outputs.counts(), addressed.length),
     pending: 0,
     rule: identified.fingerprint
   });
+  return allOwn;
 }
 async function isolated({ rows, settled: settled2, write: write3, refused: refused3, failed }) {
   try {
@@ -32336,28 +32371,38 @@ var LineageStore = class {
 };
 function lineageRow(row, { raw, key, stored: stored2 }) {
   const dataset = String(row.dataset);
-  if (row.relations !== null)
+  if (row.relations !== null) {
+    const claim4 = storedText("claim", row.claim);
     return {
       dataset,
       relations: storedNames(row.relations),
-      ...storedLineage(row.reads, row.fingerprint)
+      ...storedLineage(row.reads, row.fingerprint),
+      taken: claim4 === null ? null : { definition: storedText("definition", row.definition), claim: claim4 }
     };
+  }
   if (row.kind === "view")
-    return { dataset, relations: [dataset], ...notKnown };
+    return { dataset, relations: [dataset], ...notKnown, taken: null };
   const told2 = stored2.has(key(raw(dataset))) || !stored2.has(key(dataset));
   const parts = `${dataset}_parts`;
   return {
     dataset,
     relations: told2 ? [dataset, raw(dataset), parts, raw(parts)] : null,
-    ...notKnown
+    ...notKnown,
+    taken: null
   };
 }
 function storedLineage(reads, fingerprint) {
   if (reads === null)
     return notKnown;
-  if (fingerprint !== null && typeof fingerprint !== "string")
-    throw new TypeError("derived_lineage gave a fingerprint that is not text");
-  return { reads: storedNames(reads), fingerprint };
+  return {
+    reads: storedNames(reads),
+    fingerprint: storedText("fingerprint", fingerprint)
+  };
+}
+function storedText(column2, value3) {
+  if (value3 === null || typeof value3 === "string")
+    return value3;
+  throw new TypeError(`derived_lineage gave a ${column2} that is not text`);
 }
 function storedNames(value3) {
   const names3 = typeof value3 === "string" ? JSON.parse(value3) : value3;
@@ -32386,6 +32431,22 @@ function lineageFingerprint(definition, reads) {
     reads.map(({ name: name14, fingerprint }) => fingerprint === void 0 ? [name14] : [name14, fingerprint])
   ]));
 }
+
+// ../../../../node_modules/@eltjs/elt/dist/core/taken-error.js
+var TakenError = class extends Error {
+  name = "TakenError";
+  // The dataset that was taken: the refused one, or one that it reads.
+  dataset;
+  // transient while this run could not tell its own definition, so the taker can
+  // have the same one: the pipeline tries again, and asks for it again.
+  type;
+  constructor(refused3, dataset, type) {
+    const said = dataset === refused3 ? `A later run with another definition took ${dataset}` : `It reads ${dataset}, or can read it, and a later run with another definition took that`;
+    super(type === "transient" ? `Another run took ${dataset} while this run could not tell its own definition of it, so this run writes no more to it until it can.` : `${said}, so this run writes no more to it. Run one version of the pipeline on this store. To take the ${dataset === refused3 ? "dataset" : "datasets"} back, start this version again.`);
+    this.dataset = dataset;
+    this.type = type;
+  }
+};
 
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-status.js
 var DerivedStatus = class {
@@ -32453,15 +32514,15 @@ var DerivedStatus = class {
   }
   // Runs the refresh of the dataset and records its failure, and rejects with
   // that failure whatever the record does. A stop is not the dataset's failure,
-  // and neither is an escalated failure (ADR 0037). A status that cannot be
-  // written, such as on a lost connection, does not hide why the refresh
-  // failed. signal is a required key, so a kind of dataset cannot forget that
-  // its refresh stops.
+  // and neither is an escalated failure (ADR 0037), nor a TakenError, as the
+  // status is of the run that took the dataset. A status that cannot be written,
+  // such as on a lost connection, does not hide why the refresh failed. signal is
+  // a required key, so a kind of dataset cannot forget that its refresh stops.
   async record(refresh, { signal }) {
     try {
       await refresh();
     } catch (error62) {
-      if (signal?.aborted !== true && !(error62 instanceof EscalatedFailure))
+      if (signal?.aborted !== true && !(error62 instanceof EscalatedFailure || error62 instanceof TakenError))
         try {
           await this.#failed(errorMessage(error62));
         } catch (unrecorded) {
@@ -32483,6 +32544,8 @@ var DerivedStatus = class {
   }
 };
 function warnUnrecorded(ended, error62) {
+  if (error62 instanceof TakenError)
+    return;
   process.emitWarning(`derived_status could not record a ${ended} refresh`, {
     type: "UnrecordedRefreshWarning",
     code: "ELT_UNRECORDED_REFRESH",
@@ -32596,6 +32659,31 @@ var DocumentText = class extends Rule {
 function stopped(failure2, signal) {
   return signal?.aborted === true || Error.isError(failure2) && failure2.name === "AbortError";
 }
+
+// ../../../../node_modules/@eltjs/elt/dist/core/claim.js
+var Claim = class {
+  #dataset;
+  #held;
+  constructor({ dataset, held: held2 }) {
+    this.#dataset = dataset;
+    this.#held = held2;
+  }
+  // The datasets of derived_lineage whose definition check asks for.
+  get datasets() {
+    return this.#held.map(({ dataset }) => dataset);
+  }
+  // Throws TakenError once another definition took one of datasets. definitions
+  // has the definition column of each of them that has a row. A null there is of a
+  // run that could not tell its definition: it records no fingerprint, and can be
+  // a run of the same version, so it takes nothing from this one.
+  check(definitions) {
+    for (const { name: name14, dataset, definitions: own3 } of this.#held) {
+      const last = definitions.get(dataset);
+      if (typeof last === "string" && !own3.includes(last))
+        throw new TakenError(this.#dataset, name14, own3.length === 0 ? "transient" : "config");
+    }
+  }
+};
 
 // ../../../../node_modules/@eltjs/elt/dist/core/pass-channels.js
 import { channel } from "node:diagnostics_channel";
@@ -32807,7 +32895,7 @@ var derivedLineageRelation = {
     dataset: "Name of the dataset, as in derived_status.",
     relations: "Names of the relations that the dataset makes, its own name first, by each of which another dataset can read it.",
     reads: "Names of the relations that the dataset reads itself: a derived dataset by its name in this relation, and any other name is a table or view that a copy or the host made. NULL while that is not known: a refresh runs or failed since the dataset changed, or the store cannot tell. An empty list is a dataset that reads nothing.",
-    fingerprint: "SHA-256 of the definition of the dataset, its SQL or its rule with what the rule reads, and of each name in reads with its own fingerprint, so it covers all that is below. NULL while something below is not known."
+    fingerprint: "SHA-256 of the definition of the dataset, its SQL or its rule with what the rule reads, and of each name in reads with its own fingerprint, so it covers all that is below. NULL while something below is not known, or while the dataset keeps a row that another definition may have made."
   }
 };
 
@@ -33235,59 +33323,192 @@ function circle(first, waiting) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/lineage-recorder.js
+import { hash as hash5, randomUUID } from "node:crypto";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 var LineageRecorder = class {
+  #openByTarget = /* @__PURE__ */ new Map();
+  #opened = new AsyncDisposableStack();
   #datasets;
+  #taken;
   #signal;
-  constructor({ datasets, signal }) {
+  constructor({ datasets, taken, signal }) {
     this.#datasets = datasets;
+    this.#taken = taken;
     this.#signal = signal;
   }
   // Runs refresh, which refreshes dataset. When dataset is made from something
-  // else than its row says, the row and those of the datasets above it are not
-  // known from before the refresh until each one ended, so a process that stops
-  // in between leaves no row that is wrong. Each change regards the rows of its
-  // own transaction, since another pipeline can write them during a round.
-  async refresh(dataset, answer, refresh) {
+  // else than its row says, this run claims it: the row and those of the datasets
+  // above it are not known from before the refresh until each one ended, so a
+  // process that stops in between leaves no row that is wrong. Each change regards
+  // the rows of its own transaction, since another pipeline can write them during
+  // a round. Rejects with TakenError once another definition took the dataset, or
+  // one below it, after this run did.
+  // refresh gets the claim, which each of its writes checks, and calls
+  // leavesForeignRow as a RefreshTrigger says. earlier has the datasets that the
+  // order gave before dataset.
+  async refresh(dataset, { answer, earlier }, refresh) {
+    const left = { foreignRow: false };
+    const leavesForeignRow = () => {
+      left.foreignRow = true;
+    };
     const [name14] = dataset.relations;
     if (name14 === void 0) {
-      await refresh();
+      await refresh(this.#claimOf(dataset, () => true, null), leavesForeignRow);
+      return;
+    }
+    const names3 = answer.kind === "known" ? answer.names : null;
+    const store = dataset.into.lineage();
+    const key = (relation) => store.key(relation);
+    const recorded = { dataset: name14, relations: dataset.relations };
+    const defining = Promise.allSettled([dataset.definition()]);
+    let open33 = this.#openByTarget.get(dataset.into);
+    let rows;
+    try {
+      if (open33 === void 0) {
+        open33 = this.#opened.use(await store.open(this.#signal));
+        this.#openByTarget.set(dataset.into, open33);
+      }
+      rows = await open33.read(this.#signal);
+    } catch (error62) {
+      await defining;
+      throw error62;
+    }
+    const [defined] = await defining;
+    const text6 = defined.status === "fulfilled" ? defined.value : null;
+    const definition = text6 === null ? this.#taken.get(dataset)?.definition ?? null : hash5("sha256", text6);
+    const declared = this.#datasets.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1).map((first) => ({ dataset: first, relations })));
+    const made = (now2) => {
+      const known = byKey(now2, key);
+      const is = names3 === null ? notKnown : lineage({
+        name: name14,
+        names: names3,
+        definition: text6,
+        declared,
+        rows: now2,
+        key
+      });
+      const below = belowHere({
+        dataset,
+        reads: is.reads,
+        earlier,
+        known,
+        key
+      });
+      const claimNow = this.#claimOf(dataset, (first) => below.has(key(first)), definition);
+      claimNow.check(new Map(claimNow.datasets.map((at) => [
+        at,
+        known.get(key(at))?.taken?.definition ?? null
+      ])));
+      return {
+        row: known.get(key(name14)),
+        is,
+        below,
+        claims: new Map(below.values().map((at) => [at, known.get(at)?.taken?.claim]))
+      };
+    };
+    const claim4 = (now2) => {
+      const before2 = made(now2);
+      const { row } = before2;
+      if (row?.taken?.definition === definition) {
+        const { taken: taken3 } = row;
+        const says = (is) => isDeepStrictEqual3(row, { ...recorded, ...is, taken: taken3 });
+        const unchanged2 = says(before2.is);
+        if (unchanged2 || text6 !== null && says(notKnown))
+          return { before: before2, unchanged: unchanged2, taken: taken3, writes: [] };
+      }
+      const taken2 = { definition, claim: randomUUID() };
+      return {
+        before: before2,
+        unchanged: false,
+        taken: taken2,
+        writes: [
+          { ...recorded, ...notKnown, taken: taken2 },
+          ...outdated(recorded, now2, key)
+        ]
+      };
+    };
+    let claimed = claim4(rows);
+    if (claimed.writes.length > 0)
+      await open33.change((now2) => {
+        claimed = claim4(now2);
+        return claimed.writes;
+      }, this.#signal);
+    const { before, unchanged, taken } = claimed;
+    this.#taken.set(dataset, taken);
+    await refresh(this.#claimOf(dataset, (first) => before.below.has(key(first)), definition), leavesForeignRow);
+    if (this.#signal?.aborted === true)
+      return;
+    if (unchanged && (!left.foreignRow || before.is.fingerprint === null))
+      return;
+    await open33.change((now2) => {
+      const { row, is, claims } = made(now2);
+      if (row?.taken?.claim !== taken.claim)
+        return [];
+      if (!left.foreignRow && is.fingerprint === before.is.fingerprint && isDeepStrictEqual3(claims, before.claims))
+        return [{ ...recorded, ...is, taken }];
+      if (!unchanged && row.fingerprint !== null)
+        return [];
+      return [
+        { ...recorded, ...is, fingerprint: null, taken },
+        ...outdated(recorded, now2, key)
+      ];
+    }, this.#signal);
+  }
+  // Runs skip, which records that the pipeline skipped dataset, with the claim of
+  // what this run took of it and of what is below it. It claims nothing, since a
+  // skipped dataset keeps what it was made from.
+  async skip(dataset, { answer, earlier }, skip) {
+    if (dataset.relations.length === 0) {
+      await skip(this.#claimOf(dataset, () => true, null));
       return;
     }
     const store = dataset.into.lineage();
     const key = (relation) => store.key(relation);
-    const recorded = { dataset: name14, relations: dataset.relations };
-    const names3 = answer.kind === "known" ? answer.names : null;
-    const [read2, defined] = await Promise.allSettled([
-      store.read(this.#signal),
-      names3 === null ? null : dataset.definition()
-    ]);
-    if (read2.status === "rejected")
-      throw read2.reason;
-    const definition = defined.status === "fulfilled" ? defined.value : null;
-    const declared = this.#datasets.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1).map((first) => ({ dataset: first, relations })));
-    const made = (now2) => ({
-      ...recorded,
-      ...names3 === null ? notKnown : lineage({ name: name14, names: names3, definition, declared, rows: now2, key })
-    });
-    const before = made(read2.value);
-    if (read2.value.some((row) => isDeepStrictEqual3(row, before))) {
-      await refresh();
-      return;
+    let open33 = this.#openByTarget.get(dataset.into);
+    if (open33 === void 0) {
+      open33 = this.#opened.use(await store.open(this.#signal));
+      this.#openByTarget.set(dataset.into, open33);
     }
-    await store.change((now2) => [{ ...recorded, ...notKnown }, ...outdated(recorded, now2, key)], this.#signal);
-    await refresh();
-    if (this.#signal?.aborted === true)
-      return;
-    await store.change((now2) => {
-      const after = made(now2);
-      return [
-        after.reads === null || after.fingerprint === before.fingerprint ? after : { ...after, fingerprint: null }
-      ];
-    }, this.#signal);
+    const below = belowHere({
+      dataset,
+      reads: answer.kind === "known" ? answer.names : null,
+      earlier,
+      known: byKey(await open33.read(this.#signal), key),
+      key
+    });
+    await skip(this.#claimOf(dataset, (first) => below.has(key(first)), null));
+  }
+  // The claim of what this run took of dataset, whose definition is definition
+  // now, and of the datasets that isBelow tells by their first relation. One of
+  // those that it took with no known definition is left out: dataset reads its
+  // rows, and does not write them.
+  #claimOf(dataset, isBelow, definition) {
+    return new Claim({
+      dataset: dataset.name,
+      held: [...this.#taken].flatMap(([of, taken]) => {
+        const own3 = of === dataset;
+        const [first] = of.relations;
+        if (of.into !== dataset.into || first === void 0 || !(own3 || isBelow(first)))
+          return [];
+        const definitions = [
+          taken.definition,
+          ...own3 ? [definition] : []
+        ].filter((known) => known !== null);
+        return own3 || definitions.length > 0 ? [{ name: of.name, dataset: first, definitions }] : [];
+      })
+    });
+  }
+  async [Symbol.asyncDispose]() {
+    await this.#opened.disposeAsync();
   }
 };
 var byKey = (rows, key) => new Map(rows.map((row) => [key(row.dataset), row]));
+function belowHere({ dataset, reads, earlier, known, key }) {
+  const below = withAllBelow(known, reads ?? [], key);
+  if (reads !== null && below.values().every((at) => known.get(at)?.reads !== null))
+    return below;
+  return below.union(new Set(earlier.filter(({ into }) => into === dataset.into).flatMap(({ relations }) => relations.slice(0, 1)).map(key)));
+}
 function outdated(made, rows, key) {
   const own3 = new Set(made.relations.map(key));
   const known = new Map([
@@ -33337,7 +33558,6 @@ var DerivedRefreshes = class {
   #copies;
   #clock;
   #signal;
-  #lineage;
   #retry;
   #escalate;
   #state = new Idle();
@@ -33348,15 +33568,24 @@ var DerivedRefreshes = class {
   // Each declared dataset whose last refresh failed: its error, and the kind of
   // that refresh.
   #failing = /* @__PURE__ */ new Map();
-  // Each dataset whose own last refresh failed, of a composite the member. A
-  // composite still fails while a retry of it goes on past that member.
-  #broken = /* @__PURE__ */ new Set();
-  // Each dataset that the last refresh skipped: by, the name of the failed
-  // dataset that is the cause, also through other skipped ones, as dbt names it;
+  // What each dataset was taken as by its last claim here, until the run or the
+  // watch ends, so none is taken back from a later run.
+  #taken = /* @__PURE__ */ new Map();
+  // Each dataset whose own last refresh failed, of a composite the member, and
+  // its error. A composite still fails while a retry of it goes on past that
+  // member.
+  #broken = /* @__PURE__ */ new Map();
+  // Each dataset, of a composite the member, whose loss to another definition
+  // #started got, and that did not succeed since: the error of its declared
+  // dataset for that loss.
+  #lost = /* @__PURE__ */ new Map();
+  // Each dataset that the last refresh skipped: by, the failed dataset that is
+  // the cause, also through other skipped ones, as dbt names it;
   // kind, 'pass' once a refresh of that kind skipped it, so the refresh that
   // follows the recovery does what it missed; recorded, whether its derived
   // status tells so. It is no failure: a commit refresh does not pass over it,
-  // no run rejects with it and no watch gives it.
+  // no run rejects with it, only with a loss from before it, and no watch gives
+  // it.
   #skipped = /* @__PURE__ */ new Map();
   // Each dataset that failed and did not succeed since: how many times in a row
   // it failed for a transient reason, 0 once it waits for the next pass. A skip
@@ -33368,7 +33597,8 @@ var DerivedRefreshes = class {
   // keeps. A copy of the watch's retries (docs/copied-retry-deadlines.md).
   #retryAt = /* @__PURE__ */ new Map();
   // Each dataset that started to fail, until failures() gives it: one for
-  // each run of failures, as the watch records a failed change signal once.
+  // each run of failures, as the watch records a failed change signal once. A
+  // loss to another definition is one more, since no status tells it.
   #started = [];
   #failed = new Cond();
   // Wakes each wait of refresh() once the state changed.
@@ -33378,16 +33608,18 @@ var DerivedRefreshes = class {
     this.#copies = copies;
     this.#clock = clock;
     this.#signal = signal;
-    this.#lineage = new LineageRecorder({
-      datasets: graph.datasets.flatMap(declaredMembers),
-      signal
-    });
     this.#retry = retry;
     this.#escalate = escalate;
   }
-  // The datasets whose last refresh failed, in declared order.
+  // The error of each declared dataset that a run rejects with, in declared
+  // order. A loss stays the answer after a later failure or skip, as a fenced
+  // producer of Kafka stays fenced: a host that does not learn of it starts
+  // again and takes the dataset back.
   get failing() {
-    return this.#graph.datasets.flatMap((dataset) => this.#failing.get(dataset)?.error ?? []);
+    return this.#graph.datasets.flatMap((dataset) => {
+      const [lost] = declaredMembers(dataset).flatMap((member) => this.#lost.get(member) ?? []);
+      return lost ?? this.#failing.get(dataset)?.error ?? [];
+    });
   }
   // A request ends the wait for a retry: the refresh it starts tries each
   // dataset whose retry is due.
@@ -33443,7 +33675,7 @@ var DerivedRefreshes = class {
     this.#changed.broadcast();
   }
   // Every dataset in the order of the graph, each after the ones it reads.
-  async #refresh(kind2) {
+  async #refresh(kind2, lineage2) {
     const earlier = [];
     const retryAt = /* @__PURE__ */ new Map();
     for await (const { dataset, members: members2, circle: circle2 } of this.#graph.order(this.#signal)) {
@@ -33456,9 +33688,9 @@ var DerivedRefreshes = class {
           failed = member;
           continue;
         }
-        const by = this.#cause(told(reads), before) ?? failed?.name;
+        const by = this.#cause(told(reads), before) ?? failed;
         if (by !== void 0) {
-          await this.#skip(dataset, member, by, turn ?? kind2);
+          await this.#skip(dataset, member, by, turn ?? kind2, (skip) => lineage2.skip(member, { answer: reads, earlier: before }, skip));
           if (this.#signal?.aborted === true)
             return;
           continue;
@@ -33470,12 +33702,12 @@ var DerivedRefreshes = class {
         const tried = this.#tried.get(member) ?? /* @__PURE__ */ new Set();
         this.#tried.set(member, tried);
         try {
-          await this.#lineage.refresh(member, reads, () => member.refresh({
+          await lineage2.refresh(member, { answer: reads, earlier: before }, (claim4, leavesForeignRow) => member.refresh({
             copies: this.#copies,
             clock: this.#clock,
             earlier: before,
             signal: this.#signal,
-            trigger: { kind: as, tried }
+            trigger: { kind: as, tried, claim: claim4, leavesForeignRow }
           }));
         } catch (error62) {
           if (this.#signal?.aborted === true)
@@ -33490,6 +33722,7 @@ var DerivedRefreshes = class {
         if (this.#signal?.aborted === true)
           return;
         this.#broken.delete(member);
+        this.#lost.delete(member);
         this.#skipped.delete(member);
         if (as === "pass")
           this.#tried.delete(member);
@@ -33516,16 +33749,16 @@ var DerivedRefreshes = class {
     const at = this.#retryAt.get(dataset);
     return at === void 0 || at > this.#clock.performance.now() ? void 0 : failing.kind;
   }
-  // The name of the failed dataset that skips a dataset that told that it reads
-  // reads, or undefined when none does. Only a read that the order gave before
-  // counts: else the datasets of a circle, which a link too many can make, would
-  // skip each other for ever.
+  // The failed dataset that skips a dataset that told that it reads reads, or
+  // undefined when none does. Only a read that the order gave before counts: else
+  // the datasets of a circle, which a link too many can make, would skip each
+  // other for ever.
   #cause(reads, before) {
     for (const read2 of reads) {
       if (!before.includes(read2))
         continue;
       if (this.#broken.has(read2))
-        return read2.name;
+        return read2;
       const skipped = this.#skipped.get(read2);
       if (skipped !== void 0)
         return skipped.by;
@@ -33536,8 +33769,9 @@ var DerivedRefreshes = class {
   // another cause than before. When its store refused that, a pass refresh tries
   // it again: a commit refresh would wait for a store that gives no answer once
   // for each skipped dataset. A member that failed is tried again now, so its
-  // status tells what the pipeline waits for.
-  async #skip(dataset, member, by, kind2) {
+  // status tells what the pipeline waits for. When a later run took by, the
+  // status of member can be of that run, so it records nothing.
+  async #skip(dataset, member, by, kind2, withClaim) {
     const failed = this.#broken.delete(member) ? this.#failing.get(dataset)?.kind : void 0;
     if (failed !== void 0) {
       this.#failing.delete(dataset);
@@ -33548,9 +33782,14 @@ var DerivedRefreshes = class {
     const before = this.#skipped.get(member);
     const missed = [kind2, failed, before?.kind].includes("pass") ? "pass" : "commit";
     let recorded = before?.by === by && before.recorded;
-    if (before?.by !== by || !recorded && kind2 === "pass")
+    if (!(this.#broken.get(by) instanceof TakenError) && (before?.by !== by || !recorded && kind2 === "pass"))
       try {
-        await member.skip({ by, clock: this.#clock, signal: this.#signal });
+        await withClaim((claim4) => member.skip({
+          by: by.name,
+          claim: claim4,
+          clock: this.#clock,
+          signal: this.#signal
+        }));
         recorded = true;
       } catch (error62) {
         if (this.#signal?.aborted === true)
@@ -33563,21 +33802,22 @@ var DerivedRefreshes = class {
   // the kind as, and when the dataset is tried again. The error of a composite
   // names the member, and the member tells the type of its own error.
   #fail(dataset, member, as, failure2, retryAt) {
-    const type = member.failureType(failure2.error);
+    const type = failure2.error instanceof TakenError ? failure2.error.type : member.failureType(failure2.error);
     const error62 = member === dataset ? failure2.error : new DerivedDatasetError(member.name, failure2.error, void 0);
+    const declared = new DerivedDatasetError(dataset.name, error62, failure2.circle);
     const before = this.#failures.get(dataset);
-    if (before === void 0) {
+    const loses = failure2.error instanceof TakenError && type === "config" && !this.#lost.has(member);
+    if (loses)
+      this.#lost.set(member, declared);
+    if (before === void 0 || loses) {
       this.#started.push({ kind: "refresh", dataset: dataset.name, error: error62 });
       this.#failed.broadcast();
     }
     this.#skipped.delete(member);
     for (const other of declaredMembers(dataset))
       this.#broken.delete(other);
-    this.#broken.add(member);
-    this.#failing.set(dataset, {
-      error: new DerivedDatasetError(dataset.name, error62, failure2.circle),
-      kind: as
-    });
+    this.#broken.set(member, failure2.error);
+    this.#failing.set(dataset, { error: declared, kind: as });
     const inARow = (before ?? 0) + 1;
     if (type !== "transient" || inARow >= this.#retry.limit) {
       this.#failures.set(dataset, 0);
@@ -33593,12 +33833,14 @@ var DerivedRefreshes = class {
   // the first retry that is due, if any.
   async #run(done, first) {
     try {
-      for (let kind2 = first; ; ) {
-        await this.#refresh(kind2);
-        if (!(this.#state instanceof Queued) || this.#signal?.aborted)
-          break;
-        kind2 = this.#state.kind;
-        this.#state = new Running(done);
+      for (let kind2 = first; kind2 !== void 0; kind2 = this.#takeQueued()) {
+        await using lineage2 = new LineageRecorder({
+          datasets: this.#graph.datasets.flatMap(declaredMembers),
+          taken: this.#taken,
+          signal: this.#signal
+        });
+        for (let next = kind2; next !== void 0; next = this.#takeQueued())
+          await this.#refresh(next, lineage2);
       }
     } catch (error62) {
       this.#state = new Escalated();
@@ -33609,6 +33851,14 @@ var DerivedRefreshes = class {
       this.#changed.broadcast();
       done.open();
     }
+  }
+  // The kind of the refresh that a copy asked for, which runs from now on.
+  #takeQueued() {
+    if (!(this.#state instanceof Queued) || this.#signal?.aborted)
+      return void 0;
+    const { done, kind: kind2 } = this.#state;
+    this.#state = new Running(done);
+    return kind2;
   }
   // Waits for the first retry that is due, or is idle when none is, or when
   // signal aborted.
@@ -33681,7 +33931,7 @@ async function* interleave(generators, concurrency) {
 }
 
 // ../../../../node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 
 // ../../../../node_modules/@zukhruf/sql/dist/sqlite/quote-identifier.js
 function quoteIdentifier3(name14) {
@@ -34057,7 +34307,7 @@ var SqliteDeclaration = class {
   // table are gone before it, and apply makes the declared ones again when it
   // makes the missing objects.
   #rebuild(database, object3, found, insert) {
-    const old = `${found.name}_${randomUUID().replaceAll("-", "")}`;
+    const old = `${found.name}_${randomUUID2().replaceAll("-", "")}`;
     database.exec(`ALTER TABLE ${qualified(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
     const counter = sequence(database, old);
     create(database, object3.sql);
@@ -35257,9 +35507,9 @@ var Halted = class {
 import { open as open7 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/fingerprint.js
-import { hash as hash5 } from "node:crypto";
+import { hash as hash6 } from "node:crypto";
 function fingerprintOf(name14, record6) {
-  return hash5("sha256", canonical(name14, record6), "base64url");
+  return hash6("sha256", canonical(name14, record6), "base64url");
 }
 function canonical(name14, value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "boolean" || typeof value3 === "number" && Number.isFinite(value3) && !Object.is(value3, -0))
@@ -36311,7 +36561,10 @@ var Pipeline = class {
             copies: this.#copies,
             clock: this.#clock,
             earlier: [...earlier],
-            trigger: { kind: "clear" }
+            trigger: {
+              kind: "clear",
+              claim: new Claim({ dataset: member.name, held: [] })
+            }
           });
         } catch (error62) {
           if (error62 instanceof EscalatedFailure)
@@ -36346,9 +36599,10 @@ var Pipeline = class {
   // rejects the run with the signal's reason (ADR 0044). A dataset failure
   // fails only its dataset: it stops no pass and no other dataset, and the
   // refresh after the passes tries it again (ADR 0031). Then a dataset whose
-  // last refresh failed rejects the run as itself, since no sync history
-  // recorded it: its DerivedDatasetError, or a DerivedDatasetsError when more
-  // than one failed. Its message starts with the copies that failed. Else a
+  // last refresh failed, or that a later run took and no refresh made since
+  // (ADR 0067), rejects the run as itself, since no sync history recorded it:
+  // its DerivedDatasetError, or a DerivedDatasetsError when more than one
+  // failed. Its message starts with the copies that failed. Else a
   // copy that did not load completely rejects it with a PipelineError. An
   // escalated failure ends each wait for a retry or for a permit and rejects
   // the run as itself once every pass ended, and no refresh runs after it
@@ -37925,8 +38179,8 @@ import { chmod, writeFile } from "node:fs/promises";
 import { lstat, unlink } from "node:fs/promises";
 
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
-import { randomUUID as randomUUID2 } from "node:crypto";
-var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
+import { randomUUID as randomUUID3 } from "node:crypto";
+var draftOf = (path) => `${path}.${randomUUID3()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
 // ../../../../node_modules/@zukhruf/fs/dist/errno.js
@@ -38757,7 +39011,7 @@ function derivedState(value3) {
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
-import { createHash, hash as hash6, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash, hash as hash7, randomUUID as randomUUID4 } from "node:crypto";
 import { open as open12 } from "node:fs/promises";
 import { join as join7 } from "node:path";
 var storedChunkSize = 4 * 1024 * 1024;
@@ -38832,7 +39086,7 @@ var DatabaseFiles = class extends FileStorage {
   // failed or a stopped save leaves are not referenced, so the next retain
   // removes them.
   async save(scope, content2, signal) {
-    const key = hash6("sha256", scope);
+    const key = hash7("sha256", scope);
     const extension = fileExtension(content2.path);
     return this.#use(signal, async (connection) => {
       await using chunks = content2.chunks(storedChunkSize);
@@ -38840,11 +39094,11 @@ var DatabaseFiles = class extends FileStorage {
       const head2 = first.done === true ? new Uint8Array() : first.value;
       const next = first.done === true ? first : await chunks.next();
       if (next.done === true) {
-        const name15 = hash6("sha256", head2) + extension;
+        const name15 = hash7("sha256", head2) + extension;
         await this.insert(connection, key, name15, head2, signal);
         return `${key}/${name15}`;
       }
-      const pending = `.pending-${randomUUID3()}`;
+      const pending = `.pending-${randomUUID4()}`;
       const sha256 = createHash("sha256").update(head2);
       await this.write(connection, key, pending, 0, head2, signal);
       let n = 1;
@@ -38870,7 +39124,7 @@ var DatabaseFiles = class extends FileStorage {
     await hold.close();
   }
   async retain(scope, references, signal) {
-    const key = hash6("sha256", scope);
+    const key = hash7("sha256", scope);
     await this.#use(signal, async (connection) => {
       const missing = new Set(references);
       const obsolete = [];
@@ -38946,21 +39200,18 @@ var DatabaseFiles = class extends FileStorage {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
-import { hash as hash10 } from "node:crypto";
+import { hash as hash11 } from "node:crypto";
 import { open as open23 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/busy-timeout.js
 var busyTimeout = 3e4;
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-change-log.js
-import { open as open14 } from "@zukhruf/sqlite-open";
+import { open as open15 } from "@zukhruf/sqlite-open";
 
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-loads.js
-import { randomUUID as randomUUID4 } from "node:crypto";
-import { open as open13 } from "@zukhruf/sqlite-open";
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
-import { createHash as createHash2, hash as hash7 } from "node:crypto";
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-lineage.js
+import { statSync } from "node:fs";
+import { UnavailableError as UnavailableError2, open as open13 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-identifiers.js
 var internalColumns = [
@@ -39111,7 +39362,9 @@ var syncHistory = new SqliteDeclaration([
     "dataset" TEXT PRIMARY KEY COLLATE NOCASE,
     "relations" TEXT NOT NULL CHECK (json_type("relations") = 'array'),
     "reads" TEXT CHECK (json_type("reads") = 'array'), "fingerprint" TEXT,
-    CHECK ("reads" IS NOT NULL OR "fingerprint" IS NULL)
+    "definition" TEXT, "claim" TEXT,
+    CHECK ("reads" IS NOT NULL OR "fingerprint" IS NULL),
+    CHECK ("claim" IS NOT NULL OR "definition" IS NULL)
   ) STRICT`,
   ...syncHistoryViews.map(viewDefinition)
 ], { name: "@eltjs/elt-sqlite/sync-history" });
@@ -39142,13 +39395,101 @@ var warehouse = new SqliteDeclaration([
   ...syncHistory.statements
 ], { name: "@eltjs/elt-sqlite/warehouse" });
 
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-lineage.js
+function lineageRows(database) {
+  const key = (name14) => identifiers.key(name14);
+  const stored2 = new Set(database.prepare('SELECT "name" FROM main.sqlite_schema').all().map(({ name: name14 }) => key(String(name14))));
+  return database.prepare(`SELECT coalesce(l."dataset", s."dataset") AS "dataset", s."kind", l."relations", l."reads", l."fingerprint", l."definition", l."claim"
+      FROM ${derivedLineage} l FULL JOIN ${derivedStatus} s ON l."dataset" = s."dataset"`).all().map((row) => lineageRow(row, { raw: rawTable, key, stored: stored2 }));
+}
+function recordedRelations(database) {
+  if (syncHistory.drift(database).drift !== "fits")
+    return [];
+  return lineageRows(database).flatMap(({ dataset, relations }) => relations ?? [dataset]);
+}
+function holdClaim(database, claim4) {
+  const taken = database.prepare(`SELECT "definition" FROM ${derivedLineage} WHERE "dataset" = ?`);
+  claim4.check(new Map(claim4.datasets.map((dataset) => {
+    const definition = taken.get(dataset)?.definition;
+    return [dataset, typeof definition === "string" ? definition : null];
+  })));
+}
+var SQLiteLineage = class extends LineageStore {
+  #path;
+  constructor(path) {
+    super();
+    this.#path = path;
+    Object.freeze(this);
+  }
+  async open() {
+    return new OpenSQLiteLineage(this.#path);
+  }
+  key(name14) {
+    return identifiers.key(name14);
+  }
+};
+function fileAt(path) {
+  try {
+    return statSync(path, { bigint: true, throwIfNoEntry: false });
+  } catch (error62) {
+    throw UnavailableError2.from(path, error62) ?? error62;
+  }
+}
+function openChecked(path) {
+  const file2 = fileAt(path);
+  using opening = new DisposableStack();
+  const database = opening.use(open13(path, { timeout: busyTimeout }));
+  warehouse.check(database);
+  opening.move();
+  return { database, file: file2 };
+}
+var OpenSQLiteLineage = class {
+  #path;
+  #open;
+  constructor(path) {
+    this.#path = path;
+    this.#open = openChecked(path);
+  }
+  // The connection to the file that is at the path now. SQLite goes on with a
+  // file that another process deleted, and its own test for that
+  // (SQLITE_FCNTL_HAS_MOVED) is not in node:sqlite.
+  #current() {
+    const { database, file: file2 } = this.#open;
+    const now2 = fileAt(this.#path);
+    if (now2 !== void 0 && now2.dev === file2?.dev && now2.ino === file2.ino)
+      return database;
+    this.#open = openChecked(this.#path);
+    database.close();
+    return this.#open.database;
+  }
+  async read() {
+    return lineageRows(this.#current());
+  }
+  async change(next) {
+    const database = this.#current();
+    transaction(database, () => {
+      const write3 = database.prepare(`INSERT OR REPLACE INTO ${derivedLineage} ("dataset", "relations", "reads", "fingerprint", "definition", "claim") VALUES (?, ?, ?, ?, ?, ?)`);
+      for (const { dataset, relations, reads, fingerprint, taken } of next(lineageRows(database)))
+        write3.run(dataset, JSON.stringify(relations), reads === null ? null : JSON.stringify(reads), fingerprint, taken === null ? null : taken.definition, taken === null ? null : taken.claim);
+    }, { mode: "immediate" });
+  }
+  async [Symbol.asyncDispose]() {
+    this.#open.database.close();
+  }
+};
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-loads.js
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { open as open14 } from "@zukhruf/sqlite-open";
+
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
+import { createHash as createHash2, hash as hash8 } from "node:crypto";
 var SQLiteHistory = class {
   name;
   #table;
   constructor(table) {
     this.#table = table;
-    this.name = `_elt_history_${hash7("sha256", table.location)}`;
+    this.name = `_elt_history_${hash8("sha256", table.location)}`;
   }
   // Made with the target, with written, the quoted columns that each row of
   // the target holds, and recorded as its history. SQLite cannot add a
@@ -39227,11 +39568,13 @@ var SQLiteLoad = class _SQLiteLoad {
   // it: the new load closes it, as the sync history of a sole writer fails
   // such a pass.
   static open(path, owner, retaining) {
-    const database = open13(path, { timeout: busyTimeout });
+    const database = open14(path, { timeout: busyTimeout });
     const loadedAt = now(retaining.clock);
     try {
       warehouse.check(database);
       const id = transaction(database, () => {
+        if ("claim" in owner)
+          holdClaim(database, owner.claim);
         const id2 = begin(database, owner, loadedAt);
         const [column2, name14] = owned(owner);
         database.prepare(`UPDATE ${loads} SET "closed_at" = ? WHERE ${column2} = ? AND "closed_at" IS NULL AND "id" <> ?`).run(loadedAt, name14, id2);
@@ -39268,6 +39611,15 @@ var SQLiteLoad = class _SQLiteLoad {
     retain(this.database, this.#retaining);
     return Number(row.number);
   }
+  // Whether no later load of the owner closed this one.
+  get isOpen() {
+    return this.database.prepare(`SELECT 1 FROM ${loads} WHERE "id" = ? AND "closed_at" IS NULL`).get(this.#id) !== void 0;
+  }
+  // Whether a load of the owner committed after number.
+  committedSince(number5) {
+    const [column2, name14] = owned(this.#owner);
+    return this.database.prepare(`SELECT 1 FROM ${commits} AS c JOIN ${loads} AS l ON l."id" = c."load" WHERE c."number" > ? AND l.${column2} = ? LIMIT 1`).get(number5, name14) !== void 0;
+  }
   [Symbol.dispose]() {
     try {
       if (this.database.isTransaction)
@@ -39297,7 +39649,7 @@ function expire(database, number5, by) {
 }
 function begin(database, owner, openedAt) {
   const [column2, name14] = owned(owner);
-  database.prepare(`INSERT INTO ${epochs} ("id", "epoch") VALUES (1, ?) ON CONFLICT DO NOTHING`).run(randomUUID4());
+  database.prepare(`INSERT INTO ${epochs} ("id", "epoch") VALUES (1, ?) ON CONFLICT DO NOTHING`).run(randomUUID5());
   return Number(database.prepare(`INSERT INTO ${loads} (${column2}, "opened_at") VALUES (?, ?) RETURNING "id"`).get(name14, openedAt)?.id);
 }
 function owned(owner) {
@@ -39341,18 +39693,20 @@ var SQLiteChangeLog = class {
   dataset;
   declaration;
   store;
-  // The file of the dataset.
-  #database;
+  // The load of the refresh, in the file of the dataset.
+  #load;
+  #claim;
   #tables;
   // Each table, history and view of the dataset.
   #outputs;
   // The table of the dataset's output rows.
   #output;
-  constructor({ dataset, declaration: declaration2, store, database, tables, outputs, output: output2 }) {
+  constructor({ dataset, declaration: declaration2, store, load, claim: claim4, tables, outputs, output: output2 }) {
     this.dataset = dataset;
     this.declaration = declaration2;
     this.store = store;
-    this.#database = database;
+    this.#load = load;
+    this.#claim = claim4;
     this.#tables = tables;
     this.#outputs = outputs;
     this.#output = output2;
@@ -39380,21 +39734,38 @@ var SQLiteChangeLog = class {
     return logs;
   }
   async outputs() {
-    const found = identities(this.#database, this.#outputs);
-    return found === null ? null : Object.fromEntries(Object.entries(found).map(([name14, id]) => [name14, String(id)]));
+    const { database } = this.#load;
+    const found = identities(database, this.#outputs);
+    const numbering2 = database.prepare(`SELECT "epoch", "min_valid", (SELECT coalesce(max("number"), 0) FROM ${commits}) AS "newest" FROM ${epochs}`).get();
+    if (numbering2 === void 0)
+      throw new Error("The file has no epoch");
+    return {
+      identity: found === null ? null : JSON.stringify(found),
+      epoch: String(numbering2.epoch),
+      minValid: Number(numbering2.min_valid),
+      mark: Number(numbering2.newest)
+    };
   }
-  async changedSince(marked) {
-    return marked.some(({ input: { file: file2, raw, history }, mark }) => {
-      using database = open14(file2, { readOnly: true, timeout: busyTimeout });
+  async changedSince(inputs, outputsMark) {
+    return this.#load.committedSince(outputsMark) || inputs.some(({ input: { file: file2, raw, history }, mark }) => {
+      using database = open15(file2, { readOnly: true, timeout: busyTimeout });
       return database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(raw)} WHERE "committed_in" > ?) OR EXISTS (SELECT 1 FROM ${quoteIdentifier3(history)} WHERE "replaced_in" > ?) AS "changed"`).get(mark, mark)?.changed !== 0;
     });
   }
+  whileOpen(closed) {
+    return () => {
+      holdClaim(this.#load.database, this.#claim);
+      if (!this.#load.isOpen)
+        throw closed;
+      return void 0;
+    };
+  }
   async failed() {
-    return this.#database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(this.#output)} WHERE "status" = 'failed') AS "failed"`).get()?.failed !== 0;
+    return this.#load.database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(this.#output)} WHERE "status" = 'failed') AS "failed"`).get()?.failed !== 0;
   }
 };
 function numbered(file2, names3) {
-  using database = open14(file2, { readOnly: true, timeout: busyTimeout });
+  using database = open15(file2, { readOnly: true, timeout: busyTimeout });
   return transaction(database, () => {
     const numbering2 = readNumbering(database);
     const tables = identities(database, names3);
@@ -39418,12 +39789,14 @@ var SQLiteDerivedStatus = class extends DerivedStatus {
   #database;
   #dataset;
   #kind;
-  constructor(database, dataset, kind2, clock) {
+  #claim;
+  constructor(database, dataset, kind2, clock, claim4) {
     super(clock);
     warehouse.check(database);
     this.#database = database;
     this.#dataset = dataset;
     this.#kind = kind2;
+    this.#claim = claim4;
   }
   // Inside the transaction of a commit that settled count inputs.
   settled(count) {
@@ -39431,6 +39804,7 @@ var SQLiteDerivedStatus = class extends DerivedStatus {
   }
   async write(values) {
     transaction(this.#database, () => {
+      holdClaim(this.#database, this.#claim);
       const columns2 = ["dataset", "kind", ...Object.keys(values)];
       const names3 = columns2.map((column2) => `"${column2}"`);
       const placeholders = columns2.map(() => "?");
@@ -39445,8 +39819,8 @@ import { resolve as resolve3 } from "node:path";
 import { open as open19 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
-import { hash as hash8, randomUUID as randomUUID5 } from "node:crypto";
-import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open16, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
+import { hash as hash9, randomUUID as randomUUID6 } from "node:crypto";
+import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open17, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
 function describe2(database, relation, description, columns2) {
@@ -39505,7 +39879,7 @@ import { SQLITE_ERROR as SQLITE_ERROR2, sqliteResultCode as sqliteResultCode3 } 
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
 import { constants as constants2 } from "node:sqlite";
-import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open15, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+import { SQLITE_ERROR, UnavailableError as UnavailableError3, open as open16, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
 var argumentText = (value3) => ArrayBuffer.isView(value3) ? "a blob" : String(value3);
 var asOfFunctions = {
   _elt_unversioned(reason) {
@@ -39527,9 +39901,9 @@ var asOfFunctions = {
 };
 function reader(path) {
   try {
-    return open15(path, { readOnly: true, timeout: busyTimeout });
+    return open16(path, { readOnly: true, timeout: busyTimeout });
   } catch (error62) {
-    if (error62 instanceof UnavailableError2)
+    if (error62 instanceof UnavailableError3)
       return null;
     throw error62;
   }
@@ -39862,7 +40236,7 @@ var SQLiteWriter = class extends Writer {
     this.history.keep(database, replacedIn, `FROM ${this.table.quotedRaw} AS "_elt_old"`);
   }
   get hash() {
-    return hash8("sha256", this.table.location);
+    return hash9("sha256", this.table.location);
   }
   // What a reader sees of each row, its reader view's columns: the stream's
   // columns and loaded_at, none of the internal ones.
@@ -39928,7 +40302,7 @@ var SQLiteWriter = class extends Writer {
   // the copy's checkpoint, on the connection of that transaction (elt ADR
   // 0054).
   async clear({ writer, clock, connection, reset }, committed) {
-    using database = open16(this.destination.path, { timeout: busyTimeout });
+    using database = open17(this.destination.path, { timeout: busyTimeout });
     warehouse.check(database);
     await reset(({ connection: transaction2 }) => {
       const owner = transaction2.prepare(`SELECT "writer" FROM ${writersTable} WHERE "target" = ?`).get(this.table.location)?.writer;
@@ -40089,7 +40463,7 @@ var SQLiteWriter = class extends Writer {
   // fails the caller's #keepingViews. SQLite keeps the pragma after a
   // rollback, so its old value comes back in any case.
   #rebuild(database, stored2, kept, emptied) {
-    const old = `${this.table.raw}_${randomUUID5().replaceAll("-", "")}`;
+    const old = `${this.table.raw}_${randomUUID6().replaceAll("-", "")}`;
     const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
     database.exec("PRAGMA legacy_alter_table = ON");
     try {
@@ -40835,7 +41209,7 @@ var SQLiteColumns = class {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-deduplicating-writer.js
-import { hash as hash9 } from "node:crypto";
+import { hash as hash10 } from "node:crypto";
 var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   deduplication;
   keys;
@@ -40860,7 +41234,7 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   // Named after the table and its key, so a changed key builds a new index
   // and an unchanged one is never rebuilt.
   get #dedupIndex() {
-    return `_elt_dedup_${hash9("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
+    return `_elt_dedup_${hash10("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
   }
   // A stored table the load merges into must hold keys and cursors of the
   // stream's types, none null, and no key twice, which its index forbids once
@@ -40997,16 +41371,16 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-failure-type.js
-import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode5 } from "@zukhruf/sqlite-open";
+import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError4, sqliteResultCode as sqliteResultCode5 } from "@zukhruf/sqlite-open";
 var sqliteCodes = /* @__PURE__ */ new Set([8, 26]);
 function failureType(error62) {
-  if (error62 instanceof UnavailableError3 || error62 instanceof SchemaDriftError || Error.isError(error62) && "errcode" in error62 && typeof error62.errcode === "number" && sqliteCodes.has(error62.errcode))
+  if (error62 instanceof UnavailableError4 || error62 instanceof SchemaDriftError || Error.isError(error62) && "errcode" in error62 && typeof error62.errcode === "number" && sqliteCodes.has(error62.errcode))
     return "config";
   return fileSystemFailureType(error62) ?? (sqliteResultCode5(error62)?.code === SQLITE_BUSY2 ? "transient" : "system");
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
-import { open as open17 } from "@zukhruf/sqlite-open";
+import { open as open18 } from "@zukhruf/sqlite-open";
 var SQLiteFiles = class extends DatabaseFiles {
   identity = JSON.stringify({ type: "sqlite-files" });
   #path;
@@ -41019,7 +41393,7 @@ var SQLiteFiles = class extends DatabaseFiles {
   // connection checks it, and throws SchemaDriftError when an object is
   // missing or stale.
   async connect() {
-    const database = open17(this.#path, { timeout: busyTimeout });
+    const database = open18(this.#path, { timeout: busyTimeout });
     try {
       warehouse.check(database);
       return database;
@@ -41055,44 +41429,6 @@ var SQLiteFiles = class extends DatabaseFiles {
   }
   failureType(error62) {
     return failureType(error62);
-  }
-};
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-lineage.js
-import { open as open18 } from "@zukhruf/sqlite-open";
-function lineageRows(database) {
-  const key = (name14) => identifiers.key(name14);
-  const stored2 = new Set(database.prepare('SELECT "name" FROM main.sqlite_schema').all().map(({ name: name14 }) => key(String(name14))));
-  return database.prepare(`SELECT coalesce(l."dataset", s."dataset") AS "dataset", s."kind", l."relations", l."reads", l."fingerprint"
-      FROM ${derivedLineage} l FULL JOIN ${derivedStatus} s ON l."dataset" = s."dataset"`).all().map((row) => lineageRow(row, { raw: rawTable, key, stored: stored2 }));
-}
-function recordedRelations(database) {
-  if (syncHistory.drift(database).drift !== "fits")
-    return [];
-  return lineageRows(database).flatMap(({ dataset, relations }) => relations ?? [dataset]);
-}
-var SQLiteLineage = class extends LineageStore {
-  #path;
-  constructor(path) {
-    super();
-    this.#path = path;
-    Object.freeze(this);
-  }
-  async read() {
-    using database = open18(this.#path, { timeout: busyTimeout });
-    warehouse.check(database);
-    return lineageRows(database);
-  }
-  async change(next) {
-    using database = open18(this.#path, { timeout: busyTimeout });
-    transaction(database, () => {
-      const write3 = database.prepare(`INSERT OR REPLACE INTO ${derivedLineage} ("dataset", "relations", "reads", "fingerprint") VALUES (?, ?, ?, ?)`);
-      for (const { dataset, relations, reads, fingerprint } of next(lineageRows(database)))
-        write3.run(dataset, JSON.stringify(relations), reads === null ? null : JSON.stringify(reads), fingerprint);
-    }, { mode: "immediate" });
-  }
-  key(name14) {
-    return identifiers.key(name14);
   }
 };
 
@@ -41425,7 +41761,7 @@ var SQLitePartsTable = class {
   write(database, commit2, key, parts) {
     const table = quoteIdentifier3(this.name);
     const keyColumn = quoteIdentifier3(this.#key);
-    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash17 }) => [Number(seq2), String(hash17)]));
+    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash18 }) => [Number(seq2), String(hash18)]));
     const written = this.#written;
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
@@ -41436,14 +41772,14 @@ var SQLitePartsTable = class {
         seq2,
         ...ruleColumns.map((column2) => ruleValue(part[column2]))
       ];
-      const hash17 = rowHash(hashed2, row);
+      const hash18 = rowHash(hashed2, row);
       const before = stored2.get(seq2);
-      if (before === hash17)
+      if (before === hash18)
         continue;
       const number5 = commit2();
       if (before !== void 0)
         this.#history.keep(database, number5, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${keyColumn} = ? AND "_elt_old"."seq" = ?`, [key, seq2]);
-      upsert.run(...row, number5, hash17);
+      upsert.run(...row, number5, hash18);
     }
     if (!stored2.keys().some((seq2) => seq2 >= parts.length))
       return;
@@ -41459,9 +41795,9 @@ var SQLitePartsTable = class {
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-skipped.js
 import { open as open20 } from "@zukhruf/sqlite-open";
-async function recordSkipped(into, { dataset, kind: kind2, by, clock }) {
+async function recordSkipped(into, { dataset, kind: kind2, by, claim: claim4, clock }) {
   using database = open20(into.path, { timeout: busyTimeout });
-  await new SQLiteDerivedStatus(database, dataset, kind2, clock).skipped(by);
+  await new SQLiteDerivedStatus(database, dataset, kind2, clock, claim4).skipped(by);
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
@@ -41537,7 +41873,7 @@ function withdrawSQLiteView(database, name14) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
-import { UnavailableError as UnavailableError4, open as open22, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError5, open as open22, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
 import { constants as constants3 } from "node:sqlite";
@@ -41634,16 +41970,17 @@ var View = class _View extends DerivedDataset {
       const relation = missingRelation(error62);
       if (relation !== void 0)
         return { kind: "missing", maker: makers.get(relation) };
-      if (error62 instanceof UnavailableError4 || sqliteResultCode7(error62) !== void 0 || Error.isError(error62) && "code" in error62 && error62.code === "ERR_INVALID_ARG_VALUE")
+      if (error62 instanceof UnavailableError5 || sqliteResultCode7(error62) !== void 0 || Error.isError(error62) && "code" in error62 && error62.code === "ERR_INVALID_ARG_VALUE")
         return { kind: "unknown" };
       throw error62;
     }
   }
-  async skip({ by, clock }) {
+  async skip({ by, claim: claim4, clock }) {
     await recordSkipped(this.into, {
       dataset: this.name,
       kind: "view",
       by,
+      claim: claim4,
       clock
     });
   }
@@ -41657,18 +41994,23 @@ var View = class _View extends DerivedDataset {
     if (trigger.kind === "clear")
       return;
     using database = open22(this.into.path, { timeout: busyTimeout });
+    const { claim: claim4 } = trigger;
+    const change = (work) => transaction(database, () => {
+      holdClaim(database, claim4);
+      work();
+    }, { mode: "immediate" });
     await refreshView({
       publish: async () => {
         database.prepare(this.#view.query);
-        publishSQLiteViews(database, { views: [this.#view] });
+        change(() => publishSQLiteViews(database, { views: [this.#view] }));
       },
       missing: missingRelation,
       awaited: /* @__PURE__ */ new Set([
         ...this.#made(copies),
         ...earlier.flatMap(({ relations }) => relations).map((name14) => name14.toLowerCase())
       ]),
-      withdraw: async () => withdrawSQLiteView(database, this.name),
-      status: new SQLiteDerivedStatus(database, this.name, "view", clock),
+      withdraw: async () => change(() => withdrawSQLiteView(database, this.name)),
+      status: new SQLiteDerivedStatus(database, this.name, "view", clock, claim4),
       signal
     });
   }
@@ -41750,7 +42092,7 @@ var ComputedDataset = class extends DerivedDataset {
       },
       ..."parts" in this.#compute ? [this.#compute.parts] : []
     ];
-    this.#declaration = hash10("sha256", JSON.stringify({
+    this.#declaration = hash11("sha256", JSON.stringify({
       tables: this.#tables.map(({ statement }) => statement),
       description,
       key: compute.key,
@@ -41785,11 +42127,12 @@ var ComputedDataset = class extends DerivedDataset {
       key: (name14) => identifiers.key(name14)
     });
   }
-  async skip({ by, clock }) {
+  async skip({ by, claim: claim4, clock }) {
     await recordSkipped(this.into, {
       dataset: this.name,
       kind: "computed",
       by,
+      claim: claim4,
       clock
     });
   }
@@ -41803,15 +42146,16 @@ var ComputedDataset = class extends DerivedDataset {
     return this.into.failureType(error62);
   }
   async refresh({ copies, clock, signal, trigger }) {
-    using load = SQLiteLoad.open(this.into.path, { dataset: this.name }, { clock, retention: this.into.retention });
-    const status2 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
+    using load = SQLiteLoad.open(this.into.path, { dataset: this.name, claim: trigger.claim }, { clock, retention: this.into.retention });
+    const status2 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock, trigger.claim);
     const inputs = this.#inputRelations(copies);
     const tables = inputs.filter((input2) => input2.kind === "table");
     const log = tables.length < inputs.length ? null : new SQLiteChangeLog({
       dataset: this.name,
       declaration: this.#declaration,
       store: new CheckpointStore(new SqliteDatabase(load.database)),
-      database: load.database,
+      load,
+      claim: trigger.claim,
       tables,
       outputs: this.#outputs,
       output: this.#table
@@ -41836,13 +42180,13 @@ var ComputedDataset = class extends DerivedDataset {
       await refreshComputed({
         ...refresh,
         rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status2, keys, reuse, (stored2) => reusedRow(stored2, { parts: parts.read(load.database, stored2.key) }))
+        prepare: async (keys, reuse) => this.#prepare(load, trigger.claim, status2, keys, reuse, (stored2) => reusedRow(stored2, { parts: parts.read(load.database, stored2.key) }))
       });
     } else
       await refreshComputed({
         ...refresh,
         rule: compute.rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status2, keys, reuse, (stored2, row) => reusedRow(stored2, {
+        prepare: async (keys, reuse) => this.#prepare(load, trigger.claim, status2, keys, reuse, (stored2, row) => reusedRow(stored2, {
           values: storedRuleValues(this.#ruleColumns, row)
         }))
       });
@@ -41908,7 +42252,7 @@ var ComputedDataset = class extends DerivedDataset {
   // number of its commit at its first change, so one that changes no row
   // takes none. reused gives the row that a refresh reuses of a stored row,
   // from the stored output and its row in the table.
-  #prepare(load, status2, keys, reuse, reused) {
+  #prepare(load, claim4, status2, keys, reuse, reused) {
     const { database } = load;
     const { rule } = this.#compute;
     const key = rule.key.name;
@@ -41921,6 +42265,7 @@ var ComputedDataset = class extends DerivedDataset {
     };
     const written = [...this.#columns, "committed_in", "_elt_row_hash"].map(quoteIdentifier3);
     const kept = transaction(database, () => {
+      holdClaim(database, claim4);
       const commit2 = commits2();
       const stored2 = (name14) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name14);
       const names3 = new Set(this.#tables.map(({ name: name14 }) => name14.toLowerCase()));
@@ -41965,11 +42310,12 @@ var ComputedDataset = class extends DerivedDataset {
         ]
       });
       const rows = /* @__PURE__ */ new Map();
-      for (const row of database.prepare(`SELECT ${quoteIdentifier3(key)} AS "key", "input_hash", "rule", "status" FROM ${table}`).iterate())
+      for (const row of database.prepare(`SELECT ${quoteIdentifier3(key)} AS "key", "input_hash", "rule", "status", "committed_in" FROM ${table}`).iterate())
         rows.set(String(row.key), {
           inputHash: String(row.input_hash),
           rule: String(row.rule),
-          status: String(row.status)
+          status: String(row.status),
+          committedIn: Number(row.committed_in)
         });
       const read2 = database.prepare(`SELECT * ${byKey2}`);
       const taken = /* @__PURE__ */ new Map();
@@ -42003,13 +42349,13 @@ var ComputedDataset = class extends DerivedDataset {
         output2.error,
         ...Object.keys(this.#ruleColumns).map((column2) => ruleValue("values" in output2 ? output2.values[column2] : void 0))
       ];
-      const hash17 = rowHash(hashed2, row);
+      const hash18 = rowHash(hashed2, row);
       const before = version3.get(output2.key)?.hash;
-      if (before !== hash17) {
+      if (before !== hash18) {
         const number5 = commit2();
         if (before !== void 0)
           this.#history.keep(database, number5, byKey2, [output2.key]);
-        write3.run(...row, number5, hash17);
+        write3.run(...row, number5, hash18);
       }
       parts?.write(database, commit2, output2.key, "parts" in output2 ? output2.parts : []);
     };
@@ -42021,6 +42367,7 @@ var ComputedDataset = class extends DerivedDataset {
         if (outputs.length === 0)
           return;
         transaction(database, () => {
+          holdClaim(database, claim4);
           const commit2 = commits2();
           for (const output2 of outputs)
             store(commit2, output2);
@@ -42028,6 +42375,7 @@ var ComputedDataset = class extends DerivedDataset {
       },
       settle: async (outputs, settled2) => {
         transaction(database, () => {
+          holdClaim(database, claim4);
           const commit2 = commits2();
           for (const output2 of outputs)
             store(commit2, output2);
@@ -42116,7 +42464,7 @@ import { open as open24 } from "@zukhruf/sqlite-open";
 import { open as open25 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError5, open as open26 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError6, open as open26 } from "@zukhruf/sqlite-open";
 function readDerivedStatus(path, options2) {
   using data = reader2(path);
   const query = options2 === void 0 ? statusesAlone : statusesWithLineage;
@@ -42156,7 +42504,7 @@ function reader2(path) {
   try {
     return open26(path, { readOnly: true, timeout: busyTimeout });
   } catch (error62) {
-    if (error62 instanceof UnavailableError5)
+    if (error62 instanceof UnavailableError6)
       return null;
     throw error62;
   }
@@ -42683,7 +43031,7 @@ __export(external_exports, {
   gt: () => _gt,
   gte: () => _gte,
   guid: () => guid2,
-  hash: () => hash11,
+  hash: () => hash12,
   hex: () => hex3,
   hostname: () => hostname2,
   httpUrl: () => httpUrl,
@@ -59622,7 +59970,7 @@ __export(schemas_exports2, {
   float64: () => float64,
   function: () => _function,
   guid: () => guid2,
-  hash: () => hash11,
+  hash: () => hash12,
   hex: () => hex3,
   hostname: () => hostname2,
   httpUrl: () => httpUrl,
@@ -60322,7 +60670,7 @@ function hex3(_params) {
 function currencyCode2(_params) {
   return _stringFormat(ZodCustomStringFormat, "currency_code", currencyCode, _params);
 }
-function hash11(alg, params) {
+function hash12(alg, params) {
   const enc = params?.enc ?? "hex";
   const format = `${alg}_${enc}`;
   const regex = regexes_exports[format];
@@ -72504,7 +72852,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.111",
+  version: "0.24.116",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -72542,12 +72890,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.111"
+    "@eltjs/elt": "^0.24.116"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.111",
-    "@zukhruf/fs": "^0.8.865",
-    "@zukhruf/sqlite-open": "^0.8.865",
+    "@eltjs/elt-sqlite": "^0.24.116",
+    "@zukhruf/fs": "^0.8.876",
+    "@zukhruf/sqlite-open": "^0.8.876",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -72738,7 +73086,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.111",
+  version: "0.24.116",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -72788,20 +73136,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.111",
-    "@eltjs/elt": "^0.24.111",
-    "@eltjs/embedding": "^0.24.111",
-    "@zukhruf/async": "^0.8.865",
-    "@zukhruf/schema-drift": "^0.8.865",
-    "@zukhruf/sql": "^0.8.865",
-    "@zukhruf/sqlite-open": "^0.8.865",
-    "@zukhruf/sqlite-transaction": "^0.8.865",
+    "@eltjs/chunking": "^0.24.116",
+    "@eltjs/elt": "^0.24.116",
+    "@eltjs/embedding": "^0.24.116",
+    "@zukhruf/async": "^0.8.876",
+    "@zukhruf/schema-drift": "^0.8.876",
+    "@zukhruf/sql": "^0.8.876",
+    "@zukhruf/sqlite-open": "^0.8.876",
+    "@zukhruf/sqlite-transaction": "^0.8.876",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.111",
-    "@eltjs/elt-sqlite": "^0.24.111",
-    "@eltjs/elt-sqlserver": "^0.24.111",
+    "@eltjs/elt-postgresql": "^0.24.116",
+    "@eltjs/elt-sqlite": "^0.24.116",
+    "@eltjs/elt-sqlserver": "^0.24.116",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -72820,15 +73168,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.111",
-    "@eltjs/elt-sqlite": "^0.24.111",
-    "@eltjs/elt-sqlserver": "^0.24.111",
+    "@eltjs/elt-postgresql": "^0.24.116",
+    "@eltjs/elt-sqlite": "^0.24.116",
+    "@eltjs/elt-sqlserver": "^0.24.116",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.865",
-    "@zukhruf/parameterized-test": "^0.8.865",
-    "@zukhruf/retrieval": "^0.8.865",
-    "@zukhruf/testing": "^0.8.865",
-    "@zukhruf/vectors": "^0.8.865",
+    "@zukhruf/fs": "^0.8.876",
+    "@zukhruf/parameterized-test": "^0.8.876",
+    "@zukhruf/retrieval": "^0.8.876",
+    "@zukhruf/testing": "^0.8.876",
+    "@zukhruf/vectors": "^0.8.876",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -73043,11 +73391,12 @@ var KeywordIndex = class extends DerivedDataset {
       key: (name14) => name14.toLowerCase()
     });
   }
-  async skip({ by, clock }) {
+  async skip({ by, claim: claim4, clock }) {
     await recordSkipped(this.into, {
       dataset: this.name,
       kind: "computed",
       by,
+      claim: claim4,
       clock
     });
   }
@@ -73059,7 +73408,7 @@ var KeywordIndex = class extends DerivedDataset {
   }
   async refresh({ clock, signal, trigger }) {
     using database = open29(this.into.path, { timeout: 3e4 });
-    const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
+    const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock, trigger.claim);
     const table = quoteIdentifier3(this.name);
     const index = quoteIdentifier3(this.index);
     const parts = quoteIdentifier3(this.#parts);
@@ -73067,6 +73416,7 @@ var KeywordIndex = class extends DerivedDataset {
       let counts2;
       try {
         counts2 = transaction(database, () => {
+          holdClaim(database, trigger.claim);
           this.#make(database);
           database.prepare(`INSERT INTO ${table} ("id", "source", "seq", "text") SELECT p."source" || ':' || p."seq", p."source", p."seq", p."text" FROM ${parts} AS p WHERE true ON CONFLICT ("id") DO UPDATE SET "text" = excluded."text" WHERE ${table}."text" IS NOT excluded."text"`).run();
           database.prepare(`DELETE FROM ${table} WHERE NOT EXISTS (SELECT 1 FROM ${parts} AS p WHERE p."source" = ${table}."source" AND p."seq" = ${table}."seq")`).run();
@@ -73411,7 +73761,7 @@ var SingleFlight = class {
 };
 
 // ../../../../node_modules/@zukhruf/single-flight/dist/socket/socket-store.js
-import { hash as hash14 } from "node:crypto";
+import { hash as hash15 } from "node:crypto";
 import { mkdirSync as mkdirSync3, realpathSync as realpathSync2 } from "node:fs";
 
 // ../../../../node_modules/@zukhruf/pipes/dist/no-server-error.js
@@ -73456,7 +73806,7 @@ var PipeAddress = class {
 };
 
 // ../../../../node_modules/@zukhruf/pipes/dist/pipe-endpoint.js
-import { hash as hash12 } from "node:crypto";
+import { hash as hash13 } from "node:crypto";
 import { once as once3 } from "node:events";
 import { lstat as lstat2, mkdir as mkdir2, rm as rm2 } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -73556,7 +73906,7 @@ function placementOf(name14, prefix) {
 var WindowsPipe = class {
   path;
   constructor(name14, prefix) {
-    const id = isAbsolute2(name14) ? hash12("sha256", win32.resolve(name14).toLowerCase()).slice(0, 32) : name14;
+    const id = isAbsolute2(name14) ? hash13("sha256", win32.resolve(name14).toLowerCase()).slice(0, 32) : name14;
     this.path = `\\\\.\\pipe\\${prefix}-${id}`;
   }
   async prepare() {
@@ -74274,7 +74624,7 @@ var Closed = class {
 };
 
 // ../../../../node_modules/@zukhruf/single-flight/dist/client/flight-client.js
-import { randomUUID as randomUUID6 } from "node:crypto";
+import { randomUUID as randomUUID7 } from "node:crypto";
 
 // ../../../../node_modules/@zukhruf/single-flight/dist/connection/json-line.js
 function jsonLine(message) {
@@ -74411,7 +74761,7 @@ var FlightClient = class {
     if (this.#link.status === "closed") {
       throw new Error("This single flight is closed.");
     }
-    const id = randomUUID6();
+    const id = randomUUID7();
     const reassert = {
       op: "reassert",
       id,
@@ -76191,7 +76541,7 @@ function failureOf(thrown) {
 }
 
 // ../../../../node_modules/@zukhruf/single-flight/dist/key-lock/key-locks.js
-import { hash as hash13 } from "node:crypto";
+import { hash as hash14 } from "node:crypto";
 import { mkdirSync as mkdirSync2 } from "node:fs";
 import { join as join10 } from "node:path";
 var KeyLocks = class {
@@ -76243,7 +76593,7 @@ var KeyLocks = class {
     }, { interval: this.#pollInterval, signal, clock: this.#clock, ref: false });
   }
   #pathOf(key) {
-    const digest2 = hash13("sha256", key);
+    const digest2 = hash14("sha256", key);
     return join10(this.#folder, `${digest2}.lock`);
   }
 };
@@ -76269,7 +76619,7 @@ var SocketStore = class {
   constructor(directory, { codec: codec2, clock, leaseDuration }) {
     this.#codec = codec2;
     mkdirSync3(directory, { recursive: true });
-    const endpoint = new PipeEndpoint(hash14("sha256", realpathSync2.native(directory)).slice(0, 32), { prefix: "zukhruf-single-flight" });
+    const endpoint = new PipeEndpoint(hash15("sha256", realpathSync2.native(directory)).slice(0, 32), { prefix: "zukhruf-single-flight" });
     const election = flightElection(directory, clock, leaseDuration);
     const locks = new KeyLocks(directory, POLL_INTERVAL, clock);
     this.#client = new FlightClient(new ConnectionSupervisor(new LocalDirectoryConnector(directory, new ElectingConnector({
@@ -76346,7 +76696,7 @@ var SocketStore = class {
 import { open as open32 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@agent-plugin/memory-recall/src/index-files.ts
-import { hash as hash15 } from "node:crypto";
+import { hash as hash16 } from "node:crypto";
 import { readdir as readdir4, rm as rm4, stat as stat3, utimes } from "node:fs/promises";
 import { join as join11 } from "node:path";
 import { MissingError as MissingError3, open as open30, sqliteResultCode as sqliteResultCode8 } from "@zukhruf/sqlite-open";
@@ -76370,7 +76720,7 @@ var IndexFiles = class {
   /** `declaration` is what the file must hold beside elt's own objects. */
   constructor(directory, declaration2) {
     const identity2 = JSON.stringify([warehouse.statements, declaration2]);
-    this.#suffix = `-${hash15("sha256", identity2, "hex").slice(0, 16)}`;
+    this.#suffix = `-${hash16("sha256", identity2, "hex").slice(0, 16)}`;
     this.#directory = directory;
     this.path = join11(directory, `recall${this.#suffix}.sqlite`);
     this.flights = join11(directory, `flights${this.#suffix}`);
@@ -76643,7 +76993,7 @@ var BudgetExceededError = class extends Error {
 };
 
 // ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
-import { hash as hash16 } from "node:crypto";
+import { hash as hash17 } from "node:crypto";
 import { types } from "node:util";
 
 // ../../../../node_modules/@zukhruf/model-middleware/node_modules/@ai-sdk/provider/dist/index.js
@@ -79616,7 +79966,7 @@ async function* parseJsonLines2({ stream, schema: schema3, url: url3, maxLineByt
 
 // ../../../../node_modules/@zukhruf/model-middleware/dist/key.js
 function cacheKey(kind2, format, model, ...input2) {
-  return hash16("sha256", canonicalJson([kind2, format, model.provider, model.modelId, ...input2]));
+  return hash17("sha256", canonicalJson([kind2, format, model.provider, model.modelId, ...input2]));
 }
 function canonicalJson(value3) {
   const json4 = JSON.parse(JSON.stringify(value3, digestOfBytes));
@@ -79626,10 +79976,10 @@ function digestOfBytes(key, value3) {
   const original = Reflect.get(this, key);
   if (ArrayBuffer.isView(original))
     return {
-      sha256: hash16("sha256", new Uint8Array(original.buffer, original.byteOffset, original.byteLength))
+      sha256: hash17("sha256", new Uint8Array(original.buffer, original.byteOffset, original.byteLength))
     };
   if (types.isAnyArrayBuffer(original))
-    return { sha256: hash16("sha256", new Uint8Array(original)) };
+    return { sha256: hash17("sha256", new Uint8Array(original)) };
   return value3;
 }
 function canonical3(value3) {
