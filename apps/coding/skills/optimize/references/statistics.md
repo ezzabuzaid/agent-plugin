@@ -16,7 +16,7 @@
 - **WRONG ANSWER**: an output differs from the baseline's. The variant is out, however fast.
 - **gain** / **loss**: the ratio CI is wholly on the better / worse side of 1.
 - **underpowered**: `smallest p` is above the variant's Holm level, so no difference could show. With n pairs the smallest p is 2/2^n (0.002 at 10 pairs). Add replicates or screen fewer variants at once.
-- **noise**: none of the above. Drop the factor.
+- **noise**: none of the above: this configuration is no better than the baseline. Which factor to drop is read from the main effects (below).
 - **unpaired**: one replicate, so no pairing: only a ratio CI. Rerun with `--replicates 10` before you claim anything; when the setting can change the output, use many inputs paired by input instead (SKILL.md step 2).
 
 Use `--higher-is-better` for a timing response where more is better (throughput). A score of each case (recall, nDCG) is a quality experiment: its `measures` give each direction (below).
@@ -33,6 +33,8 @@ A `screening` sweep also gets one table of main effects, fitted on every run (th
 | mean, residual df | in the heading: the fitted mean, and the runs left over after the fit (more replicates, more)  |
 
 A factor whose every level is noise is dropped. With too few runs to fit, compare prints a note instead of the table.
+
+The fit reads each factor as if it acts alone. When two factors work together, their joint effect lands on other factors of so small a design, and the table looks clean. In a screen of four two-level factors where `a` alone and `b` alone each cut the time by 20 %, both together cut nothing, and `d` did nothing, compare gave `a` and `b` as noise and `d` as **matters**, effect 10 with a CI of 9.8 to 10.3. More replicates only narrow the wrong CI. The first table is measured, not fitted, and there `a=on d=on` was a gain at 0.81, so the best row of that table is the bar for step 7 (SKILL.md). A screen crosses every two factors, so it runs almost every pair of levels; a factor with many levels beside two-level ones can miss a pair. When a source says that two settings work together, do not leave it to the screen: run `--design grid` on those two.
 
 ## Quality sweeps
 
