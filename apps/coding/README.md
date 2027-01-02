@@ -309,7 +309,6 @@ The checks live in `hooks/subagents/src/implementer/`, on the same hook entry:
 ## More skills
 
 Each says in its frontmatter when it applies:
-[`harness-experiment-builder`](./skills/harness-experiment-builder/SKILL.md),
 [`kickoff`](./skills/kickoff/SKILL.md), [`optimize`](./skills/optimize/SKILL.md),
 [`portless-target`](./skills/portless-target/SKILL.md),
 [`setup-agent-debug-logs`](./skills/setup-agent-debug-logs/SKILL.md) and

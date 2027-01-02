@@ -24,7 +24,6 @@ apps/coding/hooks/subagents/bundle/
 !apps/coding/mods/
 !apps/coding/skills/
 apps/coding/skills/*
-!apps/coding/skills/harness-experiment-builder/
 !apps/coding/skills/node-native/
 # The committed bundles that node-native's build.ts makes of the four scripts in scripts/src.
 apps/coding/skills/node-native/scripts/dist/

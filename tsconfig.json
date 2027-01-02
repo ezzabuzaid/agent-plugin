@@ -70,9 +70,6 @@
       "path": "./tools/nx-plugin"
     },
     {
-      "path": "./apps/coding/skills/harness-experiment-builder"
-    },
-    {
       "path": "./apps/coding/mods"
     },
     {
