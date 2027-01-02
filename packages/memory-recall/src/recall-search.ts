@@ -226,6 +226,7 @@ export class RecallSearch<M extends SearchableMemory> {
     });
     const filter = this.#filter;
     return {
+      unavailable: retriever.unavailable,
       retrieve: (query, options) =>
         retriever.retrieve(query, {
           ...options,

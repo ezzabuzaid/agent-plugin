@@ -45,6 +45,8 @@ export class Bm25Retriever implements Retriever<
   MemoryPassage,
   MemoryHead
 > {
+  /** It reads only memory, so no error of it means that it did not answer. */
+  readonly unavailable = [];
   readonly #heads: readonly MemoryHead[];
   readonly #index: Bm25Index;
 

@@ -96422,6 +96422,8 @@ function indexedText(memory, text6) {
 // ../../../../node_modules/@agent-plugin/memory-recall/src/bm25-retriever.ts
 var defaultTopK = 10;
 var Bm25Retriever = class {
+  /** It reads only memory, so no error of it means that it did not answer. */
+  unavailable = [];
   #heads;
   #index;
   constructor(options2) {
@@ -96656,6 +96658,7 @@ var RecallSearch = class _RecallSearch {
     });
     const filter4 = this.#filter;
     return {
+      unavailable: retriever.unavailable,
       retrieve: (query, options2) => retriever.retrieve(query, {
         ...options2,
         ...filter4 === void 0 ? {} : { filter: filter4 }
