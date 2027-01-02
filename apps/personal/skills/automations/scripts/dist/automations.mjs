@@ -18340,73 +18340,6 @@ async function patiently(operation, { clock }) {
   }
 }
 
-// ../../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
-var PendingFileWarning = class extends Error {
-  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
-  detail;
-  constructor(failure, { draft }) {
-    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
-    this.name = "PendingFileWarning";
-    this.detail = `draft: ${draft}`;
-  }
-};
-
-// ../../../../../node_modules/@zukhruf/fs/dist/replace-file.js
-import { rename } from "node:fs/promises";
-function replaceFile(draft, path10, clock) {
-  return patiently(() => rename(draft, path10), { clock });
-}
-
-// ../../../../../node_modules/@zukhruf/fs/dist/pending-file.js
-var PendingFile = class {
-  /** The path of the draft, beside `path`, which the caller writes. */
-  draft;
-  #path;
-  #clock;
-  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
-  constructor(path10, { clock }) {
-    this.draft = draftOf(path10);
-    this.#path = path10;
-    this.#clock = clock;
-  }
-  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
-  async replace() {
-    await replaceFile(this.draft, this.#path, this.#clock);
-  }
-  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
-  async [Symbol.asyncDispose]() {
-    try {
-      await patiently(() => unlink(this.draft), { clock: this.#clock });
-    } catch (error) {
-      if (!saysNoDraft(error) && await mayBeThere(this.draft))
-        process.emitWarning(new PendingFileWarning(error, { draft: this.draft }));
-    }
-  }
-};
-async function mayBeThere(draft) {
-  try {
-    await lstat(draft);
-    return true;
-  } catch (error) {
-    return !saysNoDraft(error);
-  }
-}
-function saysNoDraft(error) {
-  return isMissingFileError(error) || isErrno(error, "ENAMETOOLONG") || isErrno(error, "ELOOP") || isErrno(error, "ERR_INVALID_ARG_VALUE");
-}
-
-// ../../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
-async function atomicWrite(path10, content, { clock, mode }) {
-  await using pending = new PendingFile(path10, { clock });
-  await writeFile(pending.draft, content, { mode });
-  if (mode !== void 0)
-    await chmod(pending.draft, mode);
-  await pending.replace();
-}
-
-// ../../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
-var bufferBytes = 1024 * 1024;
-
 // ../../../../../node_modules/@zukhruf/errors/dist/index.js
 var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
 var ErrorScope = class {
@@ -18478,6 +18411,90 @@ var anySecret = new RegExp(secretShapes.map(({ source, ignoreCase }) => ignoreCa
 // ../../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
 
+// ../../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var PendingFileWarning = class extends Error {
+  name = "PendingFileWarning";
+  static {
+    errors.brand(this, "PendingFileWarning");
+  }
+  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../../node_modules/@zukhruf/fs/dist/replace-file.js
+import { rename } from "node:fs/promises";
+function replaceFile(draft, path10, clock) {
+  return patiently(() => rename(draft, path10), { clock });
+}
+
+// ../../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+var PendingFile = class {
+  /** The path of the draft, beside `path`, which the caller writes. */
+  draft;
+  #path;
+  #clock;
+  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
+  constructor(path10, { clock }) {
+    this.draft = draftOf(path10);
+    this.#path = path10;
+    this.#clock = clock;
+  }
+  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
+  async replace() {
+    await replaceFile(this.draft, this.#path, this.#clock);
+  }
+  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
+  async [Symbol.asyncDispose]() {
+    try {
+      await patiently(() => unlink(this.draft), { clock: this.#clock });
+    } catch (error) {
+      if (!saysNoDraft(error) && await mayBeThere(this.draft))
+        process.emitWarning(new PendingFileWarning(error, { draft: this.draft }));
+    }
+  }
+};
+async function mayBeThere(draft) {
+  try {
+    await lstat(draft);
+    return true;
+  } catch (error) {
+    return !saysNoDraft(error);
+  }
+}
+function saysNoDraft(error) {
+  return isMissingFileError(error) || isErrno(error, "ENAMETOOLONG") || isErrno(error, "ELOOP") || isErrno(error, "ERR_INVALID_ARG_VALUE");
+}
+
+// ../../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
+async function atomicWrite(path10, content, { clock, mode }) {
+  await using pending = new PendingFile(path10, { clock });
+  await writeFile(pending.draft, content, { mode });
+  if (mode !== void 0)
+    await chmod(pending.draft, mode);
+  await pending.replace();
+}
+
+// ../../../../../node_modules/@zukhruf/fs/dist/create-exclusive-warning.js
+var CreateExclusiveWarning = class extends Error {
+  name = "CreateExclusiveWarning";
+  static {
+    errors.brand(this, "CreateExclusiveWarning");
+  }
+  code = "ZUKHRUF_FS_DRAFT_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
 // ../../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
 var FileNotFoundError = class extends Error {
   name = "FileNotFoundError";
@@ -18546,12 +18563,14 @@ var READ_LENGTH = 2 ** 30;
 // ../../../../../node_modules/@zukhruf/launchd/dist/errors.js
 var errors2 = new ErrorScope("@zukhruf/launchd");
 var LaunchdError = class extends Error {
-  constructor(message, options) {
-    super(message, options);
-    this.name = "LaunchdError";
+  static {
+    errors2.brandFamily(this, "LaunchdError");
   }
 };
 var LaunchctlError = class extends LaunchdError {
+  static {
+    errors2.brandFamily(this, "LaunchctlError");
+  }
   /** The arguments after /bin/launchctl, such as ['kickstart', '-p', 'gui/501/com.example.sync']. */
   args;
   /** `launchctl error <code>` decodes it. */
@@ -18559,24 +18578,35 @@ var LaunchctlError = class extends LaunchdError {
   stderr;
   constructor(args, exitCode, stderr) {
     super(`launchctl ${args.join(" ")} exited ${exitCode}: ${stderr.trim()}`);
-    this.name = "LaunchctlError";
     this.args = args;
     this.exitCode = exitCode;
     this.stderr = stderr;
   }
 };
+var LaunchctlFailedError = class extends LaunchctlError {
+  name = "LaunchctlFailedError";
+  static {
+    errors2.brand(this, "LaunchctlFailedError");
+  }
+};
 var ServiceNotFoundError = class extends LaunchctlError {
+  name = "ServiceNotFoundError";
+  static {
+    errors2.brand(this, "ServiceNotFoundError");
+  }
   target;
   constructor(args, exitCode, stderr, target) {
     super(args, exitCode, stderr);
-    this.name = "ServiceNotFoundError";
     this.target = target;
   }
 };
 var PermissionDeniedError = class extends LaunchdError {
+  name = "PermissionDeniedError";
+  static {
+    errors2.brand(this, "PermissionDeniedError");
+  }
   constructor(cause) {
     super(cause.message, { cause });
-    this.name = "PermissionDeniedError";
   }
 };
 var LaunchdUnavailableError = class extends LaunchdError {
@@ -27241,6 +27271,9 @@ import { setImmediate as setImmediate3 } from "node:timers/promises";
 // ../../../../../node_modules/@zukhruf/process/dist/process-ended-error.js
 var ProcessEndedError = class extends Error {
   name = "ProcessEndedError";
+  static {
+    errors3.brand(this, "ProcessEndedError");
+  }
   end;
   /** The stderr tail of the process. */
   stderr;
@@ -28007,7 +28040,7 @@ var Launchctl = class {
       throw this.#error(args, answer);
   }
   #error(args, answer) {
-    const error = new LaunchctlError(args, answer.exitCode, answer.stderr);
+    const error = new LaunchctlFailedError(args, answer.exitCode, answer.stderr);
     return answer.exitCode === NOT_PERMITTED ? new PermissionDeniedError(error) : error;
   }
   // A cancel stops the wait, not the subcommand, as a cancel of the bootout

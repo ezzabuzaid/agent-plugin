@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { test } from '@zukhruf/parameterized-test';
+import { test } from '@testrig/parameterized';
 import { ShellParser } from '@zukhruf/shell';
 
 import { type Dialect, shellTrap } from './shell-traps.ts';

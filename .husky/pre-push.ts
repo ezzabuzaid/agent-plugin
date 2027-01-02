@@ -18,7 +18,7 @@ import {
 
 await prePush([
   new MergeUpstream(),
-  new NewestRelease({ scopes: ['@zukhruf', '@eltjs'] }),
+  new NewestRelease({ scopes: ['@zukhruf', '@eltjs', '@testrig'] }),
   // A step of its own, before the build: a `build` task writes the bundles in the
   // snapshot, so a `bundle:check` that runs after it finds a stale one fresh.
   new Build({ targets: ['bundle:check'] }),

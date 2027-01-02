@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.883"
+    "@testrig/parameterized": "^0.1.1",
+    "@types/node": "^26.6.11"
   }
 }

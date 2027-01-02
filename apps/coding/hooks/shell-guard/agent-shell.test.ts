@@ -11,8 +11,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+import { suite, test } from '@testrig/parameterized';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { suite, test } from '@zukhruf/parameterized-test';
 
 // AGENT_SHELL_SCRIPT lets the suite run against a scratch copy before the live file is replaced.
 const SCRIPT =

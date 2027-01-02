@@ -9,16 +9,16 @@
   "dependencies": {
     "@deepagents/experimental": "^7.108.5",
     "@deepagents/trajectory": "^7.115.0",
-    "@zukhruf/net": "^0.8.883",
+    "@zukhruf/net": "^0.8.906",
     "shell-quote": "^1.12.0",
     "strip-json-comments": "^5.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",
+    "@testrig/parameterized": "^0.1.1",
     "@types/node": "^26.6.11",
     "@types/shell-quote": "^1.7.5",
-    "@zukhruf/fs": "^0.8.883",
-    "@zukhruf/parameterized-test": "^0.8.883"
+    "@zukhruf/fs": "^0.8.906"
   }
 }

@@ -3,9 +3,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { test } from '@testrig/parameterized';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
-import { test } from '@zukhruf/parameterized-test';
 
 import { runToEnd } from '../src/testing/run.ts';
 

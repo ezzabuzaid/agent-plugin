@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 
+import { waitFor } from '@testrig/eventually';
+import { Msw } from '@testrig/msw';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
-import { waitFor } from '@zukhruf/testing/async';
-import { Msw } from '@zukhruf/testing/msw';
 import { HttpResponse, http } from 'msw';
 
 import { type Task, TasksDatabase } from '../tasks-database.ts';

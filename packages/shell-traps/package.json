@@ -8,11 +8,11 @@
     "./walk": "./src/shell-walk.ts"
   },
   "dependencies": {
-    "@zukhruf/shell": "^0.8.883",
+    "@zukhruf/shell": "^0.8.906",
     "sh-syntax": "0.8.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.883"
+    "@testrig/parameterized": "^0.1.1",
+    "@types/node": "^26.6.11"
   }
 }

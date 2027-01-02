@@ -14,8 +14,8 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { waitFor } from '@testrig/eventually';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { waitFor } from '@zukhruf/testing/async';
 
 const CLI = new URL('./automations.ts', import.meta.url).pathname;
 const BUNDLE = new URL('./dist/automations.mjs', import.meta.url).pathname;

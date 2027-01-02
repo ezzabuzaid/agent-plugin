@@ -13,11 +13,11 @@ import {
   zstdCompressSync,
 } from 'node:zlib';
 
+import { waitFor } from '@testrig/eventually';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 import { Command, ExitError } from '@zukhruf/process';
-import { waitFor } from '@zukhruf/testing/async';
 import type { DrainContext, WideEvent } from 'evlog';
 import { z } from 'zod';
 

@@ -423,9 +423,6 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
-// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
-var bufferBytes = 1024 * 1024;
-
 // ../../../../node_modules/@zukhruf/errors/dist/index.js
 var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
 var ErrorScope = class {
@@ -492,6 +489,37 @@ var anySecret = new RegExp(secretShapes.map(({ source, ignoreCase }) => ignoreCa
 
 // ../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var PendingFileWarning = class extends Error {
+  name = "PendingFileWarning";
+  static {
+    errors.brand(this, "PendingFileWarning");
+  }
+  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/create-exclusive-warning.js
+var CreateExclusiveWarning = class extends Error {
+  name = "CreateExclusiveWarning";
+  static {
+    errors.brand(this, "CreateExclusiveWarning");
+  }
+  code = "ZUKHRUF_FS_DRAFT_REMOVE_FAILED";
+  detail;
+  constructor(failure, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure) ? failure.message : String(failure)}`, { cause: failure });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
 
 // ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
 var FileNotFoundError = class extends Error {
@@ -674,6 +702,25 @@ var SpawnRefusedError = class extends StartError {
   }
   constructor(process2, cause) {
     super(`${process2} could not start: ${cause.message}`, { cause });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/process/dist/process-ended-error.js
+var ProcessEndedError = class extends Error {
+  name = "ProcessEndedError";
+  static {
+    errors2.brand(this, "ProcessEndedError");
+  }
+  end;
+  /** The stderr tail of the process. */
+  stderr;
+  /** `before` says what the caller waited for, such as "it was ready". */
+  constructor(process2, end, stderr, before) {
+    const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process2} ended (${how}) before ${before}${text === "" ? "" : `: ${text}`}`);
+    this.end = end;
+    this.stderr = stderr;
   }
 };
 

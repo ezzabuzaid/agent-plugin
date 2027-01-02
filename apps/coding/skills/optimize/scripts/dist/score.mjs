@@ -7,7 +7,7 @@ import {
 import {
   atomicWrite,
   isErrno
-} from "./chunks/chunk-N5G462NR.mjs";
+} from "./chunks/chunk-U74V2HEO.mjs";
 import {
   AllPairsVerdicts,
   Counts,
@@ -40,11 +40,172 @@ import { parseArgs } from "node:util";
 // node_modules/@zukhruf/evals/dist/errors.js
 var errors = new ErrorScope("@zukhruf/evals");
 
+// node_modules/@zukhruf/evals/dist/value-text.js
+import { inspect } from "node:util";
+var json = JSON;
+function bigints(_key, value) {
+  return typeof value === "bigint" ? json.rawJSON(value.toString()) : value;
+}
+function valueText(value) {
+  if (typeof value === "number")
+    return String(value);
+  try {
+    return JSON.stringify(value, bigints);
+  } catch {
+    return inspect(value, { breakLength: Infinity, compact: true });
+  }
+}
+function oneOfWords(words) {
+  return `one of ${words.map((word) => JSON.stringify(word)).join(", ")}`;
+}
+
 // node_modules/@zukhruf/evals/dist/refused-data-error.js
 var RefusedDataError = class extends Error {
-  name = "RefusedDataError";
   static {
-    errors.brandOperational(this, "RefusedDataError");
+    errors.brandFamily(this, "RefusedDataError");
+  }
+};
+var RefusedValueError = class extends RefusedDataError {
+  name = "RefusedValueError";
+  static {
+    errors.brandOperational(this, "RefusedValueError");
+  }
+  /** `what` names the value, such as `$.test.seed`, and `where` the place that holds it, such as `line 3`, when the reader knows one. */
+  constructor({ where, what, verb = "is", expected, given }) {
+    const place = where === void 0 ? "" : `${where}: `;
+    super(`${place}${what} ${verb} ${expected}, not ${valueText(given)}`);
+  }
+};
+var NotJsonError = class extends RefusedDataError {
+  name = "NotJsonError";
+  static {
+    errors.brandOperational(this, "NotJsonError");
+  }
+  /** `line` is the line that is not JSON; without it, the whole text is not. */
+  constructor(cause, line) {
+    super(line === void 0 ? `not JSON: ${cause.message}` : `${line.where}: not JSON: ${JSON.stringify(line.text)}`, { cause });
+  }
+};
+var RepeatedEntryError = class extends RefusedDataError {
+  name = "RepeatedEntryError";
+  static {
+    errors.brandOperational(this, "RepeatedEntryError");
+  }
+  /** `where` is the place of the second one. */
+  constructor(where, entry) {
+    let repeated;
+    switch (entry.kind) {
+      case "grade":
+        repeated = `the document "${entry.document}" of the query "${entry.query}" is graded`;
+        break;
+      case "document":
+        repeated = `the document "${entry.document}" of the query "${entry.query}" is listed`;
+        break;
+      case "query":
+        repeated = `the query "${entry.query}" is listed`;
+        break;
+      case "value":
+        repeated = `the value of ${entry.measure} for "${entry.query}" is given`;
+        break;
+    }
+    super(`${where}: ${repeated} a second time`);
+  }
+};
+var LINES = {
+  "trec-qrels": "TREC qrels has 4 fields, query iteration document grade",
+  "beir-qrels": "BEIR's qrels TSV has 3 fields split by tabs, query document grade",
+  "trec-run": "a TREC run has 6 fields or more, query iteration document rank score name",
+  "trec-res": "trec_eval -q scores has 3 fields, measure query value"
+};
+var FieldCountError = class extends RefusedDataError {
+  name = "FieldCountError";
+  static {
+    errors.brandOperational(this, "FieldCountError");
+  }
+  /** `given` is the number of fields that the line has. */
+  constructor({ where, format, given, line }) {
+    super(`${where}: a line of ${LINES[format]}, not ${given}: ${JSON.stringify(line)}`);
+  }
+};
+var QuotedFieldError = class extends RefusedDataError {
+  name = "QuotedFieldError";
+  static {
+    errors.brandOperational(this, "QuotedFieldError");
+  }
+  constructor(where, line) {
+    super(`${where}: a field starts with a double quote, which BEIR reads as a quoted field: ${JSON.stringify(line)}`);
+  }
+};
+var OtherRunError = class extends RefusedDataError {
+  name = "OtherRunError";
+  static {
+    errors.brandOperational(this, "OtherRunError");
+  }
+  constructor(where, given, expected) {
+    super(`${where}: the line names the run ${JSON.stringify(given)}, not ${JSON.stringify(expected)}`);
+  }
+};
+var MissingRunNameError = class extends RefusedDataError {
+  name = "MissingRunNameError";
+  static {
+    errors.brandOperational(this, "MissingRunNameError");
+  }
+  constructor() {
+    super('the scores hold no line "runid all <run>"');
+  }
+};
+var EmptyQrelsError = class extends RefusedDataError {
+  name = "EmptyQrelsError";
+  static {
+    errors.brandOperational(this, "EmptyQrelsError");
+  }
+  /** `query` is the query with no judged document; without it, the qrels hold no query. */
+  constructor(query) {
+    super(query === void 0 ? "the qrels hold one query or more, not none" : `the query "${query.id}" of the qrels has one judged document or more, not none`);
+  }
+};
+var ContradictoryResultError = class extends RefusedDataError {
+  name = "ContradictoryResultError";
+  static {
+    errors.brandOperational(this, "ContradictoryResultError");
+  }
+  /** `at` is the path of the value, or of the coverage whose runs are not the compared ones. */
+  constructor(facts) {
+    let sentence;
+    if ("expected" in facts) {
+      sentence = `${facts.at} is ${facts.expected}, not ${valueText(facts.given)}`;
+    } else {
+      const { at, comparison, compared, covered } = facts;
+      const uncovered = compared.filter((run) => !covered.includes(run));
+      const outside = covered.filter((run) => !compared.includes(run));
+      sentence = uncovered.length > 0 ? `${at}: ${comparison} compares ${uncovered.join(", ")}, and no coverage is of ${uncovered.length === 1 ? "it" : "them"}; coverage of: ${covered.join(", ")}` : `${at}: ${comparison} does not compare ${outside.join(", ")}, and coverage is of ${outside.length === 1 ? "it" : "them"}; ${comparison} compares: ${compared.join(", ")}`;
+    }
+    super(sentence);
+  }
+};
+var VERDICT_CHANGES = {
+  means: "a verdict carried the means of its runs",
+  effectSize: "a verdict carried its effect size",
+  smallestP: "a verdict carried its smallest p",
+  simultaneous: "a verdict carried its simultaneous interval",
+  alpha: "an inconclusive interval carried its local level alpha"
+};
+var OutdatedFileError = class extends RefusedDataError {
+  name = "OutdatedFileError";
+  static {
+    errors.brandOperational(this, "OutdatedFileError");
+  }
+  /** `at` is the path of the key that is missing, or of the method. */
+  constructor(at, outdated) {
+    const [result, again] = outdated.file === "verdicts" ? ["comparison", "compare"] : ["decision", "decide"];
+    let older;
+    if ("method" in outdated)
+      older = `"${outdated.method}": the file was written before the marginal interval was BCa`;
+    else if (outdated.lacks === "interval")
+      older = `missing: the file was written before a ${result} named its marginal interval`;
+    else
+      older = `missing: the file was written before ${VERDICT_CHANGES[outdated.lacks]}`;
+    super(`${at} is ${older}; ${again} the runs again`);
   }
 };
 
@@ -66,8 +227,9 @@ function irMeasuresName(base, options, reads) {
 }
 
 // node_modules/@zukhruf/evals/dist/ranking/empty-id.js
+var NON_EMPTY = "a non-empty string";
 function emptyId(which) {
-  return `${which} is a non-empty string, not ""`;
+  return `${which} is ${NON_EMPTY}, not ""`;
 }
 
 // node_modules/@zukhruf/evals/dist/ranking/ranking.js
@@ -153,55 +315,6 @@ var AveragePrecision = class {
   }
 };
 
-// node_modules/@zukhruf/evals/dist/ranking/row.js
-import { inspect } from "node:util";
-var Row = class {
-  /** The place of the row, such as `corpus.jsonl: line 2`, or `line 2` for text with no file. */
-  where;
-  /** The fields of the row. A null of parquet is a field that the row lacks, so its reader leaves it out. */
-  fields;
-  constructor(where, fields2) {
-    this.where = where;
-    this.fields = fields2;
-  }
-  /** The row's own field `name`, or undefined. */
-  field(name) {
-    const own = Object.getOwnPropertyDescriptor(this.fields, name)?.value;
-    return own;
-  }
-  /**
-   * The id in the first of the fields `names` that the row has. A number or a
-   * bigint is its string; the empty string and any other value are each a
-   * RefusedDataError.
-   */
-  id(names) {
-    const name = names.find((each) => this.field(each) !== void 0);
-    const value = name === void 0 ? void 0 : this.field(name);
-    if (name !== void 0 && value === "")
-      throw this.fieldError(name, "a non-empty string or a number", value);
-    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint")
-      throw this.fieldError(names.join(" or "), "a string or a number", value);
-    return String(value);
-  }
-  /** The refusal of the field `name`, which holds `value` in place of what is `expected`. */
-  fieldError(name, expected, value) {
-    return new RefusedDataError(`${this.where}: ${name} is ${expected}, not ${JSON.stringify(value, bigints)}`);
-  }
-};
-var json = JSON;
-function bigints(_key, value) {
-  return typeof value === "bigint" ? json.rawJSON(value.toString()) : value;
-}
-function valueText(value) {
-  if (typeof value === "number")
-    return String(value);
-  try {
-    return JSON.stringify(value, bigints);
-  } catch {
-    return inspect(value);
-  }
-}
-
 // node_modules/@zukhruf/evals/dist/ranking/whole-grade.js
 var WHOLE_GRADE = `a whole number from ${Number.MIN_SAFE_INTEGER} to ${Number.MAX_SAFE_INTEGER}`;
 
@@ -211,10 +324,18 @@ var QrelsCase = class {
   weight;
   constructor({ expected, weight }) {
     if (expected.has(""))
-      throw new RefusedDataError(emptyId("a document id of the qrels"));
+      throw new RefusedValueError({
+        what: "a document id of the qrels",
+        expected: NON_EMPTY,
+        given: ""
+      });
     for (const [id, grade] of expected)
       if (!Number.isSafeInteger(grade))
-        throw new RefusedDataError(`the grade of "${id}" is ${WHOLE_GRADE}, not ${valueText(grade)}`);
+        throw new RefusedValueError({
+          what: `the grade of "${id}"`,
+          expected: WHOLE_GRADE,
+          given: grade
+        });
     this.expected = expected;
     this.weight = weight;
   }
@@ -226,18 +347,30 @@ var Qrels = class {
   #cases;
   constructor(grades) {
     if (grades.size === 0)
-      throw new RefusedDataError("the qrels hold one query or more, not none");
+      throw new EmptyQrelsError();
     const cases = /* @__PURE__ */ new Map();
     for (const [query, documents] of grades) {
       if (query === "")
-        throw new RefusedDataError(emptyId("a query id of the qrels"));
+        throw new RefusedValueError({
+          what: "a query id of the qrels",
+          expected: NON_EMPTY,
+          given: query
+        });
       if (documents.size === 0)
-        throw new RefusedDataError(`the query "${query}" of the qrels has one judged document or more, not none`);
+        throw new EmptyQrelsError({ id: query });
       if (documents.has(""))
-        throw new RefusedDataError(emptyId(`a document id of the query "${query}" of the qrels`));
+        throw new RefusedValueError({
+          what: `a document id of the query "${query}" of the qrels`,
+          expected: NON_EMPTY,
+          given: ""
+        });
       for (const [document, grade] of documents)
         if (!Number.isSafeInteger(grade))
-          throw new RefusedDataError(`the grade of "${document}" for the query "${query}" is ${WHOLE_GRADE}, not ${valueText(grade)}`);
+          throw new RefusedValueError({
+            what: `the grade of "${document}" for the query "${query}"`,
+            expected: WHOLE_GRADE,
+            given: grade
+          });
       cases.set(query, new QrelsCase({ expected: new Map(documents), weight: 1 }));
     }
     this.#cases = cases;
@@ -261,16 +394,31 @@ var Judgments = class {
   // Qrels refuses too, but with no line.
   add(where, query, document, grade) {
     if (query === "")
-      throw new RefusedDataError(`${where}: ${emptyId("a query id")}`);
+      throw new RefusedValueError({
+        where,
+        what: "a query id",
+        expected: NON_EMPTY,
+        given: query
+      });
     if (document === "")
-      throw new RefusedDataError(`${where}: ${emptyId(`a document id of the query "${query}"`)}`);
+      throw new RefusedValueError({
+        where,
+        what: `a document id of the query "${query}"`,
+        expected: NON_EMPTY,
+        given: document
+      });
     const digits = String(grade);
     const value = Number(digits);
     if (!WHOLE_NUMBER.test(digits) || !Number.isSafeInteger(value))
-      throw new RefusedDataError(`${where}: the grade of "${document}" is ${WHOLE_GRADE}, not ${valueText(grade)}`);
+      throw new RefusedValueError({
+        where,
+        what: `the grade of "${document}"`,
+        expected: WHOLE_GRADE,
+        given: grade
+      });
     const judged = this.#grades.get(query) ?? /* @__PURE__ */ new Map();
     if (judged.has(document))
-      throw new RefusedDataError(`${where}: the document "${document}" of the query "${query}" is graded a second time`);
+      throw new RepeatedEntryError(where, { kind: "grade", document, query });
     this.#grades.set(query, judged.set(document, value));
   }
   qrels() {
@@ -295,9 +443,14 @@ var BeirQrels = class {
       const fields2 = line.replace(/\r$/, "").split("	");
       const [query, document, grade] = fields2;
       if (query === void 0 || document === void 0 || grade === void 0)
-        throw new RefusedDataError(`${where}: a line of BEIR's qrels TSV has 3 fields split by tabs, query document grade, not ${fields2.length}: ${JSON.stringify(line)}`);
+        throw new FieldCountError({
+          where,
+          format: "beir-qrels",
+          given: fields2.length,
+          line
+        });
       if (fields2.some((field) => field.startsWith('"')))
-        throw new RefusedDataError(`${where}: a field starts with a double quote, which BEIR reads as a quoted field: ${JSON.stringify(line)}`);
+        throw new QuotedFieldError(where, line);
       grades.add(where, query, document, grade);
     }
     return grades.qrels();
@@ -576,21 +729,66 @@ var InferredAveragePrecision = class {
 var isJsonObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 // node_modules/@zukhruf/evals/dist/json/parse-json.js
-function parseJson(text2, refusal) {
+function parseJson(text2, where) {
   try {
     return JSON.parse(text2);
   } catch (error) {
     if (!(error instanceof SyntaxError))
       throw error;
-    throw new RefusedDataError(refusal(error), { cause: error });
+    throw new NotJsonError(error, where === void 0 ? void 0 : { where, text: text2 });
   }
 }
 
+// node_modules/@zukhruf/evals/dist/ranking/row.js
+var Row = class {
+  /** The place of the row, such as `corpus.jsonl: line 2`, or `line 2` for text with no file. */
+  where;
+  /** The fields of the row. A null of parquet is a field that the row lacks, so its reader leaves it out. */
+  fields;
+  constructor(where, fields2) {
+    this.where = where;
+    this.fields = fields2;
+  }
+  /** The row's own field `name`, or undefined. */
+  field(name) {
+    const own = Object.getOwnPropertyDescriptor(this.fields, name)?.value;
+    return own;
+  }
+  /**
+   * The id in the first of the fields `names` that the row has. A number or a
+   * bigint is its string; the empty string and any other value are each a
+   * RefusedValueError.
+   */
+  id(names) {
+    const name = names.find((each) => this.field(each) !== void 0);
+    const value = name === void 0 ? void 0 : this.field(name);
+    if (name !== void 0 && value === "")
+      throw this.fieldError(name, "a non-empty string or a number", value);
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint")
+      throw this.fieldError(names.join(" or "), "a string or a number", value);
+    return String(value);
+  }
+  /** The refusal of the field `name`, which holds `value` in place of what is `expected`, such as `a string`. */
+  fieldError(name, expected, value) {
+    return new RefusedValueError({
+      where: this.where,
+      what: name,
+      expected,
+      given: value
+    });
+  }
+};
+
 // node_modules/@zukhruf/evals/dist/ranking/json-lines-rows.js
 function parseRow(where, line) {
-  const value = parseJson(line, () => `${where}: not JSON: ${JSON.stringify(line)}`);
+  const value = parseJson(line, where);
   if (!isJsonObject(value))
-    throw new RefusedDataError(`${where}: a line is a JSON object, not ${JSON.stringify(value)}`);
+    throw new RefusedValueError({
+      where,
+      what: "a line",
+      expected: "a JSON object",
+      given: value
+    });
   return new Row(where, value);
 }
 function* textRows(text2) {
@@ -611,8 +809,8 @@ var QrelsBuilder = class {
   }
   /**
    * Adds the grade of the row. An id or a grade of another type, an empty id, a
-   * grade that is no safe integer and a pair graded twice are each a
-   * `RefusedDataError` that names the row.
+   * grade that is no safe integer are each a `RefusedValueError` that names the
+   * row, and a pair graded twice is a `RepeatedEntryError` that does.
    */
   add(row) {
     const { query, document, grade } = this.#keys;
@@ -622,9 +820,9 @@ var QrelsBuilder = class {
     this.#grades.add(row.where, row.id([query]), row.id([document]), value);
   }
   /**
-   * The qrels of the rows so far. No row at all is a `RefusedDataError`, "the
-   * qrels hold one query or more, not none", before which the reader that
-   * opened the files puts their names.
+   * The qrels of the rows so far. No row at all is an `EmptyQrelsError`, which
+   * names no file: the reader that opened the files says their names in an error
+   * of its own, with this one as the cause.
    */
   build() {
     return this.#grades.qrels();
@@ -781,7 +979,10 @@ var JsonLinesRun = class {
     for (const row of textRows(text2)) {
       const queryId = row.id([query]);
       if (seen.has(queryId))
-        throw new RefusedDataError(`${row.where}: the query "${queryId}" is listed a second time`);
+        throw new RepeatedEntryError(row.where, {
+          kind: "query",
+          query: queryId
+        });
       seen.add(queryId);
       const list = row.field(documents);
       if (!Array.isArray(list))
@@ -813,13 +1014,17 @@ var JsonLinesRun = class {
       const entry = new Row(`${row.where}: entry ${at + 1} of ${documents}`, value);
       const id = entry.id([document]);
       if (ids.has(id))
-        throw new RefusedDataError(`${row.where}: the document "${id}" of the query "${queryId}" is listed a second time`);
+        throw new RepeatedEntryError(row.where, {
+          kind: "document",
+          document: id,
+          query: queryId
+        });
       ids.add(id);
       const given = entry.field(score);
       if (typeof given !== "number")
         throw entry.fieldError(score, "a number", given);
       if (!Number.isFinite(given))
-        throw new RefusedDataError(`${entry.where}: ${score} is a finite number, not ${given}`);
+        throw entry.fieldError(score, "a finite number", given);
       return { id, score: given };
     });
   }
@@ -828,17 +1033,31 @@ var JsonLinesRun = class {
 // node_modules/@zukhruf/evals/dist/ranking/json-qrels.js
 var JsonQrels = class {
   parse(text2) {
-    const value = parseJson(text2, ({ message }) => `not JSON: ${message}`);
+    const value = parseJson(text2);
     if (!isJsonObject(value))
-      throw new RefusedDataError(`the qrels are an object of queries, not ${JSON.stringify(value)}`);
+      throw new RefusedValueError({
+        what: "the qrels",
+        verb: "are",
+        expected: "an object of queries",
+        given: value
+      });
     const grades = /* @__PURE__ */ new Map();
     for (const [query, documents] of Object.entries(value)) {
       if (!isJsonObject(documents))
-        throw new RefusedDataError(`the judgments of the query "${query}" are an object of documents, not ${JSON.stringify(documents)}`);
+        throw new RefusedValueError({
+          what: `the judgments of the query "${query}"`,
+          verb: "are",
+          expected: "an object of documents",
+          given: documents
+        });
       const judged = /* @__PURE__ */ new Map();
       for (const [document, grade] of Object.entries(documents)) {
         if (typeof grade !== "number")
-          throw new RefusedDataError(`the grade of "${document}" for the query "${query}" is ${WHOLE_GRADE}, not ${valueText(grade)}`);
+          throw new RefusedValueError({
+            what: `the grade of "${document}" for the query "${query}"`,
+            expected: WHOLE_GRADE,
+            given: grade
+          });
         judged.set(document, grade);
       }
       grades.set(query, judged);
@@ -857,26 +1076,29 @@ var JsonQrels = class {
 };
 
 // node_modules/@zukhruf/evals/dist/ranking/json-verdicts.js
+var RESULTS = ["better", "worse", "inconclusive", "untested"];
+var BOUNDS = ["low", "high", "both", "none"];
 var JsonVerdicts = class {
   /**
    * The result that `stringify` wrote, each difference a `DifferenceInterval`,
-   * and a key that the format does not know left out. A value of another shape,
-   * the gate's rules included (an open gate's primary verdict is better; a
-   * closed gate's secondary verdicts are inconclusive or untested), is a
-   * RefusedDataError that names its path, such as `$.verdicts[0].primary`. A
-   * tested verdict with no simultaneous interval is a file written before
-   * verdicts had one (ADR 0019): a RefusedDataError that says to compare the
-   * runs again; so is a test with no marginal interval and a tested verdict
-   * with no means or no effect size (ADR 0022), whose means must differ by its
-   * observed difference. A better or worse verdict takes a half-line from 0,
-   * and an inconclusive one two bounds, low at most high, at a level in (0, 1),
-   * or none: another pairing is a RefusedDataError. A coverage that has no
-   * entry for a run of the design, or has one for a run outside it, which
-   * `compareRuns` never gives, is a RefusedDataError that names the comparison
-   * and each such run.
+   * and a key that the format does not know left out. A value of another shape
+   * is a RefusedValueError that names its path, such as
+   * `$.verdicts[0].primary`. A value of the right shape that the rest of the
+   * file does not allow is a ContradictoryResultError, the gate's rules
+   * included: an open gate's primary verdict is better, and a closed gate's
+   * secondary verdicts are inconclusive or untested. A tested verdict with no
+   * simultaneous interval is a file written before verdicts had one (ADR 0019):
+   * an OutdatedFileError, which says to compare the runs again; so is a test
+   * with no marginal interval and a tested verdict with no means or no effect
+   * size (ADR 0022), whose means must differ by its observed difference. A
+   * better or worse verdict takes a half-line from 0, and an inconclusive one
+   * two bounds, low at most high, at a level in (0, 1), or none: another
+   * pairing is a ContradictoryResultError. So is a coverage that has no entry
+   * for a run of the design, or has one for a run outside it, which
+   * `compareRuns` never gives; it names the comparison and each such run.
    */
   parse(text2) {
-    const root = object(parseJson(text2, ({ message }) => `not JSON: ${message}`), "$");
+    const root = object(parseJson(text2), "$");
     const design = object(root.design, "$.design");
     const declared = {
       comparison: string(root.comparison, "$.comparison"),
@@ -933,7 +1155,7 @@ var JsonVerdicts = class {
   }
 };
 function refused(at, expected, value) {
-  return new RefusedDataError(`${at} is ${expected}, not ${JSON.stringify(value)}`);
+  return new RefusedValueError({ what: at, expected, given: value });
 }
 function object(value, at) {
   if (!isJsonObject(value))
@@ -953,8 +1175,17 @@ function number2(value, at) {
 function oneOf(value, at, results) {
   const found = results.find((result) => result === value);
   if (found === void 0)
-    throw refused(at, `one of ${results.map((result) => JSON.stringify(result)).join(", ")}`, value);
+    throw refused(at, oneOfWords(results), value);
   return found;
+}
+function oneAllowed(value, at, words, allowed2) {
+  if (typeof value === "string" && words.includes(value) && !allowed2.some((word) => word === value))
+    throw new ContradictoryResultError({
+      at,
+      expected: oneOfWords(allowed2),
+      given: value
+    });
+  return oneOf(value, at, allowed2);
 }
 function array(value, at, each) {
   if (!Array.isArray(value))
@@ -982,9 +1213,12 @@ function readTest(value) {
   };
 }
 function marginalInterval2(value, at) {
-  const read = object(written(value, at, "a comparison named its marginal interval"), at);
+  const read = object(written(value, at, "interval"), at);
   if (read.method === "percentile")
-    throw new RefusedDataError(`${at}.method is "percentile": the file was written before the marginal interval was BCa; compare the runs again`);
+    throw new OutdatedFileError(`${at}.method`, {
+      file: "verdicts",
+      method: read.method
+    });
   const level = number2(read.level, `${at}.level`);
   if (!(level > 0 && level < 1))
     throw refused(`${at}.level`, "a level above 0 and below 1", level);
@@ -999,13 +1233,14 @@ function readCoverage(value, comparison, design) {
   const k = number2(coverage.k, "$.coverage.k");
   const unjudged = Object.fromEntries(Object.entries(object(coverage.unjudged, "$.coverage.unjudged")).map(([run, share]) => [run, number2(share, `$.coverage.unjudged.${run}`)]));
   const { systems } = ComparisonDesign.from(design);
-  const uncovered = systems.filter((system) => !Object.hasOwn(unjudged, system));
-  if (uncovered.length > 0)
-    throw new RefusedDataError(`$.coverage.unjudged: ${comparison} compares ${uncovered.join(", ")}, and no coverage is of ${uncovered.length === 1 ? "it" : "them"}; coverage of: ${Object.keys(unjudged).join(", ")}`);
-  const compared = new Set(systems);
-  const outside = Object.keys(unjudged).filter((run) => !compared.has(run));
-  if (outside.length > 0)
-    throw new RefusedDataError(`$.coverage.unjudged: ${comparison} does not compare ${outside.join(", ")}, and coverage is of ${outside.length === 1 ? "it" : "them"}; ${comparison} compares: ${systems.join(", ")}`);
+  const covered = Object.keys(unjudged);
+  if (new Set(systems).symmetricDifference(new Set(covered)).size > 0)
+    throw new ContradictoryResultError({
+      at: "$.coverage.unjudged",
+      comparison,
+      compared: systems,
+      covered
+    });
   return { k, unjudged };
 }
 function counts(verdict, at) {
@@ -1038,32 +1273,40 @@ function tested(value, at) {
     effectSize: effectSize(verdict.effectSize, `${at}.effectSize`)
   };
 }
-function written(value, at, carried) {
+function written(value, at, lacks) {
   if (value === void 0)
-    throw new RefusedDataError(`${at} is missing: the file was written before ${carried}; compare the runs again`);
+    throw new OutdatedFileError(at, { file: "verdicts", lacks });
   return value;
 }
 function means(value, at, observed) {
-  const read = object(written(value, at, "a verdict carried the means of its runs"), at);
+  const read = object(written(value, at, "means"), at);
   const baseline = number2(read.baseline, `${at}.baseline`);
   const change = number2(read.change, `${at}.change`);
   if (change - baseline !== observed)
-    throw refused(at, `means whose difference is the observed difference (${observed})`, read);
+    throw new ContradictoryResultError({
+      at,
+      expected: `means whose difference is the observed difference (${observed})`,
+      given: read
+    });
   return { baseline, change };
 }
 function effectSize(value, at) {
-  const read = object(written(value, at, "a verdict carried its effect size"), at);
+  const read = object(written(value, at, "effectSize"), at);
   const kind = oneOf(read.kind, `${at}.kind`, ["standardized", "constant"]);
   if (kind === "standardized")
     return { kind, value: number2(read.value, `${at}.value`) };
   return { kind, difference: number2(read.difference, `${at}.difference`) };
 }
 function smallestP(value, at, p) {
-  const read = number2(written(value, at, "a verdict carried its smallest p"), at);
+  const read = number2(written(value, at, "smallestP"), at);
   if (!(read > 0 && read <= 1))
     throw refused(at, "a p above 0 and at most 1", read);
   if (!(read <= p))
-    throw refused(at, `a number at most p (${p})`, read);
+    throw new ContradictoryResultError({
+      at,
+      expected: `a number at most p (${p})`,
+      given: read
+    });
   return read;
 }
 function scored(value, at, results) {
@@ -1073,7 +1316,9 @@ function scored(value, at, results) {
     return {
       verdict: {
         ...counts(verdict, `${at}.verdict`),
-        result: oneOf(verdict.result, `${at}.verdict.result`, ["untested"])
+        result: oneAllowed(verdict.result, `${at}.verdict.result`, RESULTS, [
+          "untested"
+        ])
       },
       result: "untested"
     };
@@ -1085,7 +1330,7 @@ function adjusted(value, at, results) {
   const score = object(value, at);
   const verdict = tested(score.verdict, `${at}.verdict`);
   const adjustedP = number2(score.adjusted, `${at}.adjusted`);
-  const result = oneOf(score.result, `${at}.result`, results);
+  const result = oneAllowed(score.result, `${at}.result`, RESULTS, results);
   const read = result === "inconclusive" ? {
     verdict,
     adjusted: adjustedP,
@@ -1098,34 +1343,46 @@ function adjusted(value, at, results) {
     simultaneous: halfLine(score.simultaneous, `${at}.simultaneous`)
   };
   if (!allowed(read, results))
-    throw refused(`${at}.result`, `one of ${results.map((each) => JSON.stringify(each)).join(", ")}`, result);
+    throw refused(`${at}.result`, oneOfWords(results), result);
   return read;
 }
 function interval2(value, at) {
-  return object(written(value, at, "a verdict carried its simultaneous interval"), at);
+  return object(written(value, at, "simultaneous"), at);
 }
 function twoSided(value, at) {
   const read = interval2(value, at);
-  const bounds = oneOf(read.bounds, `${at}.bounds`, ["both", "none"]);
+  const bounds = oneAllowed(read.bounds, `${at}.bounds`, BOUNDS, [
+    "both",
+    "none"
+  ]);
   if (bounds === "none")
     return { bounds };
-  const alpha = number2(written(read.alpha, `${at}.alpha`, "an inconclusive interval carried its local level alpha"), `${at}.alpha`);
+  const alpha = number2(written(read.alpha, `${at}.alpha`, "alpha"), `${at}.alpha`);
   if (!(alpha > 0 && alpha < 1))
     throw refused(`${at}.alpha`, "a level above 0 and below 1", alpha);
   const low = number2(read.low, `${at}.low`);
   const high = number2(read.high, `${at}.high`);
   if (!(low <= high))
-    throw refused(`${at}.high`, `a number at least low (${low})`, high);
+    throw new ContradictoryResultError({
+      at: `${at}.high`,
+      expected: `a number at least low (${low})`,
+      given: high
+    });
   return { bounds, alpha, low, high };
 }
 function halfLine(value, at) {
   const read = interval2(value, at);
-  const bounds = oneOf(read.bounds, `${at}.bounds`, ["low", "high"]);
+  const bounds = oneAllowed(read.bounds, `${at}.bounds`, BOUNDS, [
+    "low",
+    "high"
+  ]);
   if (bounds === "low")
     return { bounds, low: zero(read.low, `${at}.low`) };
   return { bounds, high: zero(read.high, `${at}.high`) };
 }
 function zero(value, at) {
+  if (typeof value === "number" && value !== 0)
+    throw new ContradictoryResultError({ at, expected: "0", given: value });
   if (value !== 0)
     throw refused(at, "0", value);
   return value;
@@ -1529,7 +1786,12 @@ var TrecQrels = class {
     for (const { number: number3, text: line, fields: fields2 } of trecLines(text2)) {
       const [query, , document, grade] = fields2;
       if (fields2.length !== 4 || query === void 0 || document === void 0 || grade === void 0)
-        throw new RefusedDataError(`line ${number3}: a line of TREC qrels has 4 fields, query iteration document grade, not ${fields2.length}: ${JSON.stringify(line)}`);
+        throw new FieldCountError({
+          where: `line ${number3}`,
+          format: "trec-qrels",
+          given: fields2.length,
+          line
+        });
       grades.add(`line ${number3}`, query, document, grade);
     }
     return grades.qrels();
@@ -1548,23 +1810,38 @@ var TrecRun = class {
    * dropped, and a field after the name is ignored. The caller names the run,
    * as ranx's `Run.from_file(path, name=...)` does, since a file with no line
    * holds no name: text with no line is the run that answered no query, and
-   * a line whose name is another is a `RefusedDataError`, as is each line
-   * that this refuses.
+   * a line whose name is another is an `OtherRunError`. Each line that this
+   * refuses is a `RefusedDataError`.
    */
   parse(text2, { name }) {
     const scores = /* @__PURE__ */ new Map();
     for (const { number: number3, text: line, fields: fields2 } of trecLines(text2)) {
+      const where = `line ${number3}`;
       const [query, , document, , score, runName] = fields2;
       if (query === void 0 || document === void 0 || score === void 0 || runName === void 0)
-        throw new RefusedDataError(`line ${number3}: a line of a TREC run has 6 fields or more, query iteration document rank score name, not ${fields2.length}: ${JSON.stringify(line)}`);
+        throw new FieldCountError({
+          where,
+          format: "trec-run",
+          given: fields2.length,
+          line
+        });
       if (runName !== name)
-        throw new RefusedDataError(`line ${number3}: the line names the run ${JSON.stringify(runName)}, not ${JSON.stringify(name)}`);
+        throw new OtherRunError(where, runName, name);
       const value = Number(score);
       if (!DECIMAL.test(score) || !Number.isFinite(value))
-        throw new RefusedDataError(`line ${number3}: the score of "${document}" is a finite decimal number, not ${JSON.stringify(score)}`);
+        throw new RefusedValueError({
+          where,
+          what: `the score of "${document}"`,
+          expected: "a finite decimal number",
+          given: score
+        });
       const scored2 = scores.get(query) ?? /* @__PURE__ */ new Map();
       if (scored2.has(document))
-        throw new RefusedDataError(`line ${number3}: the document "${document}" of the query "${query}" is listed a second time`);
+        throw new RepeatedEntryError(where, {
+          kind: "document",
+          document,
+          query
+        });
       scores.set(query, scored2.set(document, value));
     }
     return new Run(new Map(scores.entries().map(([query, scored2]) => [

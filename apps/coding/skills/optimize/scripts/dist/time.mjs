@@ -1,7 +1,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   atomicWrite
-} from "./chunks/chunk-N5G462NR.mjs";
+} from "./chunks/chunk-U74V2HEO.mjs";
 import {
   ErrorScope,
   IdleHandle,
@@ -8499,6 +8499,9 @@ import { setImmediate as setImmediate3 } from "node:timers/promises";
 // node_modules/@zukhruf/process/dist/process-ended-error.js
 var ProcessEndedError = class extends Error {
   name = "ProcessEndedError";
+  static {
+    errors.brand(this, "ProcessEndedError");
+  }
   end;
   /** The stderr tail of the process. */
   stderr;

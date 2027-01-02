@@ -8,8 +8,8 @@ import {
   type ClaudeHookInput,
   evaluateReminderHook,
 } from '@deepagents/experimental/coding-agent-reminders';
+import { test } from '@testrig/parameterized';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { test } from '@zukhruf/parameterized-test';
 
 import { ezzsWayOfCodingConfig } from './rules/index.ts';
 

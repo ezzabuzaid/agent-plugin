@@ -11,8 +11,8 @@ import {
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { test } from '@testrig/parameterized';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { test } from '@zukhruf/parameterized-test';
 
 import { denialReason } from './testing/denial.ts';
 

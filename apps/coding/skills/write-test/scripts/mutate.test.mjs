@@ -15,9 +15,9 @@ import { homedir, constants as osConstants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { waitFor } from '@testrig/eventually';
+import { suite, test } from '@testrig/parameterized';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
-import { suite, test } from '@zukhruf/parameterized-test';
-import { waitFor } from '@zukhruf/testing/async';
 
 // The tests run the source, so a mutation proof of it reaches the processes
 // they start; the last test runs the committed bundle the skill ships.

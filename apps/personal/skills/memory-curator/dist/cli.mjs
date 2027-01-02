@@ -41,7 +41,7 @@ if (process.env.CLAUDE_PLUGIN_DATA !== void 0 && process.env.CLAUDE_PLUGIN_DATA 
   });
 }
 try {
-  await import("./chunks/cli-VXP2SFMN.mjs");
+  await import("./chunks/cli-QPQO6R5N.mjs");
 } catch (error) {
   if (process.env.CLAUDE_PLUGIN_DATA !== void 0 && process.env.CLAUDE_PLUGIN_DATA !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;

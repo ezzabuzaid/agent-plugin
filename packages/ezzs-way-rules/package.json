@@ -12,8 +12,8 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@testrig/parameterized": "^0.1.1",
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.883",
-    "@zukhruf/parameterized-test": "^0.8.883"
+    "@zukhruf/fs": "^0.8.906"
   }
 }

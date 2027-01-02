@@ -32693,7 +32693,8 @@ var passChannels = {
   finish: channel("elt:pass.finish"),
   unrecorded: channel("elt:pass.unrecorded"),
   failure: channel("elt:pass.failure"),
-  upstream: channel("elt:stream.upstream")
+  upstream: channel("elt:stream.upstream"),
+  refreshFailure: channel("elt:refresh.failure")
 };
 var PassStarted = class {
   connection;
@@ -32737,6 +32738,16 @@ var PassFailed = class {
   failureType;
   constructor(connection, error62, failureType2) {
     this.connection = connection;
+    this.error = error62;
+    this.failureType = failureType2;
+  }
+};
+var RefreshFailed = class {
+  dataset;
+  error;
+  failureType;
+  constructor(dataset, error62, failureType2) {
+    this.dataset = dataset;
     this.error = error62;
     this.failureType = failureType2;
   }
@@ -33812,6 +33823,7 @@ var DerivedRefreshes = class {
     if (before === void 0 || loses) {
       this.#started.push({ kind: "refresh", dataset: dataset.name, error: error62 });
       this.#failed.broadcast();
+      passChannels.refreshFailure.publish(new RefreshFailed(dataset.name, error62, type));
     }
     this.#skipped.delete(member);
     for (const other of declaredMembers(dataset))
@@ -38221,80 +38233,6 @@ async function patiently(operation, { clock }) {
   }
 }
 
-// ../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
-var PendingFileWarning = class extends Error {
-  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
-  detail;
-  constructor(failure2, { draft }) {
-    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure2) ? failure2.message : String(failure2)}`, { cause: failure2 });
-    this.name = "PendingFileWarning";
-    this.detail = `draft: ${draft}`;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/fs/dist/replace-file.js
-import { rename } from "node:fs/promises";
-function replaceFile(draft, path, clock) {
-  return patiently(() => rename(draft, path), { clock });
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/pending-file.js
-var PendingFile = class {
-  /** The path of the draft, beside `path`, which the caller writes. */
-  draft;
-  #path;
-  #clock;
-  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
-  constructor(path, { clock }) {
-    this.draft = draftOf(path);
-    this.#path = path;
-    this.#clock = clock;
-  }
-  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
-  async replace() {
-    await replaceFile(this.draft, this.#path, this.#clock);
-  }
-  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
-  async [Symbol.asyncDispose]() {
-    try {
-      await patiently(() => unlink(this.draft), { clock: this.#clock });
-    } catch (error62) {
-      if (!saysNoDraft(error62) && await mayBeThere(this.draft))
-        process.emitWarning(new PendingFileWarning(error62, { draft: this.draft }));
-    }
-  }
-};
-async function mayBeThere(draft) {
-  try {
-    await lstat(draft);
-    return true;
-  } catch (error62) {
-    return !saysNoDraft(error62);
-  }
-}
-function saysNoDraft(error62) {
-  return isMissingFileError(error62) || isErrno(error62, "ENAMETOOLONG") || isErrno(error62, "ELOOP") || isErrno(error62, "ERR_INVALID_ARG_VALUE");
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
-async function atomicWrite(path, content2, { clock, mode }) {
-  await using pending = new PendingFile(path, { clock });
-  await writeFile(pending.draft, content2, { mode });
-  if (mode !== void 0)
-    await chmod(pending.draft, mode);
-  await pending.replace();
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
-function invalidArgument(message) {
-  return Object.assign(new TypeError(message), {
-    code: "ERR_INVALID_ARG_VALUE"
-  });
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
-var bufferBytes = 1024 * 1024;
-
 // ../../../../node_modules/@zukhruf/errors/dist/index.js
 var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
 var ErrorScope = class {
@@ -38369,6 +38307,97 @@ function redactSecrets(text6) {
 
 // ../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file-warning.js
+var PendingFileWarning = class extends Error {
+  name = "PendingFileWarning";
+  static {
+    errors.brand(this, "PendingFileWarning");
+  }
+  code = "ZUKHRUF_FS_PENDING_FILE_REMOVE_FAILED";
+  detail;
+  constructor(failure2, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure2) ? failure2.message : String(failure2)}`, { cause: failure2 });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/replace-file.js
+import { rename } from "node:fs/promises";
+function replaceFile(draft, path, clock) {
+  return patiently(() => rename(draft, path), { clock });
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/pending-file.js
+var PendingFile = class {
+  /** The path of the draft, beside `path`, which the caller writes. */
+  draft;
+  #path;
+  #clock;
+  /** `clock` runs the waits of `replace` and of the disposal while Windows refuses the file for a moment: `globalThis` in production. */
+  constructor(path, { clock }) {
+    this.draft = draftOf(path);
+    this.#path = path;
+    this.#clock = clock;
+  }
+  /** Moves the draft over `path` in one step. It rejects with the error of the rename: `ENOENT` when no draft is there. */
+  async replace() {
+    await replaceFile(this.draft, this.#path, this.#clock);
+  }
+  /** Removes a draft that no `replace` moved. It never rejects: a draft that it cannot remove stays, and the process gets a `PendingFileWarning`. */
+  async [Symbol.asyncDispose]() {
+    try {
+      await patiently(() => unlink(this.draft), { clock: this.#clock });
+    } catch (error62) {
+      if (!saysNoDraft(error62) && await mayBeThere(this.draft))
+        process.emitWarning(new PendingFileWarning(error62, { draft: this.draft }));
+    }
+  }
+};
+async function mayBeThere(draft) {
+  try {
+    await lstat(draft);
+    return true;
+  } catch (error62) {
+    return !saysNoDraft(error62);
+  }
+}
+function saysNoDraft(error62) {
+  return isMissingFileError(error62) || isErrno(error62, "ENAMETOOLONG") || isErrno(error62, "ELOOP") || isErrno(error62, "ERR_INVALID_ARG_VALUE");
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
+async function atomicWrite(path, content2, { clock, mode }) {
+  await using pending = new PendingFile(path, { clock });
+  await writeFile(pending.draft, content2, { mode });
+  if (mode !== void 0)
+    await chmod(pending.draft, mode);
+  await pending.replace();
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/create-exclusive-warning.js
+var CreateExclusiveWarning = class extends Error {
+  name = "CreateExclusiveWarning";
+  static {
+    errors.brand(this, "CreateExclusiveWarning");
+  }
+  code = "ZUKHRUF_FS_DRAFT_REMOVE_FAILED";
+  detail;
+  constructor(failure2, { draft }) {
+    super(`The removal of the draft failed, and the draft stays: ${Error.isError(failure2) ? failure2.message : String(failure2)}`, { cause: failure2 });
+    this.detail = `draft: ${draft}`;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
+function invalidArgument(message) {
+  return Object.assign(new TypeError(message), {
+    code: "ERR_INVALID_ARG_VALUE"
+  });
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
 
 // ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
 var FileNotFoundError = class extends Error {
@@ -39437,10 +39466,10 @@ function fileAt(path) {
 }
 function openChecked(path) {
   const file2 = fileAt(path);
-  using opening = new DisposableStack();
-  const database = opening.use(open13(path, { timeout: busyTimeout }));
+  using opening2 = new DisposableStack();
+  const database = opening2.use(open13(path, { timeout: busyTimeout }));
   warehouse.check(database);
-  opening.move();
+  opening2.move();
   return { database, file: file2 };
 }
 var OpenSQLiteLineage = class {
@@ -41721,6 +41750,13 @@ var SQLitePartsTable = class {
   get names() {
     return [this.#view.name, this.name];
   }
+  // The columns of each relation of names.
+  get columns() {
+    return /* @__PURE__ */ new Map([
+      [this.#view.name, this.#columns],
+      [this.name, this.#written]
+    ]);
+  }
   // The relations that the declaration makes: the view, the table and its
   // history.
   get relations() {
@@ -41739,7 +41775,7 @@ var SQLitePartsTable = class {
   }
   // Makes the history with the table.
   create(database) {
-    this.#history.create(database, this.#written);
+    this.#history.create(database, this.#written.map(quoteIdentifier3));
   }
   // Before a new declaration replaces the table, the history keeps each of
   // its rows.
@@ -41762,7 +41798,7 @@ var SQLitePartsTable = class {
     const table = quoteIdentifier3(this.name);
     const keyColumn = quoteIdentifier3(this.#key);
     const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash18 }) => [Number(seq2), String(hash18)]));
-    const written = this.#written;
+    const written = this.#written.map(quoteIdentifier3);
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
     const hashed2 = this.#columns.map((name14) => ({ name: name14 }));
@@ -41787,11 +41823,41 @@ var SQLitePartsTable = class {
     this.#history.keep(database, commit2(), `FROM ${table} AS "_elt_old" ${beyond('"_elt_old".')}`, [key, parts.length]);
     database.prepare(`DELETE FROM ${table} ${beyond("")}`).run(key, parts.length);
   }
-  // The quoted columns that each row holds.
+  // The columns that each row holds.
   get #written() {
-    return [...this.#columns, "committed_in", "_elt_row_hash"].map(quoteIdentifier3);
+    return [...this.#columns, "committed_in", "_elt_row_hash"];
   }
 };
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
+import { constants as constants3 } from "node:sqlite";
+import { SQLITE_ERROR as SQLITE_ERROR3, sqliteResultCode as sqliteResultCode6 } from "@zukhruf/sqlite-open";
+var declaredColumns = /* @__PURE__ */ new WeakMap();
+function standIn(database, name14, columns2) {
+  try {
+    const names3 = columns2();
+    if (names3.length === 0)
+      return;
+    database.exec(`CREATE TEMP TABLE ${quoteIdentifier3(name14)} (${names3.map((column2) => quoteIdentifier3(column2)).join(", ")})`);
+  } catch (error62) {
+    if (!(error62 instanceof RangeError) && sqliteResultCode6(error62)?.code !== SQLITE_ERROR3)
+      throw error62;
+  }
+}
+function directReads(database, { query, made }) {
+  const names3 = /* @__PURE__ */ new Set();
+  database.setAuthorizer((action, table, _column, schema3, reader3) => {
+    if (action === constants3.SQLITE_READ && table !== null && (schema3 !== "main" || reader3 === null || !made(reader3)))
+      names3.add(table);
+    return constants3.SQLITE_OK;
+  });
+  try {
+    database.prepare(query);
+  } finally {
+    database.setAuthorizer(null);
+  }
+  return [...names3];
+}
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-skipped.js
 import { open as open20 } from "@zukhruf/sqlite-open";
@@ -41874,48 +41940,21 @@ function withdrawSQLiteView(database, name14) {
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
 import { UnavailableError as UnavailableError5, open as open22, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
-import { constants as constants3 } from "node:sqlite";
-import { SQLITE_ERROR as SQLITE_ERROR3, sqliteResultCode as sqliteResultCode6 } from "@zukhruf/sqlite-open";
-function standIn(database, name14, columns2) {
-  try {
-    const names3 = columns2();
-    if (names3.length === 0)
-      return;
-    database.exec(`CREATE TEMP TABLE ${quoteIdentifier3(name14)} (${names3.map((column2) => quoteIdentifier3(column2)).join(", ")})`);
-  } catch (error62) {
-    if (!(error62 instanceof RangeError) && sqliteResultCode6(error62)?.code !== SQLITE_ERROR3)
-      throw error62;
-  }
-}
-function directReads(database, { query, made }) {
-  const names3 = /* @__PURE__ */ new Set();
-  database.setAuthorizer((action, table, _column, schema3, reader3) => {
-    if (action === constants3.SQLITE_READ && table !== null && (schema3 !== "main" || reader3 === null || !made(reader3)))
-      names3.add(table);
-    return constants3.SQLITE_OK;
-  });
-  try {
-    database.prepare(query);
-  } finally {
-    database.setAuthorizer(null);
-  }
-  return [...names3];
-}
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
-var View = class _View extends DerivedDataset {
+var View = class extends DerivedDataset {
   name;
   // The SQLite file the view lives in, where a computed dataset after it
   // reads it.
   into;
+  // Each column with its description, as declared.
+  columns;
   #view;
   constructor({ into, name: name14, description, columns: columns2, sql }) {
     super();
     this.name = name14;
     this.into = into;
-    this.#view = { name: name14, description, columns: columns2, query: sql };
+    this.columns = Object.freeze({ ...columns2 });
+    this.#view = { name: name14, description, columns: this.columns, query: sql };
+    declaredColumns.set(this, /* @__PURE__ */ new Map([[name14, Object.keys(this.columns)]]));
     Object.freeze(this);
   }
   get relations() {
@@ -41926,8 +41965,8 @@ var View = class _View extends DerivedDataset {
       throw new TypeError(`View ${this.name} has the name of a relation a copy makes`);
   }
   // SQLite tells which relations the SQL names, with a stand-in for each one
-  // that a dataset of among makes in this file. A View declares its columns,
-  // so it need not be there; each other relation has its columns in the file.
+  // that a dataset of among makes in this file. A relation whose columns its
+  // dataset declares need not be there; each other one has them in the file.
   // The names need one more question, with a stand-in for each dataset that the
   // file recorded too, so they do not depend on what the pipeline declares.
   async reads({ among }) {
@@ -41941,7 +41980,7 @@ var View = class _View extends DerivedDataset {
       const stored2 = database.prepare(`SELECT "name" FROM pragma_table_xinfo(?, 'main')`);
       for (const dataset of here)
         for (const name14 of dataset.relations)
-          standIn(database, name14, () => dataset instanceof _View ? Object.keys(dataset.#view.columns) : stored2.all(name14).map((row) => String(row.name)));
+          standIn(database, name14, () => declaredColumns.get(dataset)?.get(name14) ?? stored2.all(name14).map((row) => String(row.name)));
       const recorded = recordedRelations(database).filter((name14) => !makers.has(name14.toLowerCase()));
       const ends = /* @__PURE__ */ new Set([
         ...makers.keys(),
@@ -42098,7 +42137,16 @@ var ComputedDataset = class extends DerivedDataset {
       key: compute.key,
       columns: compute instanceof TableRule ? { ...compute.output, ...compute.place } : compute.output
     }));
+    declaredColumns.set(this, new Map([
+      [this.name, this.#columns],
+      [this.#table, this.#written],
+      ..."parts" in this.#compute ? this.#compute.parts.columns : []
+    ]));
     Object.freeze(this);
+  }
+  // The columns that each output row holds in the table.
+  get #written() {
+    return [...this.#columns, "committed_in", "_elt_row_hash"];
   }
   // The relations that a refresh makes for readers and for a View after the
   // dataset, which waits while they are not there.
@@ -42263,7 +42311,7 @@ var ComputedDataset = class extends DerivedDataset {
       let number5;
       return () => number5 ??= load.commit();
     };
-    const written = [...this.#columns, "committed_in", "_elt_row_hash"].map(quoteIdentifier3);
+    const written = this.#written.map(quoteIdentifier3);
     const kept = transaction(database, () => {
       holdClaim(database, claim4);
       const commit2 = commits2();
@@ -72852,7 +72900,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.116",
+  version: "0.24.122",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -72890,12 +72938,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.116"
+    "@eltjs/elt": "^0.24.122"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.116",
-    "@zukhruf/fs": "^0.8.876",
-    "@zukhruf/sqlite-open": "^0.8.876",
+    "@eltjs/elt-sqlite": "^0.24.122",
+    "@zukhruf/fs": "^0.8.903",
+    "@zukhruf/sqlite-open": "^0.8.903",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -73086,7 +73134,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.116",
+  version: "0.24.122",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -73136,20 +73184,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.116",
-    "@eltjs/elt": "^0.24.116",
-    "@eltjs/embedding": "^0.24.116",
-    "@zukhruf/async": "^0.8.876",
-    "@zukhruf/schema-drift": "^0.8.876",
-    "@zukhruf/sql": "^0.8.876",
-    "@zukhruf/sqlite-open": "^0.8.876",
-    "@zukhruf/sqlite-transaction": "^0.8.876",
+    "@eltjs/chunking": "^0.24.122",
+    "@eltjs/elt": "^0.24.122",
+    "@eltjs/embedding": "^0.24.122",
+    "@zukhruf/async": "^0.8.903",
+    "@zukhruf/schema-drift": "^0.8.903",
+    "@zukhruf/sql": "^0.8.903",
+    "@zukhruf/sqlite-open": "^0.8.903",
+    "@zukhruf/sqlite-transaction": "^0.8.903",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.116",
-    "@eltjs/elt-sqlite": "^0.24.116",
-    "@eltjs/elt-sqlserver": "^0.24.116",
+    "@eltjs/elt-postgresql": "^0.24.122",
+    "@eltjs/elt-sqlite": "^0.24.122",
+    "@eltjs/elt-sqlserver": "^0.24.122",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -73168,15 +73216,17 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.116",
-    "@eltjs/elt-sqlite": "^0.24.116",
-    "@eltjs/elt-sqlserver": "^0.24.116",
+    "@eltjs/elt-postgresql": "^0.24.122",
+    "@eltjs/elt-sqlite": "^0.24.122",
+    "@eltjs/elt-sqlserver": "^0.24.122",
+    "@testrig/eventually": "^0.1.5",
+    "@testrig/parameterized": "^0.1.5",
+    "@testrig/postgres": "^0.1.5",
+    "@testrig/sqlserver": "^0.1.5",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.876",
-    "@zukhruf/parameterized-test": "^0.8.876",
-    "@zukhruf/retrieval": "^0.8.876",
-    "@zukhruf/testing": "^0.8.876",
-    "@zukhruf/vectors": "^0.8.876",
+    "@zukhruf/fs": "^0.8.903",
+    "@zukhruf/retrieval": "^0.8.903",
+    "@zukhruf/vectors": "^0.8.903",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -76930,6 +76980,9 @@ function withPrefix(model, prefix) {
   });
 }
 
+// ../../../../node_modules/@zukhruf/model-middleware/dist/calls/errors.js
+var errors2 = new ErrorScope("@zukhruf/model-middleware");
+
 // ../../../../node_modules/@zukhruf/model-middleware/dist/budget.js
 var bridge4 = {
   start: () => {
@@ -76952,9 +77005,17 @@ var UsageBudget = class {
   static {
     bridge4.start = (budget) => {
       if (budget.#tokens >= budget.#maxTokens)
-        throw new BudgetExceededError(`The usage budget allows ${budget.#maxTokens} tokens, and ${budget.#tokens} are spent`, budget);
+        throw new BudgetExceededError(budget, {
+          unit: "tokens",
+          allowed: budget.#maxTokens,
+          spent: budget.#tokens
+        });
       if (budget.#calls >= budget.#maxCalls)
-        throw new BudgetExceededError(`The usage budget allows ${budget.#maxCalls} calls, and ${budget.#calls} have started`, budget);
+        throw new BudgetExceededError(budget, {
+          unit: "calls",
+          allowed: budget.#maxCalls,
+          spent: budget.#calls
+        });
       budget.#calls++;
     };
     bridge4.charge = (budget, tokens2) => {
@@ -76983,11 +77044,14 @@ var UsageBudget = class {
   }
 };
 var BudgetExceededError = class extends Error {
+  name = "BudgetExceededError";
+  static {
+    errors2.brand(this, "BudgetExceededError");
+  }
   /** The budget that refused the call. */
   budget;
-  constructor(message, budget) {
-    super(message);
-    this.name = "BudgetExceededError";
+  constructor(budget, { unit, allowed, spent: spent3 }) {
+    super(`The usage budget allows ${allowed} ${unit}, and ${spent3} ${unit === "calls" ? "have started" : "are spent"}`);
     this.budget = budget;
   }
 };
@@ -80000,6 +80064,20 @@ function storeOptions(signal) {
   return signal === void 0 ? {} : { signal };
 }
 
+// ../../../../node_modules/@zukhruf/model-middleware/dist/coalescing.js
+var CoalescingWarning = class extends Error {
+  name = "CoalescingWarning";
+  static {
+    errors2.brand(this, "CoalescingWarning");
+  }
+  code = "ZUKHRUF_MODEL_MIDDLEWARE_STREAM_CANCEL_FAILED";
+  detail;
+  constructor(failure2, { provider, modelId }) {
+    super(`The cancel of a shared model stream failed after every caller left: ${Error.isError(failure2) ? failure2.message : String(failure2)}`, { cause: failure2 });
+    this.detail = `model: ${provider}/${modelId}`;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/model-middleware/dist/batching.js
 var import_dataloader = __toESM(require_dataloader(), 1);
 
@@ -80601,6 +80679,20 @@ function failedRows(status2) {
   return status2 !== void 0 && "failed" in status2 ? status2.failed : 0;
 }
 
+// ../../../../node_modules/@zukhruf/retrieval/dist/errors.js
+var errors3 = new ErrorScope("@zukhruf/retrieval");
+
+// ../../../../node_modules/@zukhruf/retrieval/dist/approximate-search-unavailable-error.js
+var ApproximateSearchUnavailableError = class extends Error {
+  name = "ApproximateSearchUnavailableError";
+  static {
+    errors3.brand(this, "ApproximateSearchUnavailableError");
+  }
+  constructor(options2) {
+    super("Approximate search needs a DiskANN vector index of version 3, which Azure SQL Database, SQL database in Microsoft Fabric and Azure SQL Managed Instance on the Always-up-to-date policy have; use ExactSearch on other engines", options2);
+  }
+};
+
 // ../../../../node_modules/@zukhruf/retrieval/dist/combinations.js
 function sum() {
   return {
@@ -80623,6 +80715,35 @@ function callTopK(topK) {
   return checked2;
 }
 var asksForNoPassages = (topK) => topK === 0;
+
+// ../../../../node_modules/@zukhruf/retrieval/dist/passage-gap-error.js
+var PassageGapError = class extends Error {
+  name = "PassageGapError";
+  static {
+    errors3.brand(this, "PassageGapError");
+  }
+  source;
+  /** The end of the passages before the gap, in code points. */
+  start;
+  /** The start of the passage after the gap, in code points. */
+  end;
+  constructor(source2, start, end) {
+    super(`The passages of the source ${source2} have a gap from ${start} to ${end}: the passage contract requires that the passages of a source tile it`);
+    this.source = source2;
+    this.start = start;
+    this.end = end;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/retrieval/dist/unavailable-error.js
+var isUnavailableError = (error62, source2) => source2.unavailable.some((kind2) => error62 instanceof kind2);
+function unavailableOf(part, source2) {
+  const declared = source2.unavailable;
+  if (!Array.isArray(declared)) {
+    throw new TypeError(`${part} has no list \`unavailable\` of the error classes that mean that it did not answer`);
+  }
+  return source2.unavailable;
+}
 
 // ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/provider-utils/dist/index.js
 function asArray3(value3) {
@@ -94787,30 +94908,44 @@ var { atob: atob5 } = globalThis;
 
 // ../../../../node_modules/@zukhruf/model-middleware/dist/calls/model-call-error.js
 import { stripVTControlCharacters } from "node:util";
-var errors2 = new ErrorScope("@zukhruf/model-middleware");
 var ModelCallError = class extends Error {
   name = "ModelCallError";
   static {
     errors2.brandOperational(this, "ModelCallError");
   }
   failure;
-  constructor(message, failure2) {
-    super(printable(message));
+  /** `words` is what the provider or the AI SDK said, empty when it said nothing. */
+  constructor(failure2, words) {
+    super(printable(sentence(failure2, words)));
     this.failure = failure2;
   }
 };
+function sentence(failure2, words) {
+  const what = opening(failure2);
+  if (what === void 0)
+    return words;
+  return printable(words) === "" ? what : `${what}: ${words}`;
+}
+function opening(failure2) {
+  switch (failure2.kind) {
+    case "not-configured":
+    case "no-such-model":
+      return void 0;
+    case "refused":
+      return failure2.statusCode === void 0 ? "The provider refused the model call" : `The model call failed with HTTP ${failure2.statusCode}`;
+    case "no-answer":
+      return "The model call got no answer";
+  }
+}
 function modelCallError(error62) {
   if (error62 instanceof ModelCallError)
     return error62;
   if (RetryError3.isInstance(error62))
     return modelCallError(error62.lastError);
   if (LoadAPIKeyError2.isInstance(error62) || LoadSettingError2.isInstance(error62))
-    return new ModelCallError(error62.message, { kind: "not-configured" });
+    return new ModelCallError({ kind: "not-configured" }, error62.message);
   if (NoSuchModelError2.isInstance(error62))
-    return new ModelCallError(error62.message, {
-      kind: "no-such-model",
-      modelId: error62.modelId
-    });
+    return new ModelCallError({ kind: "no-such-model", modelId: error62.modelId }, error62.message);
   if (GatewayError5.isInstance(error62))
     return gatewayCallError(error62);
   if (isReplacedGatewayError(error62))
@@ -94887,26 +95022,22 @@ function isReplacedGatewayError(error62) {
   return Error.isError(error62) && (error62.name === "GatewayAuthenticationError" || error62.name === "GatewayError" && AISDKError3.isInstance(error62));
 }
 function gatewayNotConfigured() {
-  return new ModelCallError("The AI Gateway got no valid key: set the AI_GATEWAY_API_KEY environment variable.", { kind: "not-configured" });
+  return new ModelCallError({ kind: "not-configured" }, "The AI Gateway got no valid key: set the AI_GATEWAY_API_KEY environment variable.");
 }
 function refused2(statusCode, error62) {
-  const what = statusCode === void 0 ? "The provider refused the model call" : `The model call failed with HTTP ${statusCode}`;
-  return new ModelCallError(withProviderWords(what, error62), {
-    kind: "refused",
-    statusCode
-  });
+  return new ModelCallError({ kind: "refused", statusCode }, providerWords(error62));
 }
 function noAnswer(error62) {
-  return new ModelCallError(withProviderWords("The model call got no answer", error62), { kind: "no-answer" });
+  return new ModelCallError({ kind: "no-answer" }, providerWords(error62));
 }
-function withProviderWords(what, { message, data, responseBody }) {
+function providerWords({ message, data, responseBody }) {
   const answer = field2(data, "error");
   const raw = field2(field2(answer, "metadata"), "raw");
   const ownMessage = field2(answer, "message");
   const replacement = typeof ownMessage === "string" ? ownMessage : "";
   const words = typeof raw === "string" && raw !== "" && !isShortReason(raw) ? message.replace(raw, () => replacement) : message;
   const isBody = responseBody !== void 0 && responseBody !== "" && words.includes(responseBody) || /<(?:!doctype|html|head|body)\b/i.test(words);
-  return isBody || printable(words) === "" ? what : `${what}: ${words}`;
+  return isBody ? "" : words;
 }
 var REASON_LIMIT = 200;
 function isShortReason(raw) {
@@ -94928,11 +95059,12 @@ function printable(message) {
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/retriever-unavailable-error.js
 var RetrieverUnavailableError = class extends Error {
-  name = "RetrieverUnavailableError";
+  static {
+    errors3.brandFamily(this, "RetrieverUnavailableError");
+  }
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/model-unavailable-error.js
-var errors3 = new ErrorScope("@zukhruf/retrieval");
 var ModelUnavailableError = class extends RetrieverUnavailableError {
   name = "ModelUnavailableError";
   static {
@@ -95335,6 +95467,9 @@ function checkWeights(inputs) {
 // ../../../../node_modules/@zukhruf/retrieval/dist/no-retriever-answered-error.js
 var NoRetrieverAnsweredError = class extends RetrieverUnavailableError {
   name = "NoRetrieverAnsweredError";
+  static {
+    errors3.brand(this, "NoRetrieverAnsweredError");
+  }
   failures;
   constructor(failures) {
     super(`No retriever answered: ${[...failures.keys()].join(", ")}`, {
@@ -95367,6 +95502,12 @@ var RankFusion = class {
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/fusion-retriever.js
 var FusionRetriever = class {
+  // Not the classes of the retrievers: the fusion takes each such error
+  // itself, so one that comes out of it is of a retriever that did not list
+  // its class, a bug (ADR 0037).
+  unavailable = [
+    NoRetrieverAnsweredError
+  ];
   #retrievers;
   #fusion;
   #window;
@@ -95381,7 +95522,10 @@ var FusionRetriever = class {
         throw new RangeError(`A retriever's name holds no ':', the separator of a nested failure's path: ${name14}`);
       }
     }
-    this.#retrievers = Object.entries(retrievers).map(([name14, { retriever, weight = 1 }]) => [name14, retriever, weight]);
+    this.#retrievers = Object.entries(retrievers).map(([name14, { retriever, weight = 1 }]) => {
+      unavailableOf(`The retriever ${name14} of a FusionRetriever`, retriever);
+      return [name14, retriever, weight];
+    });
     checkWeights(this.#retrievers.map(([name14, , weight]) => ({ name: name14, weight })));
     this.#fusion = options2.fusion ?? new RankFusion();
     this.#window = new RankWindow(options2.rankWindowSize);
@@ -95402,7 +95546,7 @@ var FusionRetriever = class {
         });
         return { name: name14, weight, result };
       } catch (error62) {
-        if (error62 instanceof RetrieverUnavailableError) {
+        if (isUnavailableError(error62, retriever)) {
           return { name: name14, weight, error: error62 };
         }
         throw error62;
@@ -95437,9 +95581,25 @@ var FusionRetriever = class {
   }
 };
 
+// ../../../../node_modules/@zukhruf/retrieval/dist/vector-missing-error.js
+var VectorMissingError = class extends Error {
+  name = "VectorMissingError";
+  static {
+    errors3.brand(this, "VectorMissingError");
+  }
+  passageId;
+  constructor(passageId) {
+    super(`The passage ${passageId} has no vector: retrieve with includeVectors: true`);
+    this.passageId = passageId;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/retrieval/dist/model-mismatch-error.js
 var ModelMismatchError = class extends Error {
   name = "ModelMismatchError";
+  static {
+    errors3.brand(this, "ModelMismatchError");
+  }
   stored;
   query;
   constructor(stored2, query) {
@@ -95464,6 +95624,7 @@ var expansions = jsonSchema3({
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/rerank-retriever.js
 var RerankRetriever = class {
+  unavailable;
   #retriever;
   #model;
   #topN;
@@ -95476,6 +95637,10 @@ var RerankRetriever = class {
     this.#threshold = scoreThreshold(options2.scoreThreshold);
     this.#window = new RankWindow(options2.rankWindowSize);
     this.#retriever = options2.retriever;
+    this.unavailable = [
+      ...unavailableOf("The retriever of a RerankRetriever", options2.retriever),
+      ModelUnavailableError
+    ];
     this.#model = options2.model;
     this.#topN = topN;
   }
@@ -95716,6 +95881,7 @@ function contractOf(store) {
   return bridge6.contractOf(store);
 }
 var SqlitePassageStore = class {
+  unavailable = [];
   #database;
   #passages;
   #metadata;
@@ -96143,6 +96309,9 @@ function meanVector(vectors) {
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-embedding-retriever.js
 var SqliteEmbeddingRetriever = class {
+  unavailable = [
+    ModelUnavailableError
+  ];
   #retrieval;
   constructor(options2) {
     const { search, grouping } = options2;

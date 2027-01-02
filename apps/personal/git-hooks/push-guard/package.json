@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@testrig/parameterized": "^0.1.1",
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.883",
-    "@zukhruf/parameterized-test": "^0.8.883"
+    "@zukhruf/fs": "^0.8.906"
   }
 }

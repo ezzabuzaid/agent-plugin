@@ -8,10 +8,10 @@ import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
 import { InstantClock } from '@eltjs/sdk-web-crawler/testing';
+import { suite, test } from '@testrig/parameterized';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
-import { suite, test } from '@zukhruf/parameterized-test';
 
 import { parseCommand } from './command.ts';
 import { ExtractionThread, ThreadedExtraction } from './extraction-thread.ts';
